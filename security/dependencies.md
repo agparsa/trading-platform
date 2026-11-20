@@ -12,16 +12,17 @@ The Zod constrained-collection memory exhaustion advisory was reached only throu
 
 `pnpm.overrides` in `package.json`:
 
-| Package                | Forced to | Reason                                                                                                                                                                         |
-| ---------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `multer`               | `^2.3.0`  | `@nestjs/platform-express` pins a vulnerable 2.x release; the patched release stays in the same major and protects the KYC upload path.                                        |
-| `postcss`              | `^8.5.26` | The Next.js tree previously pinned an older release affected by high advisories; the override keeps all workspace copies on the patched 8.x line.                              |
-| `deepmerge-ts`         | `^8.0.0`  | Prisma config pins an older major. The merge handles repository-owned configuration only; the upgrade is explicit and covered by the workspace checks.                         |
-| `decode-uri-component` | `^0.5.1`  | Expo Router's `query-string` dependency pins 0.2.x, which has a high denial-of-service advisory; 0.5.1 supplies the patched implementation with the same exported decoder API. |
-| `@expo/cli>zod`        | `^4.6.7`  | Expo SDK 57 pins Zod 3.25.76 in its CLI. Zod 4.6.7 is scoped to the CLI only; `expo config --type public` passes with the override.                                            |
+| Package                 | Forced to | Reason                                                                                                                                                                                                                                                                                          |
+| ----------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `multer`                | `^2.3.0`  | `@nestjs/platform-express` pins a vulnerable 2.x release; the patched release stays in the same major and protects the KYC upload path.                                                                                                                                                         |
+| `postcss`               | `^8.5.26` | The Next.js tree previously pinned an older release affected by high advisories; the override keeps all workspace copies on the patched 8.x line.                                                                                                                                               |
+| `deepmerge-ts`          | `^8.0.0`  | Prisma config pins an older major. The merge handles repository-owned configuration only; the upgrade is explicit and covered by the workspace checks.                                                                                                                                          |
+| `decode-uri-component`  | `^0.5.1`  | Expo Router's `query-string` dependency pins 0.2.x, which has a high denial-of-service advisory; 0.5.1 supplies the patched implementation with the same exported decoder API.                                                                                                                  |
+| `@expo/cli>zod`         | `^4.6.7`  | Expo SDK 57 pins Zod 3.25.76 in its CLI. Zod 4.6.7 is scoped to the CLI only; `expo config --type public` passes with the override.                                                                                                                                                             |
+| `@prisma/config>effect` | `^3.22.1` | Prisma 6.19.3's config loader pins Effect 3.21.0, which has a high ReDoS advisory (GHSA-7589-6fvf-x4pw, in `Schema.TemplateLiteral`) fixed in 3.22.1. The override is scoped to the Prisma config loader and stays on the 3.x line; `prisma generate` and `prisma migrate deploy` pass with it. |
 
 Overrides affect all packages in the workspace, so each has a recorded reason and is included in the package audit test.
 
 ## Remaining advisories
 
-No high or critical advisories remain. The eight moderate and one low findings are below the CI threshold and remain visible in `pnpm audit`; none are silenced with `auditConfig` ignores. Review them during normal dependency updates.
+No high or critical advisories remain. The thirteen moderate and one low findings are below the CI threshold and remain visible in `pnpm audit`; none are silenced with `auditConfig` ignores. Review them during normal dependency updates.
