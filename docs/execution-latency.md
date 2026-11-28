@@ -1,0 +1,77 @@
+# Execution latency
+
+The goal set for order execution is **5 ms inside the server**. This page
+records what an order spends its time on, what was changed, and what remains.
+Every figure was measured with `pnpm latency` (`scripts/execution-latency.ts`)
+and the server's own histograms (`tp_order_stage_seconds`,
+`tp_order_ack_seconds`, `tp_http_request_duration_seconds`). The box was the
+2-vCPU development container, with Postgres, Redis, the API and the probe all
+sharing it, so absolute numbers are higher than on a dedicated server. The
+ratios are what carry over.
+
+5 ms is a server figure. A phone adds its own network round trip on top: tens
+of milliseconds from Iran to the server, and more on mobile data. No server-side
+change removes that.
+
+## Where the time went (before)
+
+A market open made about 20 sequential database statements inside its
+transaction. The database spent **2.5 ms** on all of them together. The
+transaction took **20 ms** of wall time. The difference is per-statement
+overhead: about 0.9 ms for a Prisma model call on this box against 0.3 ms for a
+raw statement, plus the tenant-scope extension.
+
+| Mean per order | Before |
+| -------------- | ------ |
+| received       | 2.2 ms |
+| priced         | 1.7 ms |
+| executed       | 40 ms  |
+| ack (accepted) | 58 ms  |
+
+## What changed
+
+- **The fill is one statement** (`trading/market-fill.ts`). It writes the order
+  (FILLED, with its position), three order events, the execution with its
+  quote, the position, its OPENED event and both outbox rows. This used to be
+  ten round trips. `test/integration/market-fill.test.ts` reads every row back.
+- **The money is read in one statement under the lock**
+  (`AccountStateService.valuateForTrade`): balance and open positions together.
+  The lock stays its own statement, on purpose. A statement that waits for a
+  row lock reads the rest of its rows from the snapshot it took _before_
+  waiting, so it would miss the position the previous order just opened. That
+  is exactly the race the lock exists to close.
+- **Configuration is read before the lock, in parallel**: the account's limits
+  (`RiskContextBuilder.limitsFor`), its commission and the conversion rate.
+  The risk decision is still made under the lock, against freshly read money.
+- **The idempotency record is completed in one statement** instead of
+  `updateMany`'s implicit three-statement transaction.
+
+Nothing about the checks changed: margin, exposure, position limits, the
+session and quote freshness are evaluated exactly as before, by the same code.
+
+## Where it stands (after)
+
+| Same box, same probe         | Before | After   |
+| ---------------------------- | ------ | ------- |
+| executed (mean)              | 40 ms  | ~12 ms  |
+| lock → commit (median)       | ~20 ms | ~4.5 ms |
+| open: request → answer (p50) | 37 ms  | 28 ms   |
+
+## What remains, and what 5 ms would take
+
+About 17 database calls still sit on every trading request, most of them
+outside the transaction: the user and the firm's IP rules (authentication), the
+idempotency claim, the account and access check, the fee schedule, the settings
+and limits, then the audit row and the idempotency completion. On this box each
+costs about 1 ms.
+
+The API process is idle most of the time (86% in a CPU profile under the
+probe). The time is spent waiting on round trips, not computing. So the next
+steps, in order of gain:
+
+1. Keep authentication and configuration (user, IP rules, fee schedule, limits)
+   in memory, invalidated when they change, rather than read per request.
+2. Replace Prisma's separate query engine on the trading path
+   (`queryCompiler` with `@prisma/adapter-pg`). Measured alone: about 25% faster.
+3. Measure on the production server itself. A dedicated CPU does not share the
+   database's cores with the probe.

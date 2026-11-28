@@ -209,7 +209,6 @@ export async function buildTradingStack(
     metrics,
     audit,
     events,
-    outbox,
     external,
     throttle,
     config as never,

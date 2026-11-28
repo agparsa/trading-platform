@@ -41,10 +41,23 @@ export class RiskContextBuilder {
     client: Prisma.TransactionClient | PrismaService = this.prisma,
     masterAccountId: string | null = null,
   ): Promise<RiskContext> {
-    const settings = await client.accountSettings.findUnique({
-      where: { accountId: valuation.accountId },
-    });
+    const limits = await this.limitsFor(valuation.accountId, client, masterAccountId);
+    return this.contextOf(valuation, limits, nowMs);
+  }
 
+  /**
+   * The limits that bind this account: its own, tightened by every layer
+   * above it. Configuration, not money — so an order may read it before it
+   * takes the account's lock, and keep the lock for the reads that are money.
+   */
+  async limitsFor(
+    accountId: string,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+    masterAccountId: string | null = null,
+  ): Promise<RiskContext['limits']> {
+    const settings = await client.accountSettings.findUnique({
+      where: { accountId },
+    });
     const limits: AccountRiskLimits = {
       ...(settings?.maxPositionVolume == null
         ? {}
@@ -78,6 +91,23 @@ export class RiskContextBuilder {
     );
 
     return {
+      ...effective.limits,
+      ...(limits.marginCallLevelPercent === undefined
+        ? {}
+        : { marginCallLevelPercent: limits.marginCallLevelPercent }),
+      ...(limits.stopOutLevelPercent === undefined
+        ? {}
+        : { stopOutLevelPercent: limits.stopOutLevelPercent }),
+    };
+  }
+
+  /** The context the risk engine evaluates: this valuation, under these limits. */
+  contextOf(
+    valuation: AccountValuation,
+    limits: RiskContext['limits'],
+    nowMs: number,
+  ): RiskContext {
+    return {
       accountId: valuation.accountId,
       accountCurrency: valuation.currency,
       accountLeverage: valuation.leverage,
@@ -86,15 +116,7 @@ export class RiskContextBuilder {
       usedMargin: valuation.state.usedMargin,
       exposureBySymbol: valuation.exposureBySymbol,
       openPositionCount: valuation.openPositionCount,
-      limits: {
-        ...effective.limits,
-        ...(limits.marginCallLevelPercent === undefined
-          ? {}
-          : { marginCallLevelPercent: limits.marginCallLevelPercent }),
-        ...(limits.stopOutLevelPercent === undefined
-          ? {}
-          : { stopOutLevelPercent: limits.stopOutLevelPercent }),
-      },
+      limits,
       now: nowMs,
     };
   }

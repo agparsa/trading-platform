@@ -146,14 +146,18 @@ export class IdempotencyService {
       complete: async (result: T) => {
         noteIdempotencyClaim(null);
         // From IN_PROGRESS or from COMMITTED — whichever the transaction left.
-        await this.prisma.idempotencyKey.updateMany({
-          where: { id: claimId, status: { in: ['IN_PROGRESS', 'COMMITTED'] } },
-          data: {
-            status: 'COMPLETED',
-            responseCode: 200,
-            responseBody: result as Prisma.InputJsonValue,
-          },
-        });
+        // One statement: `updateMany` wraps itself in a transaction of its
+        // own, three round trips on the path of every trading answer for a
+        // single-row update that is atomic anyway. The tenant is named as the
+        // scope extension would have named it.
+        await this.prisma.$executeRaw`
+          UPDATE idempotency_keys
+             SET status = 'COMPLETED', response_code = 200,
+                 response_body = ${JSON.stringify(result ?? null)}::jsonb
+           WHERE id = ${claimId}::uuid
+             AND tenant_id = ${requireTenantId()}::uuid
+             AND status IN ('IN_PROGRESS', 'COMMITTED')
+        `;
       },
       /**
        * A failed attempt releases the key so the client can correct and retry.

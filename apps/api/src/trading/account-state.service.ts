@@ -60,6 +60,19 @@ export interface RealizedPnl {
   since: number;
 }
 
+/** An open position as the valuation needs it: strings, however it was read. */
+interface ValuedPosition {
+  readonly id: string;
+  readonly symbol: string;
+  readonly side: 'BUY' | 'SELL';
+  readonly volume: string;
+  readonly entryPrice: string;
+  readonly currentPrice: string | null;
+  readonly margin: string;
+  readonly commission: string;
+  readonly swap: string;
+}
+
 export interface AccountValuation {
   accountId: string;
   currency: string;
@@ -104,6 +117,91 @@ export class AccountStateService {
       include: { symbol: true },
     });
 
+    return this.valuationOf(accountId, {
+      account: {
+        balance: account.balance.toString(),
+        currency: account.currency,
+        leverage: account.leverage.toString(),
+      },
+      positions: openPositions.map((position) => ({
+        id: position.id,
+        symbol: position.symbol.code,
+        side: position.side,
+        volume: position.volume.toString(),
+        entryPrice: position.entryPrice.toString(),
+        currentPrice: position.currentPrice?.toString() ?? null,
+        margin: position.margin.toString(),
+        commission: position.commission.toString(),
+        swap: position.swap.toString(),
+      })),
+    });
+  }
+
+  /**
+   * The same valuation, read for an order that is about to spend the margin.
+   *
+   * One statement instead of two, because inside the order transaction every
+   * round trip is time the account's row lock is held. It must run **after**
+   * `LedgerService.lockAccount`, as its own statement: a statement that waits
+   * for the lock reads the positions from the snapshot it took before waiting,
+   * and would miss the one the order ahead of it just opened — the very race
+   * the lock is there to close.
+   */
+  async valuateForTrade(
+    accountId: string,
+    tenantId: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<AccountValuation> {
+    const rows = await tx.$queryRaw<
+      Array<{ balance: string; currency: string; leverage: string; positions: ValuedPosition[] }>
+    >`
+      SELECT a.balance::text AS balance,
+             a.currency,
+             a.leverage::text AS leverage,
+             COALESCE((
+               SELECT json_agg(json_build_object(
+                        'id', p.id,
+                        'symbol', s.code,
+                        'side', p.side,
+                        'volume', p.volume::text,
+                        'entryPrice', p.entry_price::text,
+                        'currentPrice', p.current_price::text,
+                        'margin', p.margin::text,
+                        'commission', p.commission::text,
+                        'swap', p.swap::text
+                      ) ORDER BY p.opened_at, p.id)
+                 FROM positions p
+                 JOIN symbols s ON s.id = p.symbol_id
+                WHERE p.account_id = a.id
+                  AND p.tenant_id = a.tenant_id
+                  AND p.status IN ('OPEN', 'CLOSING')
+             ), '[]'::json) AS positions
+        FROM accounts a
+       WHERE a.id = ${accountId}::uuid
+         AND a.tenant_id = ${tenantId}::uuid
+    `;
+    const row = rows[0];
+    if (row === undefined) {
+      throw new DomainError(TradingErrorCode.RESOURCE_NOT_FOUND, 'Account not found', {
+        accountId,
+      });
+    }
+    return this.valuationOf(accountId, {
+      account: { balance: row.balance, currency: row.currency, leverage: row.leverage },
+      positions: row.positions,
+    });
+  }
+
+  /** The arithmetic of a valuation, from rows however they were read. */
+  private async valuationOf(
+    accountId: string,
+    input: {
+      account: { balance: string; currency: string; leverage: string };
+      positions: readonly ValuedPosition[];
+    },
+  ): Promise<AccountValuation> {
+    const { account } = input;
+    const openPositions = input.positions;
     const currency = account.currency;
     const valuations: OpenPositionValuation[] = [];
     const exposureBySymbol = new Map<string, SymbolExposure>();
@@ -111,15 +209,15 @@ export class AccountStateService {
     let usedMargin = Money.zero(currency);
 
     for (const position of openPositions) {
-      const spec = this.symbols.requireSpec(position.symbol.code);
-      const margin = Money.of(position.margin.toString(), currency);
+      const spec = this.symbols.requireSpec(position.symbol);
+      const margin = Money.of(position.margin, currency);
       usedMargin = usedMargin.plus(margin);
 
-      const tick = await this.quotes.latest(position.symbol.code);
+      const tick = await this.quotes.latest(position.symbol);
       const rate = await this.conversion.rate(spec.quoteCurrency, currency);
 
       let pnl = Money.zero(currency);
-      let currentPrice: string | null = position.currentPrice?.toString() ?? null;
+      let currentPrice: string | null = position.currentPrice;
       let stale = true;
 
       if (tick !== null) {
@@ -129,8 +227,8 @@ export class AccountStateService {
         pnl = grossPnl({
           spec,
           side: position.side,
-          volume: position.volume.toString(),
-          entryPrice: position.entryPrice.toString(),
+          volume: position.volume,
+          entryPrice: position.entryPrice,
           exitPrice: exit,
           accountCurrency: currency,
           quoteToAccountRate: rate,
@@ -142,8 +240,8 @@ export class AccountStateService {
         pnl = grossPnl({
           spec,
           side: position.side,
-          volume: position.volume.toString(),
-          entryPrice: position.entryPrice.toString(),
+          volume: position.volume,
+          entryPrice: position.entryPrice,
           exitPrice: currentPrice,
           accountCurrency: currency,
           quoteToAccountRate: rate,
@@ -151,14 +249,14 @@ export class AccountStateService {
       }
 
       floating = floating.plus(pnl);
-      const commission = Money.of(position.commission.toString(), currency);
-      const swap = Money.of(position.swap.toString(), currency);
+      const commission = Money.of(position.commission, currency);
+      const swap = Money.of(position.swap, currency);
       valuations.push({
         positionId: position.id,
-        symbol: position.symbol.code,
+        symbol: position.symbol,
         side: position.side,
-        volume: position.volume.toString(),
-        entryPrice: position.entryPrice.toString(),
+        volume: position.volume,
+        entryPrice: position.entryPrice,
         currentPrice,
         floatingPnl: pnl,
         commission,
@@ -171,18 +269,18 @@ export class AccountStateService {
         stale,
       });
 
-      const priceForNotional = currentPrice ?? position.entryPrice.toString();
+      const priceForNotional = currentPrice ?? position.entryPrice;
       const notional = Money.of(
-        toDecimal(position.volume.toString())
+        toDecimal(position.volume)
           .mul(toDecimal(spec.contractSize))
           .mul(toDecimal(priceForNotional)),
         spec.quoteCurrency,
       ).convertTo(currency, rate);
 
-      const existing = exposureBySymbol.get(position.symbol.code);
-      const signed = toDecimal(position.volume.toString()).mul(position.side === 'BUY' ? 1 : -1);
-      exposureBySymbol.set(position.symbol.code, {
-        symbol: position.symbol.code,
+      const existing = exposureBySymbol.get(position.symbol);
+      const signed = toDecimal(position.volume).mul(position.side === 'BUY' ? 1 : -1);
+      exposureBySymbol.set(position.symbol, {
+        symbol: position.symbol,
         netVolume: (existing === undefined
           ? signed
           : toDecimal(existing.netVolume).plus(signed)
@@ -193,7 +291,7 @@ export class AccountStateService {
 
     const state = computeAccountState({
       currency,
-      balance: Money.of(account.balance.toString(), currency),
+      balance: Money.of(account.balance, currency),
       floatingPnl: floating,
       usedMargin,
     });
@@ -201,7 +299,7 @@ export class AccountStateService {
     return {
       accountId,
       currency,
-      leverage: account.leverage.toString(),
+      leverage: account.leverage,
       state,
       positions: valuations,
       exposureBySymbol,

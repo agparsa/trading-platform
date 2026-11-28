@@ -49,7 +49,7 @@ import { MetricsService } from '../metrics/metrics.service';
 import { AuditService } from '../common/audit/audit.service';
 import { EventsService } from '../realtime/events.service';
 import { TradingThrottle } from './trading-throttle.service';
-import { OutboxService } from '../outbox/outbox.service';
+import { writeMarketFill } from './market-fill';
 import { ExternalExecutionService } from './external-execution.service';
 import { endOfTradingDay, isSessionOpen } from '../market/session';
 import { AccountStateService } from './account-state.service';
@@ -159,7 +159,6 @@ export class OrdersService {
     private readonly metrics: MetricsService,
     private readonly audit: AuditService,
     private readonly events: EventsService,
-    private readonly outbox: OutboxService,
     private readonly external: ExternalExecutionService,
     private readonly throttle: TradingThrottle,
     @Inject(ConfigService) private readonly config: ConfigService<Env, true>,
@@ -519,7 +518,16 @@ export class OrdersService {
       takeProfit: request.takeProfit ?? null,
     });
 
-    const rate = await this.conversion.rate(spec.quoteCurrency, account.currency);
+    /**
+     * Three reads that do not depend on each other, made together: the
+     * conversion rate, this account's commission, and the limits that bind it
+     * (configuration, not money — the money is read under the lock below).
+     */
+    const [rate, commissionSpec, limits] = await Promise.all([
+      this.conversion.rate(spec.quoteCurrency, account.currency),
+      this.fees.commissionSpec(spec, symbolCode, account.id),
+      this.riskContext.limitsFor(account.id, this.prisma, masterAccountId),
+    ]);
     const margin = requiredMargin({
       spec,
       volume,
@@ -533,12 +541,7 @@ export class OrdersService {
       spec.quoteCurrency,
     ).convertTo(account.currency, rate);
     // What this account pays: its fee schedule's rate when it has one.
-    const commission = commissionForLeg(
-      await this.fees.commissionSpec(spec, symbolCode, account.id),
-      volume,
-      account.currency,
-      rate,
-    );
+    const commission = commissionForLeg(commissionSpec, volume, account.currency, rate);
 
     const proposed: ProposedOrder = {
       symbol: symbolCode,
@@ -553,6 +556,7 @@ export class OrdersService {
     const symbolId = this.symbols.requireId(symbolCode);
 
     timeline.mark('priced');
+    const tenantId = requireTenantId();
     const result = await this.runGuarded(account.id, symbolCode, 'MARKET', async (tx) => {
       // First statement, deliberately. Inserting the order takes a share lock on
       // this account row and the ledger post later wants it exclusively; two
@@ -575,80 +579,19 @@ export class OrdersService {
        * margin is read to the moment that margin is spent, or the read means
        * nothing.
        */
-      const valuation = await this.accountState.valuate(account.id, tx);
-      /**
-       * The desk the order arrived through is passed in, so a ceiling the
-       * broker placed on that desk binds this order. An owner trading their
-       * own account passes null and is bound by the platform, the broker and
-       * their own settings — but not by a limit somebody set on an operator.
-       */
-      const context = await this.riskContext.build(valuation, now, tx, masterAccountId);
+      const valuation = await this.accountState.valuateForTrade(account.id, tenantId, tx);
+      const context = this.riskContext.contextOf(valuation, limits, now);
       const decision = this.risk.evaluate(proposed, context);
       if (!decision.allowed) throw new RiskRejection(decision.violations, valuation);
 
-      const order = await tx.order.create({
-        data: {
-          tenantId: requireTenantId(),
-          accountId: account.id,
-          symbolId,
-          side: request.side,
-          type: 'MARKET',
-          status: OrderStatus.FILLED,
-          timeInForce: 'IOC',
-          volume: volume.toString(),
-          filledVolume: volume.toString(),
-          stopLoss: request.stopLoss ?? null,
-          takeProfit: request.takeProfit ?? null,
-          trailingStopDistance: request.trailingStopDistance ?? null,
-          placedByMasterAccountId: masterAccountId,
-        },
-      });
-
-      // The full lifecycle is recorded even though a market order traverses it
-      // in one step: the audit trail must show the same shape for every order.
-      await tx.orderEvent.createMany({
-        data: [
-          {
-            tenantId: requireTenantId(),
-            orderId: order.id,
-            type: 'CREATED',
-            toStatus: OrderStatus.NEW,
-            payload: { volume: volume.toString() },
-          },
-          {
-            tenantId: requireTenantId(),
-            orderId: order.id,
-            type: 'ACCEPTED',
-            fromStatus: OrderStatus.NEW,
-            toStatus: OrderStatus.ACCEPTED,
-          },
-          {
-            tenantId: requireTenantId(),
-            orderId: order.id,
-            type: 'FILLED',
-            fromStatus: OrderStatus.ACCEPTED,
-            toStatus: OrderStatus.FILLED,
-            payload: { price: entryPrice.toString(), bid: tick.bid, ask: tick.ask },
-          },
-        ],
-      });
-
-      await tx.execution.create({
-        data: {
-          tenantId: requireTenantId(),
-          orderId: order.id,
-          accountId: account.id,
-          side: request.side,
-          volume: volume.toString(),
-          price: entryPrice.toString(),
-          quoteBid: tick.bid,
-          quoteAsk: tick.ask,
-          quoteAt: new Date(tick.timestamp),
-        },
-      });
-
-      const position = await this.openPositionForOrder(tx, {
-        orderId: order.id,
+      /**
+       * The whole fill in one statement — see `market-fill.ts`. The outbox
+       * rows go in with it, so a durable subscriber is told if and only if the
+       * fill committed, and the same ids are handed to `EventsService` after
+       * the commit.
+       */
+      const fill = await writeMarketFill(tx, {
+        tenantId,
         accountId: account.id,
         symbolId,
         symbolCode,
@@ -661,48 +604,34 @@ export class OrdersService {
         // The ratchet's anchor: the price the position could exit at now, as
         // a trail set on an open position anchors on the price when it is set.
         exitPriceNow: normalizePrice(spec, exitPriceFor(request.side, tick)).toString(),
-        margin,
-        commission,
+        margin: margin.toString(),
+        commission: commission.toString(),
+        placedByMasterAccountId: masterAccountId,
+        quote: { bid: tick.bid, ask: tick.ask, timestamp: tick.timestamp },
       });
 
-      /**
-       * The outbox rows go in **here**, with the fill, so a durable
-       * subscriber is told if and only if the fill committed. The same ids
-       * are handed to `EventsService` after the commit, so the socket frame
-       * and the outbox row describe one occurrence rather than two.
-       */
-      const filled = {
-        orderId: order.id,
-        // The position the fill created. `position.opened` names it too, but a
-        // subscriber that cares about *this order* should not have to correlate
-        // two events by timing to learn what became of it.
-        positionId: position.id,
-        symbol: symbolCode,
-        side: request.side,
-        volume: volume.toString(),
-        price: entryPrice.toString(),
-      } satisfies OrderFilledPayload;
-      const opened = {
-        positionId: position.id,
-        symbol: symbolCode,
-        side: request.side,
-        volume: volume.toString(),
-        entryPrice: entryPrice.toString(),
-        margin: margin.toString(),
+      // Commission is realized at open, so it belongs in the ledger now — the
+      // same posting `openPositionForOrder` makes for a resting order's fill.
+      if (commission.isPositive()) {
+        await this.ledger.post(tx, {
+          accountId: account.id,
+          type: 'COMMISSION',
+          amount: commission.negated(),
+          referenceType: 'Position',
+          referenceId: fill.position.id,
+          idempotencyKey: `commission:open:${fill.position.id}`,
+          description: `Commission on opening ${symbolCode}`,
+        });
+      }
+
+      return {
+        order: { id: fill.orderId, createdAt: fill.orderCreatedAt },
+        position: fill.position,
+        filled: fill.filled,
+        opened: fill.opened,
+        recordedFill: fill.recordedFill,
+        recordedOpen: fill.recordedOpen,
       };
-      const recordedFill = await this.outbox.record(
-        tx,
-        DomainEvent.ORDER_FILLED,
-        account.id,
-        filled,
-      );
-      const recordedOpen = await this.outbox.record(
-        tx,
-        DomainEvent.POSITION_OPENED,
-        account.id,
-        opened,
-      );
-      return { order, position, filled, opened, recordedFill, recordedOpen };
     });
 
     this.metrics.ordersSubmitted.inc({ symbol: symbolCode, type: 'MARKET', outcome: 'filled' });
