@@ -26,6 +26,7 @@ import { RolesService } from '../../src/permissions/roles.service';
 import { DevicesService } from '../../src/devices/devices.service';
 import { SecretBoxService } from '../../src/common/crypto/crypto.module';
 import { redisStub } from './redis-stub';
+import { CacheInvalidationService } from '../../src/common/cache/cache-invalidation.service';
 import {
   createAccount,
   createTestClient,
@@ -152,6 +153,7 @@ suite('Administration (integration)', () => {
       new RolesService(prismaService, redisStub().service, audit),
       new RiskHierarchyService(prismaService, audit),
       new DevicesService(prismaService, new SecretBoxService(config as never), sessions),
+      new CacheInvalidationService(redisStub().service),
     );
     adjustments = new AdjustmentsService(prismaService, new LedgerService(), audit, totp);
     auditQuery = new AuditQueryService(prismaService);

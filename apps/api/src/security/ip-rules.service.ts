@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { CacheInvalidationService } from '../common/cache/cache-invalidation.service';
 import { ConfigService } from '@nestjs/config';
 import { DomainError, TradingErrorCode } from '@tp/shared-types';
 import { requireTenantId } from '@tp/tenancy';
@@ -35,6 +36,9 @@ import type { Env } from '../config/env.schema';
  * 3. Disabling and deleting are never refused. Whatever state a firm has
  *    reached, the way *out* is always open.
  */
+
+const IP_RULES_CACHE = 'security.ip-rules';
+const IP_RULES_TTL_MS = 5_000;
 @Injectable()
 export class IpRulesService {
   private readonly logger = new Logger(IpRulesService.name);
@@ -43,6 +47,7 @@ export class IpRulesService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
     private readonly audit: AuditService,
+    @Optional() private readonly cache?: CacheInvalidationService,
   ) {}
 
   /**
@@ -75,6 +80,15 @@ export class IpRulesService {
 
   /** The enabled rules, as the guard needs them. */
   async active(): Promise<readonly IpRule[]> {
+    // Asked on every request, so held for a few seconds; every write below
+    // drops it on all instances at once.
+    if (this.cache === undefined) return this.readActive();
+    return this.cache
+      .cache<readonly IpRule[]>(IP_RULES_CACHE, IP_RULES_TTL_MS)
+      .get(requireTenantId(), () => this.readActive());
+  }
+
+  private async readActive(): Promise<readonly IpRule[]> {
     const rows = await this.prisma.tenantIpRule.findMany({
       where: { enabled: true },
       select: { cidr: true, kind: true, scope: true },
@@ -158,6 +172,7 @@ export class IpRulesService {
       },
       select: { id: true, cidr: true, kind: true, scope: true, enabled: true },
     });
+    await this.cache?.invalidate(IP_RULES_CACHE, requireTenantId());
 
     await this.audit.record({
       actorType: 'ADMIN',
@@ -227,6 +242,7 @@ export class IpRulesService {
       where: { id: args.id },
       data: { enabled: args.enabled },
     });
+    await this.cache?.invalidate(IP_RULES_CACHE, requireTenantId());
     await this.audit.record({
       actorType: 'ADMIN',
       actorId: args.actorId,
@@ -241,6 +257,7 @@ export class IpRulesService {
   /** Delete one. Never refused, for the same reason disabling never is. */
   async remove(actorId: string, id: string): Promise<void> {
     const { count } = await this.prisma.tenantIpRule.deleteMany({ where: { id } });
+    await this.cache?.invalidate(IP_RULES_CACHE, requireTenantId());
     if (count === 0) {
       throw new DomainError(TradingErrorCode.RESOURCE_NOT_FOUND, 'No such rule');
     }

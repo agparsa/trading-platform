@@ -1,4 +1,6 @@
 import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import { CacheInvalidationService } from '../cache/cache-invalidation.service';
 import { Reflector } from '@nestjs/core';
 import { looksLikeCredential } from '@tp/crypto-core';
 import {
@@ -81,6 +83,14 @@ export function breakGlassRefusal(request: {
   return null;
 }
 
+/** The cache of the user each access token names. See `canActivate`. */
+export const AUTH_USER_CACHE = 'auth.user';
+const AUTH_USER_TTL_MS = 3_000;
+export const authUserKey = (tenantId: string, userId: string): string => `${tenantId}:${userId}`;
+type AuthUser = Prisma.UserGetPayload<{
+  select: { id: true; email: true; role: true; isActive: true };
+}>;
+
 @Injectable()
 export class BearerAuthGuard implements CanActivate {
   constructor(
@@ -89,6 +99,7 @@ export class BearerAuthGuard implements CanActivate {
     private readonly prisma: PrismaService,
     @Inject(CredentialsService) private readonly credentials: CredentialsService,
     @Inject(BreakGlassService) private readonly breakGlass: BreakGlassService,
+    @Inject(CacheInvalidationService) private readonly cache: CacheInvalidationService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -188,10 +199,20 @@ export class BearerAuthGuard implements CanActivate {
       throw new DomainError(TradingErrorCode.UNAUTHENTICATED, 'Invalid access token');
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: claims.sub },
-      select: { id: true, email: true, role: true, isActive: true },
-    });
+    /**
+     * Read on every authenticated request, so held for a few seconds. A
+     * disabled account or a changed role is dropped from every instance at
+     * once (`AdminService` invalidates `AUTH_USER_CACHE`); the time limit is
+     * only what bounds a missed broadcast.
+     */
+    const user = await this.cache
+      .cache<AuthUser | null>(AUTH_USER_CACHE, AUTH_USER_TTL_MS)
+      .get(authUserKey(tenant.tenantId, claims.sub), () =>
+        this.prisma.user.findUnique({
+          where: { id: claims.sub },
+          select: { id: true, email: true, role: true, isActive: true },
+        }),
+      );
     if (user === null || !user.isActive) {
       throw new DomainError(TradingErrorCode.FORBIDDEN, 'This account is disabled');
     }

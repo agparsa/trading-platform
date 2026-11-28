@@ -76,6 +76,9 @@ type Capped = (typeof CAPPED)[number];
  */
 @Injectable()
 export class RiskLimitsService {
+  /** The platform tenant, found once; see `platformSet`. */
+  private platformTenantId: string | null = null;
+
   constructor(private readonly prisma: PrismaService) {}
 
   /**
@@ -152,13 +155,18 @@ export class RiskLimitsService {
     return withoutTenantScope(
       'every firm is bound by the platform ceiling, which lives in the platform tenant',
       async () => {
-        const platform = await client.tenant.findFirst({
-          where: { kind: 'PLATFORM' },
-          select: { id: true },
-        });
-        if (platform === null) return undefined;
+        // The platform tenant's id never changes once it exists, so it is
+        // looked up once per process rather than on every order.
+        if (this.platformTenantId === null) {
+          const platform = await client.tenant.findFirst({
+            where: { kind: 'PLATFORM' },
+            select: { id: true },
+          });
+          if (platform === null) return undefined;
+          this.platformTenantId = platform.id;
+        }
         const row = await client.riskLimitSet.findFirst({
-          where: { level: 'PLATFORM', tenantId: platform.id, masterAccountId: null },
+          where: { level: 'PLATFORM', tenantId: this.platformTenantId, masterAccountId: null },
         });
         return row ?? undefined;
       },

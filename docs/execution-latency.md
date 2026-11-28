@@ -57,6 +57,34 @@ session and quote freshness are evaluated exactly as before, by the same code.
 | lock → commit (median)       | ~20 ms | ~4.5 ms |
 | open: request → answer (p50) | 37 ms  | 28 ms   |
 
+## Per-request reads held in memory
+
+Three reads ran on every request and changed rarely. They are now held by
+`ExpiringCache` (`common/cache`) and dropped on every instance through Redis
+(`CacheInvalidationService`, channel `cache:invalidate`) when written:
+
+- **The signed-in user** (`BearerAuthGuard`): at most 3 s. Disabling an account
+  or changing a role (`AdminService`) invalidates it at once, and also revokes
+  the sessions as before.
+- **The firm's IP rules** (`IpRulesService.active`): at most 5 s, invalidated by
+  every create, enable/disable and delete.
+- **The platform tenant's id** (`RiskLimitsService`): read once per process. It
+  never changes.
+
+The time limit is the safety net for a lost broadcast, not the mechanism.
+Open p50 on the dev box: 28 → 25 ms.
+
+## The production server
+
+Measured on 28 Nov 2026, right after the deploy of 9cc670c. Mean POST
+/orders was 90 ms, against 25–30 ms on the dev box. The server has 2 cores,
+with a load average of 2.7–4.3, up to 11 runnable processes, 1.8 GB in swap
+and 13–22% I/O wait. It is shared with three other projects, monitoring, and
+cPanel's own jobs (`yum`, `lfd`). On a machine whose CPUs are oversubscribed,
+every await waits its turn, and no code change reaches single-digit
+milliseconds. A dedicated server for the trading platform (4 or more cores,
+the database on NVMe, no swap in use) is the precondition for the 5 ms target.
+
 ## What remains, and what 5 ms would take
 
 About 17 database calls still sit on every trading request, most of them
