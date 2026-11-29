@@ -43,6 +43,7 @@ import type {
   OrderResult,
 } from './trading.types';
 import { requireTenantId } from '@tp/tenancy';
+import { writeCloseRecords } from './close-fill';
 
 /**
  * How long a position may stay `CLOSING` before it is taken to be the leftover
@@ -368,11 +369,20 @@ export class PositionsService {
     const effectiveCloseVolume = fullyClosed ? openVolume : closeVolume;
     const effectiveRemaining = fullyClosed ? toDecimal(0) : remaining;
 
-    const claimed = await this.prisma.position.updateMany({
-      where: { id: positionId, status: 'OPEN', version: position.version },
-      data: { status: transitionPosition('OPEN', 'CLOSING'), version: { increment: 1 } },
-    });
-    if (claimed.count === 0) {
+    // One statement: `updateMany` wraps itself in a transaction of its own,
+    // three round trips for a single-row conditional update that is atomic
+    // anyway. The transition is checked by the same function; the tenant is
+    // named as the scope extension would have named it.
+    const closing = transitionPosition('OPEN', 'CLOSING');
+    const claimedCount = await this.prisma.$executeRaw`
+      UPDATE positions
+         SET status = ${closing}::"PositionStatus", version = version + 1, updated_at = now()
+       WHERE id = ${positionId}::uuid
+         AND tenant_id = ${requireTenantId()}::uuid
+         AND status = 'OPEN'
+         AND version = ${position.version}
+    `;
+    if (claimedCount === 0) {
       throw new DomainError(
         TradingErrorCode.POSITION_ALREADY_CLOSING,
         'Another request is already closing this position',
@@ -383,7 +393,20 @@ export class PositionsService {
     try {
       const tick = await this.quotes.requireFresh(position.symbolCode);
       const exitPrice = normalizePrice(spec, exitPriceFor(position.side, tick));
-      const rate = await this.conversion.rate(spec.quoteCurrency, position.accountCurrency);
+      // Three reads that do not depend on each other, made together.
+      const closedFractionOf = effectiveCloseVolume.div(openVolume);
+      const [rate, commissionSpec, entryCommission] = await Promise.all([
+        this.conversion.rate(spec.quoteCurrency, position.accountCurrency),
+        this.fees.commissionSpec(spec, position.symbolCode, position.accountId),
+        // The entry commission is apportioned against the volume the position
+        // *opened* with, not the volume still open. It was charged once, on the
+        // whole position; splitting it by the remaining volume would charge
+        // more than was ever taken as the position is closed piece by piece.
+        this.apportionEntryCommission(position, {
+          closeVolume: effectiveCloseVolume,
+          fullyClosed,
+        }),
+      ]);
 
       /**
        * Every component is rounded here, once, and every later use is of the
@@ -406,24 +429,16 @@ export class PositionsService {
         quoteToAccountRate: rate,
       }).round();
       const exitCommission = commissionForLeg(
-        await this.fees.commissionSpec(spec, position.symbolCode, position.accountId),
+        commissionSpec,
         effectiveCloseVolume,
         position.accountCurrency,
         rate,
       ).round();
       // Accrued swap is released in proportion to the volume still open, because
       // that is the volume it accrued on.
-      const closedFraction = effectiveCloseVolume.div(openVolume);
+      const closedFraction = closedFractionOf;
       const swap = Money.of(position.swap, position.accountCurrency).times(closedFraction).round();
 
-      // The entry commission is apportioned against the volume the position
-      // *opened* with, not the volume still open. It was charged once, on the
-      // whole position; splitting it by the remaining volume would charge more
-      // than was ever taken as the position is closed piece by piece.
-      const entryCommission = await this.apportionEntryCommission(position, {
-        closeVolume: effectiveCloseVolume,
-        fullyClosed,
-      });
       const commission = entryCommission.plus(exitCommission);
 
       // Net is the round trip: what the trader actually kept. It reconciles
@@ -443,78 +458,31 @@ export class PositionsService {
         // exclusively. See LedgerService.lockAccount.
         await this.ledger.lockAccount(tx, position.accountId);
 
-        const closingOrder = await tx.order.create({
-          data: {
-            tenantId: requireTenantId(),
-            accountId: position.accountId,
-            symbolId: position.symbolId,
-            side: position.side === 'BUY' ? 'SELL' : 'BUY',
-            type: 'MARKET',
-            status: 'FILLED',
-            timeInForce: 'IOC',
-            volume: effectiveCloseVolume.toString(),
-            filledVolume: effectiveCloseVolume.toString(),
-            positionId: position.id,
-          },
-        });
-        await tx.orderEvent.createMany({
-          data: [
-            {
-              tenantId: requireTenantId(),
-              orderId: closingOrder.id,
-              type: 'CREATED',
-              toStatus: 'NEW',
-            },
-            {
-              tenantId: requireTenantId(),
-              orderId: closingOrder.id,
-              type: 'ACCEPTED',
-              fromStatus: 'NEW',
-              toStatus: 'ACCEPTED',
-            },
-            {
-              tenantId: requireTenantId(),
-              orderId: closingOrder.id,
-              type: 'FILLED',
-              fromStatus: 'ACCEPTED',
-              toStatus: 'FILLED',
-              payload: { price: exitPrice.toString(), reason },
-            },
-          ],
-        });
-        await tx.execution.create({
-          data: {
-            tenantId: requireTenantId(),
-            orderId: closingOrder.id,
-            accountId: position.accountId,
-            side: position.side === 'BUY' ? 'SELL' : 'BUY',
-            volume: effectiveCloseVolume.toString(),
-            price: exitPrice.toString(),
-            quoteBid: tick.bid,
-            quoteAsk: tick.ask,
-            quoteAt: new Date(tick.timestamp),
-          },
-        });
-
-        await tx.trade.create({
-          data: {
-            tenantId: requireTenantId(),
-            accountId: position.accountId,
-            positionId: position.id,
-            symbolId: position.symbolId,
-            side: position.side,
-            volume: effectiveCloseVolume.toString(),
+        // The closing order, its trail, the execution, the trade and the
+        // position's two events, in one statement (see `close-fill.ts`). If
+        // the claim turns out lost below, the throw rolls these back too.
+        const exitTime = new Date();
+        await writeCloseRecords(tx, {
+          tenantId: requireTenantId(),
+          accountId: position.accountId,
+          positionId: position.id,
+          symbolId: position.symbolId,
+          positionSide: position.side,
+          volume: effectiveCloseVolume.toString(),
+          exitPrice: exitPrice.toString(),
+          quote: { bid: tick.bid, ask: tick.ask, timestamp: tick.timestamp },
+          reason,
+          fullyClosed,
+          trade: {
             entryPrice: position.entryPrice,
-            exitPrice: exitPrice.toString(),
             entryTime: position.openedAt,
-            exitTime: new Date(),
+            exitTime,
             grossPnl: gross.round().toString(),
             entryCommission: entryCommission.round().toString(),
             exitCommission: exitCommission.round().toString(),
             commission: commission.round().toString(),
             swap: swap.round().toString(),
             netPnl: net.round().toString(),
-            closeReason: reason,
           },
         });
 
@@ -534,27 +502,32 @@ export class PositionsService {
          * A `0.00` line on a statement is honest: the trade produced no gain.
          * An absent line is not.
          */
+        let balanceAfter: Money;
         {
-          await this.ledger.post(tx, {
-            accountId: position.accountId,
-            type: gross.isPositive() ? 'TRADE_PROFIT' : 'TRADE_LOSS',
-            amount: gross,
-            referenceType: 'Position',
-            referenceId: position.id,
-            description: `${position.symbolCode} ${position.side} ${effectiveCloseVolume.toString()} lots`,
-          });
+          balanceAfter = (
+            await this.ledger.post(tx, {
+              accountId: position.accountId,
+              type: gross.isPositive() ? 'TRADE_PROFIT' : 'TRADE_LOSS',
+              amount: gross,
+              referenceType: 'Position',
+              referenceId: position.id,
+              description: `${position.symbolCode} ${position.side} ${effectiveCloseVolume.toString()} lots`,
+            })
+          ).balanceAfter;
         }
         // Only the closing leg moves money here. The opening leg was posted when
         // the position was opened; posting it again would charge it twice.
         if (exitCommission.isPositive()) {
-          await this.ledger.post(tx, {
-            accountId: position.accountId,
-            type: 'COMMISSION',
-            amount: exitCommission.negated(),
-            referenceType: 'Position',
-            referenceId: position.id,
-            description: `Commission on closing ${position.symbolCode}`,
-          });
+          balanceAfter = (
+            await this.ledger.post(tx, {
+              accountId: position.accountId,
+              type: 'COMMISSION',
+              amount: exitCommission.negated(),
+              referenceType: 'Position',
+              referenceId: position.id,
+              description: `Commission on closing ${position.symbolCode}`,
+            })
+          ).balanceAfter;
         }
         /**
          * Swap is **not** posted here, and the absence is the point.
@@ -606,39 +579,10 @@ export class PositionsService {
         });
         if (settled.count === 0) throw new CloseClaimLost(position.id);
 
-        // The claim is recorded here, with what it led to, so the trail reads
-        // OPEN → CLOSING → CLOSED rather than arriving at CLOSING unexplained.
-        await tx.positionEvent.createMany({
-          data: [
-            {
-              tenantId: requireTenantId(),
-              positionId: position.id,
-              type: 'CLOSE_REQUESTED',
-              fromStatus: 'OPEN',
-              toStatus: 'CLOSING',
-              payload: { volume: effectiveCloseVolume.toString(), reason },
-            },
-            {
-              tenantId: requireTenantId(),
-              positionId: position.id,
-              type: fullyClosed ? 'CLOSED' : 'PARTIALLY_CLOSED',
-              fromStatus: 'CLOSING',
-              toStatus: fullyClosed ? 'CLOSED' : 'OPEN',
-              payload: {
-                exitPrice: exitPrice.toString(),
-                volume: effectiveCloseVolume.toString(),
-                grossPnl: gross.round().toString(),
-                netPnl: net.round().toString(),
-                reason,
-              },
-            },
-          ],
-        });
-
-        const account = await tx.account.findUniqueOrThrow({ where: { id: position.accountId } });
-        return {
-          balanceAfter: Money.of(account.balance.toString(), position.accountCurrency).toString(),
-        };
+        // The trail (CLOSE_REQUESTED, then CLOSED or PARTIALLY_CLOSED) went in
+        // with the records above. The balance is the last posting's own
+        // answer — the ledger is the only writer of it, under this lock.
+        return { balanceAfter: balanceAfter.toString() };
       });
 
       await this.audit.record({

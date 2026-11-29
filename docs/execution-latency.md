@@ -74,6 +74,20 @@ Three reads ran on every request and changed rarely. They are now held by
 The time limit is the safety net for a lost broadcast, not the mechanism.
 Open p50 on the dev box: 28 → 25 ms.
 
+## Closing a position
+
+The close got the same treatment. The claim (OPEN → CLOSING) is one statement
+instead of `updateMany`'s implicit three. The rate, the commission and the
+entry-commission share are read in parallel. The closing order, its three
+events, the execution, the trade and the position's two events are written in
+one statement (`trading/close-fill.ts`). The balance comes from the last ledger
+posting's own answer instead of a re-read. The ledger postings and the
+conditional settle of the position are unchanged; a lost claim still throws and
+rolls everything back. `test/integration/close-fill.test.ts` reads the rows
+back.
+
+Measured A/B on the same machine: close p50 went from 38 to 29 ms.
+
 ## The production server
 
 Measured on 28 Nov 2026, right after the deploy of 9cc670c. Mean POST
