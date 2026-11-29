@@ -108,6 +108,8 @@ export async function writeCloseRecords(
       (${randomUUID()}::uuid, ${t}::uuid, ${input.positionId}::uuid, 'CLOSE_REQUESTED',
        'OPEN'::"PositionStatus", 'CLOSING'::"PositionStatus",
        ${json({ volume: input.volume, reason: input.reason })}::jsonb, now()),
+      -- A microsecond later, so the trail reads OPEN → CLOSING → CLOSED in
+      -- created_at order rather than tied at the transaction's now().
       (${randomUUID()}::uuid, ${t}::uuid, ${input.positionId}::uuid, ${finalType},
        'CLOSING'::"PositionStatus", ${finalStatus}::"PositionStatus",
        ${json({
@@ -116,7 +118,7 @@ export async function writeCloseRecords(
          grossPnl: input.trade.grossPnl,
          netPnl: input.trade.netPnl,
          reason: input.reason,
-       })}::jsonb, now())
+       })}::jsonb, now() + interval '1 microsecond')
   `;
   return { orderId };
 }

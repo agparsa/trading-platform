@@ -124,10 +124,16 @@ export async function writeMarketFill(
   };
   const highWater = input.trailingStopDistance === null ? null : input.exitPriceNow;
   const json = (value: unknown) => JSON.stringify(value);
-  const outbox = (row: ReturnType<typeof outboxRow>) => Prisma.sql`(
+  /**
+   * Each row a microsecond after the one before: the relay delivers in
+   * `occurred_at` order, and rows written by one statement would otherwise
+   * share the transaction's `now()` and arrive in any order.
+   */
+  const outbox = (row: ReturnType<typeof outboxRow>, nth: number) => Prisma.sql`(
     ${randomUUID()}::uuid, ${t}::uuid, ${row.eventId}, ${row.eventType}, ${row.aggregateType},
     ${row.aggregateId}, ${row.accountId}::uuid, ${row.actorId}::uuid, ${row.correlationId},
-    NULL, ${json(row.payload)}::jsonb, 'PENDING'::"OutboxStatus", 0, now())`;
+    NULL, ${json(row.payload)}::jsonb, 'PENDING'::"OutboxStatus", 0,
+    now() + ${nth} * interval '1 microsecond')`;
 
   const rows = await tx.$queryRaw<PositionRow[]>`
     WITH pos AS (
@@ -194,7 +200,7 @@ export async function writeMarketFill(
       INSERT INTO outbox_events (
         id, tenant_id, event_id, event_type, aggregate_type, aggregate_id, account_id, actor_id,
         correlation_id, causation_id, payload, status, attempts, occurred_at
-      ) VALUES ${outbox(fillEvent)}, ${outbox(openEvent)}
+      ) VALUES ${outbox(fillEvent, 0)}, ${outbox(openEvent, 1)}
     )
     SELECT pos.id, pos.tenant_id, pos.account_id, pos.symbol_id, pos.side::text AS side,
            pos.status::text AS status, pos.external_position_id, pos.volume::text AS volume,

@@ -88,6 +88,20 @@ back.
 
 Measured A/B on the same machine: close p50 went from 38 to 29 ms.
 
+## Moving a stop or target
+
+A modification is one statement: the update, conditional on the version the
+request read, with its MODIFIED event inserted from the update's `RETURNING`,
+so the event exists only if a row actually changed. Loading a position (used
+by every close and modification) is one join instead of Prisma's three queries
+for `include: { account, symbol }`. Raw statements name the tenant through
+`andTenant` (`common/tenant-sql.ts`), which decides it the way the scope
+extension does. `test/integration/position-modify.test.ts` covers the change,
+an untouched level, and a version moved by someone else.
+
+A/B on the same machine: stop move p50 went from 22 to 18 ms, and close from 31
+to 29 ms.
+
 ## The production server
 
 Measured on 28 Nov 2026, right after the deploy of 9cc670c. Mean POST

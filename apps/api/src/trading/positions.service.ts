@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { positionView } from './position-view';
 import {
   commissionForLeg,
@@ -23,6 +24,7 @@ import {
   Feature,
 } from '@tp/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
+import { andTenant } from '../common/tenant-sql';
 import { FeaturesService } from '../features/features.service';
 import { SymbolsService } from '../symbols/symbols.service';
 import { QuoteService } from '../market/quote.service';
@@ -69,6 +71,31 @@ class CloseClaimLost extends Error {
     super('The close lost its claim on the position');
     this.name = 'CloseClaimLost';
   }
+}
+
+interface LoadedRow {
+  id: string;
+  account_id: string;
+  user_id: string;
+  currency: string;
+  account_status: string;
+  symbol_code: string;
+  symbol_id: string;
+  side: OrderSide;
+  status: string;
+  volume: string;
+  initial_volume: string;
+  entry_price: string;
+  margin: string;
+  commission: string;
+  swap: string;
+  realized_pnl: string;
+  stop_loss: string | null;
+  take_profit: string | null;
+  trailing_stop_distance: string | null;
+  high_water_price: string | null;
+  version: number;
+  opened_at: Date;
 }
 
 interface LoadedPosition {
@@ -378,7 +405,7 @@ export class PositionsService {
       UPDATE positions
          SET status = ${closing}::"PositionStatus", version = version + 1, updated_at = now()
        WHERE id = ${positionId}::uuid
-         AND tenant_id = ${requireTenantId()}::uuid
+         ${andTenant(Prisma.sql`tenant_id`)}
          AND status = 'OPEN'
          AND version = ${position.version}
     `;
@@ -745,44 +772,51 @@ export class PositionsService {
      * claim commit alongside the change (see `PrismaService.$transaction`).
      */
     await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.position.updateMany({
-        where: { id: position.id, status: 'OPEN', version: position.version },
-        data: {
-          stopLoss,
-          takeProfit,
-          trailingStopDistance: trailing,
-          // The ratchet anchors on the current executable price when trailing is
-          // switched on, and the anchor is dropped when it is switched off, so a
-          // later re-enable does not inherit a high-water mark from last week.
-          highWaterPrice:
-            trailing === null ? null : (position.highWaterPrice ?? reference.toString()),
-          version: { increment: 1 },
-        },
-      });
-      if (updated.count === 0) {
+      // The ratchet anchors on the current executable price when trailing is
+      // switched on, and the anchor is dropped when it is switched off, so a
+      // later re-enable does not inherit a high-water mark from last week.
+      const highWater =
+        trailing === null ? null : (position.highWaterPrice ?? reference.toString());
+      const payload = {
+        stopLoss: stopLoss ?? null,
+        takeProfit: takeProfit ?? null,
+        trailingStopDistance: trailing ?? null,
+        previousStopLoss: position.stopLoss,
+        previousTakeProfit: position.takeProfit,
+      };
+      /**
+       * The change and its MODIFIED event in one statement. Conditional on the
+       * version this request read: the event is written only for a row the
+       * update actually changed, and none changed means somebody else did.
+       */
+      const written = await tx.$executeRaw`
+        WITH updated AS (
+          UPDATE positions
+             SET stop_loss = ${stopLoss ?? null}::numeric,
+                 take_profit = ${takeProfit ?? null}::numeric,
+                 trailing_stop_distance = ${trailing ?? null}::numeric,
+                 high_water_price = ${highWater}::numeric,
+                 version = version + 1,
+                 updated_at = now()
+           WHERE id = ${position.id}::uuid
+             ${andTenant(Prisma.sql`tenant_id`)}
+             AND status = 'OPEN'
+             AND version = ${position.version}
+          RETURNING id, tenant_id
+        )
+        INSERT INTO position_events (id, tenant_id, position_id, type, from_status, to_status, payload, created_at)
+        SELECT ${randomUUID()}::uuid, updated.tenant_id, updated.id, 'MODIFIED',
+               'OPEN'::"PositionStatus", 'OPEN'::"PositionStatus",
+               ${JSON.stringify(payload)}::jsonb, now()
+          FROM updated
+      `;
+      if (written === 0) {
         throw new DomainError(
           TradingErrorCode.CONCURRENT_MODIFICATION,
           'The position changed while this modification was being prepared. Retry against the current state.',
           { positionId: position.id },
         );
       }
-
-      await tx.positionEvent.create({
-        data: {
-          tenantId: requireTenantId(),
-          positionId: position.id,
-          type: 'MODIFIED',
-          fromStatus: 'OPEN',
-          toStatus: 'OPEN',
-          payload: {
-            stopLoss: stopLoss ?? null,
-            takeProfit: takeProfit ?? null,
-            trailingStopDistance: trailing ?? null,
-            previousStopLoss: position.stopLoss,
-            previousTakeProfit: position.takeProfit,
-          },
-        },
-      });
     });
 
     await this.audit.record({
@@ -990,42 +1024,62 @@ export class PositionsService {
     return position;
   }
 
+  /**
+   * One position with its account and instrument, in one statement. Prisma's
+   * `include` sent three, and this load opens every close and modification.
+   * Decimals are read as text and normalised by `Prisma.Decimal`, so each
+   * figure is spelled exactly as the model query spelled it.
+   */
   private async load(
     positionId: string,
     client: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<LoadedPosition> {
-    const position = await client.position.findUnique({
-      where: { id: positionId },
-      include: { account: true, symbol: true },
-    });
-    if (position === null) {
+    const rows = await client.$queryRaw<LoadedRow[]>`
+      SELECT p.id, p.account_id, a.user_id, a.currency, a.status::text AS account_status,
+             s.code AS symbol_code, p.symbol_id, p.side::text AS side, p.status::text AS status,
+             p.volume::text AS volume, p.initial_volume::text AS initial_volume,
+             p.entry_price::text AS entry_price, p.margin::text AS margin,
+             p.commission::text AS commission, p.swap::text AS swap,
+             p.realized_pnl::text AS realized_pnl, p.stop_loss::text AS stop_loss,
+             p.take_profit::text AS take_profit,
+             p.trailing_stop_distance::text AS trailing_stop_distance,
+             p.high_water_price::text AS high_water_price, p.version, p.opened_at
+        FROM positions p
+        JOIN accounts a ON a.id = p.account_id
+        JOIN symbols s ON s.id = p.symbol_id
+       WHERE p.id = ${positionId}::uuid ${andTenant(Prisma.sql`p.tenant_id`)}
+    `;
+    const position = rows[0];
+    if (position === undefined) {
       throw new DomainError(TradingErrorCode.POSITION_NOT_FOUND, 'Position not found', {
         positionId,
       });
     }
+    const dec = (value: string): string => new Prisma.Decimal(value).toString();
+    const opt = (value: string | null): string | null => (value === null ? null : dec(value));
     return {
       id: position.id,
-      accountId: position.accountId,
-      ownerUserId: position.account.userId,
-      accountCurrency: position.account.currency,
-      accountStatus: position.account.status,
-      symbolCode: position.symbol.code,
-      symbolId: position.symbolId,
+      accountId: position.account_id,
+      ownerUserId: position.user_id,
+      accountCurrency: position.currency,
+      accountStatus: position.account_status,
+      symbolCode: position.symbol_code,
+      symbolId: position.symbol_id,
       side: position.side,
       status: position.status,
-      volume: position.volume.toString(),
-      initialVolume: position.initialVolume.toString(),
-      entryPrice: position.entryPrice.toString(),
-      margin: position.margin.toString(),
-      commission: position.commission.toString(),
-      swap: position.swap.toString(),
-      realizedPnl: position.realizedPnl.toString(),
-      stopLoss: position.stopLoss?.toString() ?? null,
-      takeProfit: position.takeProfit?.toString() ?? null,
-      trailingStopDistance: position.trailingStopDistance?.toString() ?? null,
-      highWaterPrice: position.highWaterPrice?.toString() ?? null,
+      volume: dec(position.volume),
+      initialVolume: dec(position.initial_volume),
+      entryPrice: dec(position.entry_price),
+      margin: dec(position.margin),
+      commission: dec(position.commission),
+      swap: dec(position.swap),
+      realizedPnl: dec(position.realized_pnl),
+      stopLoss: opt(position.stop_loss),
+      takeProfit: opt(position.take_profit),
+      trailingStopDistance: opt(position.trailing_stop_distance),
+      highWaterPrice: opt(position.high_water_price),
       version: position.version,
-      openedAt: position.openedAt,
+      openedAt: position.opened_at,
     };
   }
 }

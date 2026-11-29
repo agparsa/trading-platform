@@ -109,6 +109,13 @@ suite('Close records in one statement (integration)', () => {
       reason: 'MANUAL',
     });
 
+    // In time order, as a reader of the trail sees it.
+    const ordered = await prisma.positionEvent.findMany({
+      where: { positionId },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(ordered.map((e) => e.type)).toEqual(['OPENED', 'CLOSE_REQUESTED', 'CLOSED']);
+
     const position = await prisma.position.findUniqueOrThrow({ where: { id: positionId } });
     expect(position.status).toBe('CLOSED');
     const account = await prisma.account.findUniqueOrThrow({ where: { id: accountId } });
