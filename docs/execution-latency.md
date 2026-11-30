@@ -102,6 +102,15 @@ an untouched level, and a version moved by someone else.
 A/B on the same machine: stop move p50 went from 22 to 18 ms, and close from 31
 to 29 ms.
 
+## Decided: commission and limits stay fresh
+
+On 30 Nov 2026 the owner decided that the fee schedule, the account's settings
+and the risk limit sets are read **fresh on every order**, and are not cached.
+Caching them would save about three round trips (1–3 ms) per order. The price
+would be that a changed rate or a tightened limit could be applied late by up
+to the cache's time limit if an invalidation broadcast were lost. Financial
+exactness was preferred. Do not cache these without asking again.
+
 ## The production server
 
 Measured on 28 Nov 2026, right after the deploy of 9cc670c. Mean POST
