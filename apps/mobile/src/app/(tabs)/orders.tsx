@@ -147,7 +147,11 @@ export default function Orders(): React.ReactElement {
           />
         }
         ListEmptyComponent={
-          <Empty message={orders === null ? t('common.loading') : t('orders.none')} />
+          orders === null ? (
+            <Empty message={t('common.loading')} />
+          ) : (
+            <Empty icon="trade" message={t('orders.none')} hint={t('orders.noneHint')} />
+          )
         }
         renderItem={({ item }) => (
           <View style={styles.row}>

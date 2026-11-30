@@ -1,4 +1,5 @@
 import { useAccounts } from '../../lib/accounts';
+import { groupDigits } from '../../lib/format';
 import { AccountPicker } from '../../components/account-picker';
 import { useLiveBook } from '../../lib/live';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -97,7 +98,11 @@ export default function History(): React.ReactElement {
           )
         }
         ListEmptyComponent={
-          <Empty message={trades === null ? t('common.loading') : t('history.none')} />
+          trades === null ? (
+            <Empty message={t('common.loading')} />
+          ) : (
+            <Empty icon="history" message={t('history.none')} hint={t('history.noneHint')} />
+          )
         }
         renderItem={({ item }) => (
           <View style={styles.row}>
@@ -116,7 +121,7 @@ export default function History(): React.ReactElement {
                   { color: signColor(item.netPnl), writingDirection: NUMERIC_DIRECTION },
                 ]}
               >
-                {formatSigned(item.netPnl)}
+                {formatSigned(groupDigits(item.netPnl))}
               </Text>
             </View>
             <Text style={[styles.detail, { writingDirection: NUMERIC_DIRECTION }]}>
@@ -126,7 +131,7 @@ export default function History(): React.ReactElement {
                 between a strategy that does not work and a size that does not. */}
             <Text style={[styles.costs, { writingDirection: NUMERIC_DIRECTION }]}>
               {t('history.costs', {
-                gross: formatSigned(item.grossPnl),
+                gross: formatSigned(groupDigits(item.grossPnl)),
                 commission: item.commission,
                 swap: item.swap,
               })}

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { groupDigits } from '../../lib/format';
 import { StyleSheet, Text, View } from 'react-native';
 import { AccountPicker } from '../../components/account-picker';
 import { Segmented } from '../../components/ui';
@@ -73,7 +74,7 @@ export default function Trade(): React.ReactElement {
             numberOfLines={1}
             adjustsFontSizeToFit
           >
-            {state?.equity ?? '—'}
+            {state === undefined ? '—' : groupDigits(state.equity)}
           </Text>
           <PnlText value={state?.floatingPnl ?? null} style={styles.sub} />
         </View>
@@ -84,7 +85,7 @@ export default function Trade(): React.ReactElement {
             numberOfLines={1}
             adjustsFontSizeToFit
           >
-            {state?.usedMargin ?? '—'}
+            {state === undefined ? '—' : groupDigits(state.usedMargin)}
           </Text>
           <Text style={styles.subMuted} numberOfLines={1}>
             {state === undefined || state.marginLevel === null ? '—' : `${state.marginLevel}%`}
@@ -97,10 +98,10 @@ export default function Trade(): React.ReactElement {
             numberOfLines={1}
             adjustsFontSizeToFit
           >
-            {state?.freeMargin ?? '—'}
+            {state === undefined ? '—' : groupDigits(state.freeMargin)}
           </Text>
           <Text style={styles.subMuted} numberOfLines={1}>
-            {t('account.balance')} {state?.balance ?? selected?.balance ?? '—'}
+            {t('account.balance')} {groupDigits(state?.balance ?? selected?.balance ?? '—')}
           </Text>
         </View>
       </View>

@@ -52,13 +52,20 @@ export default function TabsLayout(): React.ReactElement {
           borderTopColor: theme.colors.border,
           // Above the phone's own navigation bar, not under it: the app draws
           // edge to edge, so the bar adds the system inset itself.
-          height: 60 + insets.bottom,
+          // Tall enough for the pill and its label: at 60 the label's
+          // descenders were cut off ("Quotes", "History").
+          height: 66 + insets.bottom,
           paddingTop: 6,
-          paddingBottom: Math.max(insets.bottom, 6),
+          paddingBottom: Math.max(insets.bottom, 8),
         },
         tabBarActiveTintColor: theme.colors.accent,
         tabBarInactiveTintColor: theme.colors.textFaint,
-        tabBarLabelStyle: { fontFamily: theme.font.semibold, fontSize: theme.type.caption },
+        tabBarLabelStyle: {
+          fontFamily: theme.font.semibold,
+          fontSize: theme.type.caption,
+          lineHeight: 15,
+          marginTop: 2,
+        },
         sceneStyle: { backgroundColor: theme.colors.background },
       }}
     >

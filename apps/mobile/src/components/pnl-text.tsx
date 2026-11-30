@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { groupDigits } from '../lib/format';
 import { Animated, type StyleProp, type TextStyle } from 'react-native';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 import { NUMERIC_DIRECTION } from '../lib/direction';
@@ -55,7 +56,7 @@ export function PnlText({
         },
       ]}
     >
-      {value === null ? '—' : formatSigned(value)}
+      {value === null ? '—' : formatSigned(groupDigits(value))}
     </Animated.Text>
   );
 }

@@ -113,7 +113,10 @@ export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
     };
   }, [api, account, live.versions.positions, refetch]);
   const marked = applyPnl(book, account === null ? undefined : live.pnl[account.id]);
-  const levels = useMemo(() => levelsFor(marked ?? [], symbol), [marked, symbol]);
+  const levels = useMemo(
+    () => levelsFor(marked ?? [], symbol, instrument?.pricePrecision),
+    [marked, symbol, instrument],
+  );
   /**
    * The row of timeframes is what this deployment serves, asked once. Until it
    * answers, the platform's vocabulary — a chip that may then disappear is

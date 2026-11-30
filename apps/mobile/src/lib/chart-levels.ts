@@ -1,4 +1,5 @@
 import type { ChartLevel } from './chart-html';
+import { fixPrice } from './price';
 import { formatSigned, theme } from './theme';
 
 /** What the chart needs of an open position. */
@@ -26,7 +27,13 @@ export interface LevelSource {
  * chart would be a line at a meaningless price. Every price is the server's,
  * passed through as the string it sent.
  */
-export function levelsFor(positions: readonly LevelSource[], symbol: string): ChartLevel[] {
+export function levelsFor(
+  positions: readonly LevelSource[],
+  symbol: string,
+  /** The instrument's decimals, so a tag reads "4593.40", not "4593.4". */
+  precision?: number,
+): ChartLevel[] {
+  const px = (value: string): string => fixPrice(value, precision);
   const levels: ChartLevel[] = [];
   // Several trades on one instrument are told apart by number, oldest #1, and
   // each one's stop and target carry the same number as its entry.
@@ -57,7 +64,7 @@ export function levelsFor(positions: readonly LevelSource[], symbol: string): Ch
       dashed: false,
       title: `${n}${position.side} ${position.volume}${pnl}`,
       tag: {
-        text: `${n}${position.side} ${position.volume} · ${position.entryPrice}${pnl}`,
+        text: `${n}${position.side} ${position.volume} · ${px(position.entryPrice)}${pnl}`,
         tone: position.side === 'BUY' ? 'buy' : 'sell',
       },
     });
@@ -69,7 +76,7 @@ export function levelsFor(positions: readonly LevelSource[], symbol: string): Ch
         width: 2,
         dashed: true,
         title: `${n}SL ${position.stopLoss}`,
-        tag: { text: `${n}SL ${position.stopLoss}`, tone: 'sl' },
+        tag: { text: `${n}SL ${px(position.stopLoss)}`, tone: 'sl' },
       });
     }
     if (position.takeProfit !== null) {
@@ -80,7 +87,7 @@ export function levelsFor(positions: readonly LevelSource[], symbol: string): Ch
         width: 2,
         dashed: true,
         title: `${n}TP ${position.takeProfit}`,
-        tag: { text: `${n}TP ${position.takeProfit}`, tone: 'tp' },
+        tag: { text: `${n}TP ${px(position.takeProfit)}`, tone: 'tp' },
       });
     }
   });

@@ -439,6 +439,28 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   (`login.unreachableHost`), which tells "the server is down" from "this network
   cannot see it".
 
+## Prices as a terminal shows them (1.5.0)
+
+- **Every price has the instrument's decimals** (`lib/price.ts`, `fixPrice`).
+  The server sends decimals without trailing zeros, so BUY could read `0.7158`
+  beside SELL `0.71578`, and a gold price could read `4585`. Padded on the
+  string, never through a float.
+- **The pips are drawn large** (`splitPips`, `PipDigits`), as MT5 and
+  TradeLocker draw them: on a 3- or 5-decimal quote the last digit is a
+  fractional pip, drawn small, and the two before it are the pips
+  (`1.08` `74` `4`); otherwise the last two digits (`4,585.` `18`).
+- **The quote list is a dense watchlist.** It is one surface with one row per
+  instrument: the mark, the symbol, the day's change and the spread in points
+  (`spreadPoints`), then compact SELL/BUY on the right. About eight instruments
+  fit on a phone instead of four. The row opens the chart.
+- **Thousands are grouped** on the Trade strip, the account figures and every
+  P&L.
+- **The tab bar** is tall enough for its labels; at 60 their descenders were
+  cut off.
+- **An empty list says what would fill it.** Positions, orders and history show
+  an icon and a hint, and positions offers "Go to Quotes".
+- Chart tags and the ticket's points hint use the instrument's decimals too.
+
 ## The last candle is live (1.4.1)
 
 Until 1.4.1 the chart loaded its history once and drew nothing more: the

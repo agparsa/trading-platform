@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { groupDigits } from '../../lib/format';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   FlatList,
@@ -278,7 +279,16 @@ export default function Positions(): React.ReactElement {
           />
         }
         ListEmptyComponent={
-          <Empty message={positions === null ? t('common.loading') : t('positions.none')} />
+          positions === null ? (
+            <Empty message={t('common.loading')} />
+          ) : (
+            <Empty
+              icon="trade"
+              message={t('positions.none')}
+              hint={t('positions.noneHint')}
+              action={{ label: t('empty.toQuotes'), onPress: () => router.push('/(tabs)/market') }}
+            />
+          )
         }
         renderItem={({ item }) => (
           <View style={styles.row}>
@@ -375,7 +385,7 @@ export default function Positions(): React.ReactElement {
                     pnl:
                       item.netFloatingPnl === null
                         ? t('positions.unknownAmount')
-                        : formatSigned(item.netFloatingPnl),
+                        : formatSigned(groupDigits(item.netFloatingPnl)),
                   })}
                 </Text>
                 <Button

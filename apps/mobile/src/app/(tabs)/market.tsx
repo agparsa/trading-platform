@@ -15,7 +15,8 @@ import { useSession } from '../../lib/session';
 import { useRealtimeQuotes } from '../../lib/use-realtime-quotes';
 import { Chip, Empty, ErrorNote, InstrumentBadge, PriceTile, Screen } from '../../components/ui';
 import { instrumentMark, type InstrumentFamily } from '../../lib/instrument-mark';
-import { Sparkline, useDayBars } from '../../components/sparkline';
+import { useDayBars } from '../../components/sparkline';
+import { spreadPoints } from '../../lib/price';
 import { changePercent } from '../../lib/spark';
 import { theme } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
@@ -35,6 +36,8 @@ interface Instrument {
   code: string;
   description: string;
   quoteCurrency: string;
+  /** Decimals the instrument is quoted to; every price is spelled with them. */
+  pricePrecision?: number;
   enabled: boolean;
   sessionOpen: boolean;
   /** Why the market is shut, and when it is not (§36). Absent on an older API. */
@@ -144,6 +147,7 @@ export default function Market(): React.ReactElement {
       <FlatList
         data={rows}
         keyExtractor={(item) => item.code}
+        style={styles.list}
         contentContainerStyle={{ paddingBottom: theme.spacing(2) }}
         refreshControl={
           <RefreshControl
@@ -163,13 +167,9 @@ export default function Market(): React.ReactElement {
           const day = dayBars[item.code];
           const pct = changePercent(day?.first ?? null, quote?.bid ?? null);
           const up = pct === null || !pct.startsWith('-');
-          const closes =
-            day === undefined
-              ? []
-              : quote === undefined
-                ? day.closes
-                : [...day.closes, Number(quote.bid)];
 
+          const open = item.sessionOpen;
+          const precision = item.pricePrecision;
           return (
             <Pressable
               accessibilityRole="button"
@@ -177,37 +177,28 @@ export default function Market(): React.ReactElement {
               onPress={() => router.push(`/(tabs)/chart?symbol=${item.code}`)}
               style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
             >
-              <View style={styles.rowTop}>
-                <InstrumentBadge code={item.code} size={34} />
-                <View style={styles.instrument}>
-                  <Text style={styles.code}>{item.code}</Text>
-                  <Text
-                    style={[styles.name, item.sessionOpen ? null : { color: theme.colors.warning }]}
-                    numberOfLines={1}
-                  >
-                    {item.sessionOpen
-                      ? item.description
-                      : item.market === undefined
-                        ? t('market.closed')
-                        : marketLabel(item.market, t)}
+              <InstrumentBadge code={item.code} size={30} />
+              <View style={styles.instrument}>
+                <Text style={styles.code} numberOfLines={1}>
+                  {item.code}
+                </Text>
+                {open ? (
+                  <Text style={styles.meta} numberOfLines={1}>
+                    <Text style={{ color: up ? theme.colors.positive : theme.colors.negative }}>
+                      {pct ?? '—'}
+                    </Text>
+                    <Text style={styles.metaFaint}>
+                      {'  '}
+                      {quote === undefined
+                        ? ''
+                        : `${t('quotes.spreadShort')} ${spreadPoints(quote.spread, precision) ?? quote.spread}`}
+                    </Text>
                   </Text>
-                </View>
-                <Sparkline closes={closes} up={up} width={60} height={26} />
-                <View
-                  style={[
-                    styles.change,
-                    { backgroundColor: up ? theme.colors.buyTint : theme.colors.sellTint },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.changeText,
-                      { color: up ? theme.colors.positive : theme.colors.negative },
-                    ]}
-                  >
-                    {pct ?? '—'}
+                ) : (
+                  <Text style={[styles.meta, { color: theme.colors.warning }]} numberOfLines={1}>
+                    {item.market === undefined ? t('market.closed') : marketLabel(item.market, t)}
                   </Text>
-                </View>
+                )}
               </View>
               <View style={styles.tiles}>
                 <PriceTile
@@ -215,20 +206,18 @@ export default function Market(): React.ReactElement {
                   side="SELL"
                   label={t('common.SELL')}
                   price={quote?.bid ?? null}
+                  precision={precision}
                   accessibilityLabel={`${t('common.sell')} ${item.code} ${quote?.bid ?? ''}`}
                   armed={oneTap.armed}
                   busy={oneTap.busy === `${item.code}:SELL`}
                   onPress={() => press(item.code, 'SELL')}
                 />
-                <View style={styles.spread}>
-                  <Text style={styles.spreadLabel}>{t('ticket.spread')}</Text>
-                  <Text style={styles.spreadValue}>{quote?.spread ?? '—'}</Text>
-                </View>
                 <PriceTile
                   compact
                   side="BUY"
                   label={t('common.BUY')}
                   price={quote?.ask ?? null}
+                  precision={precision}
                   accessibilityLabel={`${t('common.buy')} ${item.code} ${quote?.ask ?? ''}`}
                   armed={oneTap.armed}
                   busy={oneTap.busy === `${item.code}:BUY`}
@@ -264,45 +253,27 @@ const styles = StyleSheet.create({
     gap: theme.spacing(0.75),
     marginBottom: theme.spacing(1.5),
   },
-  row: {
+  list: {
     backgroundColor: theme.colors.surface,
     borderRadius: theme.radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: theme.colors.border,
-    padding: theme.spacing(1.25),
-    marginBottom: theme.spacing(1),
-    gap: theme.spacing(1),
   },
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1.5) },
-  pressed: { opacity: 0.8 },
-  instrument: { flex: 1, alignItems: 'flex-start', minWidth: 0 },
-  code: { fontFamily: theme.font.heavy, color: theme.colors.text, fontSize: theme.type.title },
-  name: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
-    marginTop: 2,
-  },
-  change: {
-    borderRadius: theme.radius.xs,
-    paddingHorizontal: theme.spacing(1),
-    paddingVertical: theme.spacing(0.5),
-    minWidth: 68,
+  row: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: theme.spacing(1.25),
+    paddingHorizontal: theme.spacing(1.5),
+    paddingVertical: theme.spacing(1.25),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: theme.colors.border,
   },
-  changeText: { fontFamily: theme.font.monoBold, fontSize: theme.type.label },
-  tiles: { flexDirection: 'row', alignItems: 'stretch', gap: theme.spacing(1) },
-  spread: { justifyContent: 'center', alignItems: 'center', minWidth: 52 },
-  spreadLabel: {
-    fontFamily: theme.font.medium,
-    color: theme.colors.textFaint,
-    fontSize: theme.type.caption,
-  },
-  spreadValue: {
-    fontFamily: theme.font.mono,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
-  },
+  pressed: { backgroundColor: theme.colors.surfaceRaised },
+  instrument: { flex: 1, alignItems: 'flex-start', minWidth: 0 },
+  code: { fontFamily: theme.font.bold, color: theme.colors.text, fontSize: theme.type.body },
+  meta: { fontFamily: theme.font.mono, fontSize: theme.type.caption, marginTop: 3 },
+  metaFaint: { color: theme.colors.textFaint },
+  tiles: { flexDirection: 'row', gap: theme.spacing(0.75), width: 208 },
   status: {
     fontFamily: theme.font.regular,
     color: theme.colors.warning,

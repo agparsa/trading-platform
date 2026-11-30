@@ -3,6 +3,7 @@ import { useAccounts } from '../../lib/accounts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { entrySideOf } from '@tp/financial-core';
 import { priceFromPoints, stepLots } from '../../lib/level-points';
+import { fixPrice } from '../../lib/price';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import type { OrderSide } from '@tp/shared-types';
@@ -17,7 +18,7 @@ import {
   restingSummary,
   type OrderKind,
 } from '../../lib/order-request';
-import { Button, Card, ErrorNote, Figure, Screen, Segmented } from '../../components/ui';
+import { Button, Card, ErrorNote, Figure, PipDigits, Screen, Segmented } from '../../components/ui';
 import { theme } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 import { refusalText } from '../../lib/messages';
@@ -359,7 +360,11 @@ export default function OrderTicket(): React.ReactElement {
                   numberOfLines={1}
                   adjustsFontSizeToFit
                 >
-                  {price ?? '—'}
+                  {price === null ? (
+                    '—'
+                  ) : (
+                    <PipDigits price={price} precision={decimals ?? undefined} />
+                  )}
                 </Text>
               </Pressable>
             );
@@ -480,7 +485,7 @@ export default function OrderTicket(): React.ReactElement {
                 onChange={setStopPoints}
                 keyboard="decimal-pad"
                 placeholder={t('common.optional')}
-                hint={pointsHint(stopPoints, fromPoints.stopLoss, fromPoints.from, t)}
+                hint={pointsHint(stopPoints, fromPoints.stopLoss, fromPoints.from, t, decimals)}
                 tone="loss"
               />
               <Field
@@ -489,7 +494,7 @@ export default function OrderTicket(): React.ReactElement {
                 onChange={setTakePoints}
                 keyboard="decimal-pad"
                 placeholder={t('common.optional')}
-                hint={pointsHint(takePoints, fromPoints.takeProfit, fromPoints.from, t)}
+                hint={pointsHint(takePoints, fromPoints.takeProfit, fromPoints.from, t, decimals)}
                 tone="profit"
               />
             </>
@@ -604,11 +609,12 @@ function pointsHint(
   price: string | null,
   reference: string | null,
   t: ReturnType<typeof useT>,
+  decimals: number | null = null,
 ): string | undefined {
   if (points.trim() === '') return undefined;
   if (reference === null) return t('ticket.pointsNoPrice');
   if (price === null) return t('ticket.pointsBad');
-  return t('ticket.pointsAt', { price, from: reference });
+  return t('ticket.pointsAt', { price, from: fixPrice(reference, decimals ?? undefined) });
 }
 
 function Field({

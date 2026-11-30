@@ -18,6 +18,7 @@ interface Instrument {
   enabled: boolean;
   volumeStep: string;
   minVolume: string;
+  pricePrecision?: number;
 }
 
 /**
@@ -31,7 +32,9 @@ export default function ChartTab(): React.ReactElement {
   const router = useRouter();
   const params = useLocalSearchParams<{ symbol?: string }>();
   const [instruments, setInstruments] = useState<string[] | null>(null);
-  const [grids, setGrids] = useState<Record<string, { step: string; min: string }>>({});
+  const [grids, setGrids] = useState<
+    Record<string, { step: string; min: string; precision?: number | undefined }>
+  >({});
   const [symbol, setSymbol] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,7 +45,10 @@ export default function ChartTab(): React.ReactElement {
         setInstruments(enabled.map((row) => row.code));
         setGrids(
           Object.fromEntries(
-            enabled.map((row) => [row.code, { step: row.volumeStep, min: row.minVolume }]),
+            enabled.map((row) => [
+              row.code,
+              { step: row.volumeStep, min: row.minVolume, precision: row.pricePrecision },
+            ]),
           ),
         );
       })
@@ -117,6 +123,7 @@ export default function ChartTab(): React.ReactElement {
               side="SELL"
               label={t('common.SELL')}
               price={quote?.bid ?? null}
+              precision={current === null ? undefined : grids[current]?.precision}
               armed={oneTap.armed}
               busy={oneTap.busy === `${current}:SELL`}
               accessibilityLabel={`${t('common.sell')} ${current}`}
@@ -155,6 +162,7 @@ export default function ChartTab(): React.ReactElement {
               side="BUY"
               label={t('common.BUY')}
               price={quote?.ask ?? null}
+              precision={current === null ? undefined : grids[current]?.precision}
               armed={oneTap.armed}
               busy={oneTap.busy === `${current}:BUY`}
               accessibilityLabel={`${t('common.buy')} ${current}`}

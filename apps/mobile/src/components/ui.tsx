@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 import { useLocale } from '../lib/i18n';
 import { NUMERIC_DIRECTION } from '../lib/direction';
 import { moved, theme } from '../lib/theme';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 import { instrumentMark } from '../lib/instrument-mark';
 import { PnlText } from './pnl-text';
+import { splitPips } from '../lib/price';
+import { groupDigits } from '../lib/format';
 
 /**
  * The pieces every screen is built from.
@@ -124,7 +126,10 @@ export function PriceTile({
   compact = false,
   armed = false,
   busy = false,
+  precision,
 }: {
+  /** The instrument's decimals: the price is padded to them and its pips drawn large. */
+  precision?: number | undefined;
   side: 'BUY' | 'SELL';
   label: string;
   price: string | null;
@@ -215,10 +220,40 @@ export function PriceTile({
           numberOfLines={1}
           adjustsFontSizeToFit
         >
-          {price ?? '—'}
+          {price === null ? (
+            '—'
+          ) : (
+            <PipDigits price={price} precision={precision} compact={compact} />
+          )}
         </Text>
       )}
     </Pressable>
+  );
+}
+
+/**
+ * A price's digits as a trading screen draws them: the pips large, the rest
+ * smaller, the fractional pip smallest. Nested in the caller's Text, so it
+ * takes the caller's colour.
+ */
+export function PipDigits({
+  price,
+  precision,
+  compact = false,
+}: {
+  price: string;
+  precision?: number | undefined;
+  compact?: boolean;
+}): React.ReactElement {
+  const { head, pips, tail } = splitPips(price, precision);
+  return (
+    <>
+      <Text style={compact ? styles.pipHeadCompact : styles.pipHead}>{head}</Text>
+      <Text style={compact ? styles.pipBigCompact : styles.pipBig}>{pips}</Text>
+      {tail === '' ? null : (
+        <Text style={compact ? styles.pipTailCompact : styles.pipTail}>{tail}</Text>
+      )}
+    </>
   );
 }
 
@@ -294,7 +329,9 @@ export function Figure({
       {signed ? (
         <PnlText value={/\d/.test(value) ? value : null} style={styles.figureValue} />
       ) : (
-        <Text style={[styles.figureValue, { writingDirection: NUMERIC_DIRECTION }]}>{value}</Text>
+        <Text style={[styles.figureValue, { writingDirection: NUMERIC_DIRECTION }]}>
+          {groupDigits(value)}
+        </Text>
       )}
     </View>
   );
@@ -352,10 +389,40 @@ export function Button({
   );
 }
 
-export function Empty({ message }: { message: string }): React.ReactElement {
+export function Empty({
+  message,
+  icon,
+  hint,
+  action,
+}: {
+  message: string;
+  /** A glyph above the message, for an empty list that is a state rather than a wait. */
+  icon?: IconName;
+  /** A sentence under it: what would fill this. */
+  hint?: string;
+  /** The step that would fill it. */
+  action?: { label: string; onPress: () => void };
+}): React.ReactElement {
   return (
     <View style={styles.empty}>
-      <Text style={styles.emptyText}>{message}</Text>
+      {icon === undefined ? null : (
+        <View style={styles.emptyIcon}>
+          <Icon name={icon} size={26} color={theme.colors.textMuted} />
+        </View>
+      )}
+      <Text style={[styles.emptyText, icon === undefined ? null : styles.emptyTitle]}>
+        {message}
+      </Text>
+      {hint === undefined ? null : <Text style={styles.emptyHint}>{hint}</Text>}
+      {action === undefined ? null : (
+        <Pressable
+          accessibilityRole="button"
+          onPress={action.onPress}
+          style={({ pressed }) => [styles.emptyAction, pressed ? { opacity: 0.8 } : null]}
+        >
+          <Text style={styles.emptyActionText}>{action.label}</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -541,6 +608,12 @@ const styles = StyleSheet.create({
   tileLabel: { fontFamily: theme.font.heavy, fontSize: theme.type.caption, letterSpacing: 1 },
   tilePrice: { fontFamily: theme.font.monoBold, fontSize: theme.type.title, marginTop: 4 },
   tilePriceCompact: { fontFamily: theme.font.monoBold, fontSize: theme.type.small, marginTop: 0 },
+  pipHead: { fontFamily: theme.font.monoBold, fontSize: theme.type.body },
+  pipBig: { fontFamily: theme.font.monoHeavy, fontSize: 24 },
+  pipTail: { fontFamily: theme.font.monoBold, fontSize: theme.type.small },
+  pipHeadCompact: { fontFamily: theme.font.monoBold, fontSize: theme.type.label },
+  pipBigCompact: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.title },
+  pipTailCompact: { fontFamily: theme.font.monoBold, fontSize: theme.type.caption },
   chip: {
     paddingHorizontal: theme.spacing(1.75),
     minHeight: theme.control.sm,
@@ -559,7 +632,35 @@ const styles = StyleSheet.create({
   chipLabelActive: { color: theme.colors.text },
   sideTag: { borderRadius: theme.radius.xs, paddingHorizontal: 8, paddingVertical: 4 },
   sideTagLabel: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.label },
-  empty: { padding: theme.spacing(5), alignItems: 'center' },
+  empty: { padding: theme.spacing(5), alignItems: 'center', gap: theme.spacing(1) },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: theme.colors.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: theme.spacing(0.5),
+  },
+  emptyTitle: { fontFamily: theme.font.semibold, color: theme.colors.text },
+  emptyHint: {
+    fontFamily: theme.font.regular,
+    color: theme.colors.textFaint,
+    fontSize: theme.type.small,
+    textAlign: 'center',
+    lineHeight: 18,
+    maxWidth: 260,
+  },
+  emptyAction: {
+    marginTop: theme.spacing(1),
+    paddingHorizontal: theme.spacing(2.5),
+    minHeight: theme.control.sm,
+    borderRadius: theme.radius.pill,
+    backgroundColor: theme.colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyActionText: { fontFamily: theme.font.semibold, color: '#fff', fontSize: theme.type.small },
   emptyText: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
