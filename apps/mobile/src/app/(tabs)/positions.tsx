@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { showPrice, usePrecisions } from '../../lib/precisions';
 import { groupDigits } from '../../lib/format';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -52,6 +53,7 @@ export default function Positions(): React.ReactElement {
   const t = useT();
   const { api } = useSession();
   const router = useRouter();
+  const precisions = usePrecisions();
   // The account whose book this is — the one the trader chose, as on every tab.
   const { selected: account } = useAccounts();
   const live = useLiveBook();
@@ -332,7 +334,7 @@ export default function Positions(): React.ReactElement {
                 <Text style={styles.volume}>{item.volume}</Text>
                 <Text style={styles.lotsWord}>{t('oneTap.lots')}</Text>
                 <Text style={styles.detail} numberOfLines={1}>
-                  {item.entryPrice} →{' '}
+                  {showPrice(item.entryPrice, precisions[item.symbol])} →{' '}
                 </Text>
                 <Text
                   style={[
@@ -348,16 +350,22 @@ export default function Positions(): React.ReactElement {
                   ]}
                   numberOfLines={1}
                 >
-                  {item.currentPrice ?? '—'}
+                  {item.currentPrice === null
+                    ? '—'
+                    : showPrice(item.currentPrice, precisions[item.symbol])}
                 </Text>
-                <View style={{ flex: 1 }} />
+              </View>
+              {/* The levels themselves, as TradeLocker lists them: where the
+                  stop and the target are, or a faint dash for none. */}
+              <View style={styles.levelLine}>
                 <Text
                   style={[
                     styles.levelChip,
                     item.stopLoss === null ? styles.levelOff : styles.levelSl,
                   ]}
                 >
-                  SL
+                  SL{' '}
+                  {item.stopLoss === null ? '—' : showPrice(item.stopLoss, precisions[item.symbol])}
                 </Text>
                 <Text
                   style={[
@@ -365,7 +373,10 @@ export default function Positions(): React.ReactElement {
                     item.takeProfit === null ? styles.levelOff : styles.levelTp,
                   ]}
                 >
-                  TP
+                  TP{' '}
+                  {item.takeProfit === null
+                    ? '—'
+                    : showPrice(item.takeProfit, precisions[item.symbol])}
                 </Text>
               </View>
             </Pressable>
@@ -584,6 +595,7 @@ const styles = StyleSheet.create({
   levelOff: { color: theme.colors.textFaint, backgroundColor: theme.colors.surfaceRaised },
   levelSl: { color: theme.colors.negative, backgroundColor: theme.colors.sellTint },
   levelTp: { color: theme.colors.profit, backgroundColor: theme.colors.profitTint },
+  levelLine: { flexDirection: 'row', gap: theme.spacing(0.75), marginTop: theme.spacing(0.75) },
   rowBottom: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -592,7 +604,6 @@ const styles = StyleSheet.create({
   },
   symbol: { fontFamily: theme.font.heavy, color: theme.colors.text, fontSize: theme.type.body },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(0.75) },
-  levels: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: theme.spacing(1) },
   side: { fontFamily: theme.font.mono, fontSize: theme.type.body },
   detail: {
     fontFamily: theme.font.mono,

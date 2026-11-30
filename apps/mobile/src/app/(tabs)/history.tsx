@@ -1,4 +1,5 @@
 import { useAccounts } from '../../lib/accounts';
+import { showPrice, usePrecisions } from '../../lib/precisions';
 import { groupDigits } from '../../lib/format';
 import { AccountPicker } from '../../components/account-picker';
 import { useLiveBook } from '../../lib/live';
@@ -37,6 +38,7 @@ interface Trade {
  * a strategy that does not work and a size that does not.
  */
 export default function History(): React.ReactElement {
+  const precisions = usePrecisions();
   const t = useT();
   const { api } = useSession();
   // One account for the whole app, chosen by the trader rather than by the
@@ -125,7 +127,9 @@ export default function History(): React.ReactElement {
               </Text>
             </View>
             <Text style={[styles.detail, { writingDirection: NUMERIC_DIRECTION }]}>
-              {item.entryPrice} → {item.exitPrice} · {reasonWords(item.closeReason, t)}
+              {showPrice(item.entryPrice, precisions[item.symbol])} →{' '}
+              {showPrice(item.exitPrice, precisions[item.symbol])} ·{' '}
+              {reasonWords(item.closeReason, t)}
             </Text>
             {/* Where the net came from. Hiding the costs hides the difference
                 between a strategy that does not work and a size that does not. */}

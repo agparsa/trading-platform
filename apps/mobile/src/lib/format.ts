@@ -4,8 +4,10 @@
  * shown is exactly the server's.
  */
 export function groupDigits(value: string): string {
-  const match = /^(-?)(\d+)(\.\d+)?$/.exec(value.trim());
+  // A unit or a percent after the figure ("45831.10 USD", "7272.68%") is kept
+  // as it is; only the number in front is grouped.
+  const match = /^(-?)(\d+)(\.\d+)?(%|\s+[A-Za-z]{3})?$/.exec(value.trim());
   if (match === null) return value;
-  const [, sign = '', whole = '', fraction = ''] = match;
-  return `${sign}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${fraction}`;
+  const [, sign = '', whole = '', fraction = '', unit = ''] = match;
+  return `${sign}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${fraction}${unit}`;
 }

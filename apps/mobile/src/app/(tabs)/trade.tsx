@@ -88,7 +88,9 @@ export default function Trade(): React.ReactElement {
             {state === undefined ? '—' : groupDigits(state.usedMargin)}
           </Text>
           <Text style={styles.subMuted} numberOfLines={1}>
-            {state === undefined || state.marginLevel === null ? '—' : `${state.marginLevel}%`}
+            {state === undefined || state.marginLevel === null
+              ? '—'
+              : groupDigits(`${state.marginLevel}%`)}
           </Text>
         </View>
         <View style={styles.tile}>

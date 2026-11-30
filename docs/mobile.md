@@ -439,6 +439,17 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   (`login.unreachableHost`), which tells "the server is down" from "this network
   cannot see it".
 
+## Positions show their levels (1.5.1)
+
+- Each position card has a third line with the stop and the target themselves
+  (`SL 4,580.44`, `TP 4,594.45`), or a faint dash when none is set. Before,
+  there was only a lit chip that said one existed.
+- Entry, current and history prices use the instrument's decimals and are
+  grouped. `usePrecisions` (`lib/precisions.tsx`) reads every instrument's
+  precision once per signed-in client.
+- `groupDigits` also groups a figure followed by a currency or a percent
+  (`45,831.10 USD`, `7,272.68%`): the ticket's review and the margin level.
+
 ## Prices as a terminal shows them (1.5.0)
 
 - **Every price has the instrument's decimals** (`lib/price.ts`, `fixPrice`).
