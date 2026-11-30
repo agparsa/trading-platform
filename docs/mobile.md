@@ -439,6 +439,25 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   (`login.unreachableHost`), which tells "the server is down" from "this network
   cannot see it".
 
+## Signing with gotrade.io's own key
+
+The APKs built here are signed with Android's public debug key, which anyone
+can use and Google Play does not accept. The release key is the owner's and
+stays on the owner's computer; nothing here ever holds it or its password.
+
+- `scripts/android-signing/make-key.sh` creates the key once, in
+  `~/.gotrade/gotrade-release.jks` (outside Documents and the repository,
+  mode 600). keytool asks for the password. The script refuses to overwrite an
+  existing key, because every release must be signed with the same one.
+- `scripts/android-signing/sign.sh <apk>` re-signs a built APK with that key
+  using `apksigner.jar` (Android build-tools, Apache 2.0; placed beside the
+  script, not committed) and verifies the result before saying it is done.
+- Back up the key file **and** its password. Play accepts updates only from
+  the key an app was first published with.
+- A phone with a debug-signed build must uninstall it once before installing a
+  build signed with the release key: Android refuses an update whose signer
+  changed.
+
 ## Positions show their levels (1.5.1)
 
 - Each position card has a third line with the stop and the target themselves
