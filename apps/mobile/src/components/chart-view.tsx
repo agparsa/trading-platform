@@ -293,21 +293,31 @@ export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
 }
 
 const styles = StyleSheet.create({
-  resolutions: { gap: theme.spacing(0.5), paddingBottom: theme.spacing(1) },
-  chip: {
-    paddingHorizontal: theme.spacing(1.5),
+  // One strip, as TradeLocker draws its timeframes: the active one lit
+  // inside it, not seven separate buttons.
+  resolutions: {
+    flexGrow: 1,
+    gap: 2,
+    padding: 3,
+    marginBottom: theme.spacing(1),
     borderRadius: theme.radius.sm,
     backgroundColor: theme.colors.surface,
-    minHeight: theme.control.sm,
+  },
+  chip: {
+    flexGrow: 1,
+    paddingHorizontal: theme.spacing(1),
+    borderRadius: theme.radius.xs,
+    minHeight: 28,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  chipActive: { backgroundColor: theme.colors.accent },
+  chipActive: { backgroundColor: theme.colors.accentTint },
   chipLabel: {
-    fontFamily: theme.font.regular,
+    fontFamily: theme.font.medium,
     color: theme.colors.textMuted,
-    fontSize: theme.type.small,
+    fontSize: theme.type.label,
   },
-  chipLabelActive: { fontFamily: theme.font.semibold, color: '#FFFFFF' },
+  chipLabelActive: { fontFamily: theme.font.bold, color: theme.colors.accent },
   dragHint: {
     fontFamily: theme.font.regular,
     color: theme.colors.textFaint,

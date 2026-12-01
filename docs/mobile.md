@@ -439,6 +439,16 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   (`login.unreachableHost`), which tells "the server is down" from "this network
   cannot see it".
 
+## The chart takes the screen (1.5.2)
+
+- The instrument is chosen from its name in the header, as TradeLocker does:
+  "XAUUSD ▾" opens a sheet listing every instrument with its live price. The
+  row of chips this replaces cost the chart a line.
+- The header price uses the instrument's decimals, and the spread is shown in
+  points.
+- Timeframes are one compact strip with the active one lit inside it, instead
+  of seven separate buttons.
+
 ## Signing with gotrade.io's own key
 
 The APKs built here are signed with Android's public debug key, which anyone
