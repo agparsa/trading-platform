@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { higherOf, lowerOf } from '../lib/price';
 import { theme } from '../lib/theme';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { createPlatformDatafeed, barWindow } from '@tp/chart-core';
@@ -47,12 +48,18 @@ export function Sparkline({
  * opens; the live price is drawn as the last point, so the line keeps moving
  * without a poll.
  */
-export function useDayBars(
-  codes: readonly string[],
-): Readonly<Record<string, { first: string; closes: number[] }>> {
+export interface DayBars {
+  readonly first: string;
+  /** Hourly closes, for drawing only. */
+  readonly closes: number[];
+  readonly low: string | null;
+  readonly high: string | null;
+}
+
+export function useDayBars(codes: readonly string[]): Readonly<Record<string, DayBars>> {
   const { api } = useSession();
   const datafeed = useMemo(() => createPlatformDatafeed(api), [api]);
-  const [bars, setBars] = useState<Record<string, { first: string; closes: number[] }>>({});
+  const [bars, setBars] = useState<Record<string, DayBars>>({});
   const key = codes.join(',');
   useEffect(() => {
     let cancelled = false;
@@ -68,7 +75,14 @@ export function useDayBars(
               if (rows.length === 0) return null;
               return [
                 code,
-                { first: String(rows[0]?.open), closes: rows.map((row) => Number(row.close)) },
+                {
+                  first: String(rows[0]?.open),
+                  closes: rows.map((row) => Number(row.close)),
+                  // The day's range, compared as decimals: the extremes are
+                  // shown as figures, so they must be the bars' own strings.
+                  low: rows.reduce<string | null>((low, row) => lowerOf(low, row.low), null),
+                  high: rows.reduce<string | null>((high, row) => higherOf(high, row.high), null),
+                },
               ] as const;
             } catch {
               return null;

@@ -1,3 +1,4 @@
+import { toDecimal } from '@tp/financial-core';
 import { groupDigits } from './format';
 
 /**
@@ -68,4 +69,40 @@ export function spreadPoints(spread: string, precision: number | undefined): str
   const rest = fraction.slice(precision);
   const points = digits.replace(/^0+(?=\d)/, '');
   return rest === '' || /^0*$/.test(rest) ? points : `${points}.${rest.replace(/0+$/, '')}`;
+}
+
+/**
+ * The move from one price to another in points, signed: from 93.000 to
+ * 93.439 on a 3-decimal instrument is +439. Decimal arithmetic throughout.
+ */
+export function pointsBetween(
+  from: string,
+  to: string,
+  precision: number | undefined,
+): string | null {
+  if (precision === undefined) return null;
+  try {
+    const moved = toDecimal(to).minus(toDecimal(from)).mul(toDecimal(10).pow(precision));
+    const whole = moved.toFixed(0);
+    return moved.greaterThan(0) ? `+${whole}` : whole === '-0' ? '0' : whole;
+  } catch {
+    return null;
+  }
+}
+
+/** The lower of two decimal strings, compared exactly; the other when one is missing. */
+export function lowerOf(a: string | null | undefined, b: string | null | undefined): string | null {
+  if (a == null) return b ?? null;
+  if (b == null) return a;
+  return toDecimal(a).lessThanOrEqualTo(toDecimal(b)) ? a : b;
+}
+
+/** The higher of two decimal strings, compared exactly; the other when one is missing. */
+export function higherOf(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): string | null {
+  if (a == null) return b ?? null;
+  if (b == null) return a;
+  return toDecimal(a).greaterThanOrEqualTo(toDecimal(b)) ? a : b;
 }

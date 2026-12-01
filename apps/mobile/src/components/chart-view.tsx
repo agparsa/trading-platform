@@ -42,7 +42,14 @@ const BARS = 200;
  * looking alike, and a trader who saw a different chart on each device would be
  * right to distrust both.
  */
-export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
+export function ChartView({
+  symbol,
+  quote = null,
+}: {
+  symbol: string;
+  /** The live bid and ask, drawn as labelled lines on the price scale. */
+  quote?: { bid: string; ask: string } | null;
+}): React.ReactElement {
   const t = useT();
   const { api } = useSession();
   const [resolution, setResolution] = useState<Resolution>('15');
@@ -68,6 +75,30 @@ export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
   const [clearPreview, setClearPreview] = useState(0);
   const [saving, setSaving] = useState(false);
   const [levelError, setLevelError] = useState<string | null>(null);
+  /** A position whose label's cross was pressed, waiting for the trader's yes. */
+  const [closingId, setClosingId] = useState<string | null>(null);
+
+  const closePosition = async (send: boolean) => {
+    const id = closingId;
+    if (id === null) return;
+    if (!send) {
+      setClosingId(null);
+      return;
+    }
+    setSaving(true);
+    setLevelError(null);
+    try {
+      // The same request the Trade tab sends, and the same key: a retry of
+      // this press is the same close.
+      await api.post(`/positions/${id}/close`, {}, { idempotencyKey: `close:${id}` });
+      setRefetch((n) => n + 1);
+    } catch (caught) {
+      setLevelError(refusalText(caught, 'positions.closeFailed', t));
+    } finally {
+      setSaving(false);
+      setClosingId(null);
+    }
+  };
 
   const answer = async (send: boolean) => {
     const level = dropped;
@@ -114,7 +145,7 @@ export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
   }, [api, account, live.versions.positions, refetch]);
   const marked = applyPnl(book, account === null ? undefined : live.pnl[account.id]);
   const levels = useMemo(
-    () => levelsFor(marked ?? [], symbol, instrument?.pricePrecision),
+    () => levelsFor(marked ?? [], symbol, instrument?.pricePrecision, account?.currency),
     [marked, symbol, instrument],
   );
   /**
@@ -199,6 +230,7 @@ export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
           up: theme.colors.positive,
           down: theme.colors.negative,
           profit: theme.colors.profit,
+          bid: theme.colors.accent,
         },
         // The instrument's own precision: drawing EURUSD to two decimals
         // flattens every move it makes.
@@ -247,10 +279,47 @@ export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
           }}
           clearPreview={clearPreview}
           liveBar={liveBar}
+          quote={quote}
+          onClose={(positionId) => {
+            setLevelError(null);
+            setDropped(null);
+            setClosingId(positionId);
+          }}
         />
       </View>
       {levelError === null ? null : <ErrorNote message={levelError} />}
-      {dropped === null ? (
+      {closingId === null ? null : (
+        <View style={[styles.ask, { borderColor: theme.colors.negative }]}>
+          <Text style={styles.askText}>
+            {(() => {
+              const row = (marked ?? []).find((position) => position.id === closingId);
+              return row === undefined
+                ? t('chart.closeAsk', { position: '' })
+                : t('chart.closeAsk', {
+                    position: `${row.symbol} ${row.side} ${row.volume}`,
+                  });
+            })()}
+          </Text>
+          <View style={styles.askButtons}>
+            <View style={{ flex: 1 }}>
+              <Button
+                label={t('positions.close')}
+                variant="danger"
+                busy={saving}
+                onPress={() => void closePosition(true)}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button
+                label={t('common.cancel')}
+                variant="quiet"
+                onPress={() => void closePosition(false)}
+              />
+            </View>
+          </View>
+        </View>
+      )}
+      {closingId !== null ? null : dropped === null ? (
         levels.some((level) => level.drag !== undefined) ? (
           <Text style={styles.dragHint}>{t('chart.dragHint')}</Text>
         ) : null

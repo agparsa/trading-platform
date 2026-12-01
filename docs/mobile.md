@@ -439,6 +439,47 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   (`login.unreachableHost`), which tells "the server is down" from "this network
   cannot see it".
 
+## As MetaTrader and TradeLocker show it (1.7.0)
+
+- **Quotes, MetaTrader's list** (the default). Each row shows:
+  - the day's change in percent and in points (blue up, red down);
+  - the symbol;
+  - the quote's time and the spread in points;
+  - bid and ask large, pips enlarged, each coloured by its last tick;
+  - the low and high under them.
+
+  The range is the last 24 hourly bars from the platform's own candles,
+  widened by the live bid, all compared as decimals. The day's change is
+  measured from the first of those bars. The header button switches to
+  **TradeLocker's table** (instrument, bid, ask, spread; green and red by
+  tick).
+
+  In both views the instrument opens the chart, the bid sells and the ask
+  buys: the ticket opens, or with one-tap the order goes. These are separate
+  buttons, not nested ones, so a press means exactly one thing. (Nested, a
+  press on web opened both.)
+
+- **Chart, TradeLocker's way:**
+  - Each position's label is `-0.2 | +157.20 USD | ×`: the signed size, the
+    P&L in the account's currency, and a cross. The cross asks "Close XAUUSD
+    SELL 0.2 at the market price?" and closes with the Trade tab's own
+    request and key.
+  - Bid (blue) and ask (red) are dotted lines labelled on the price scale.
+    The candles' own last-price label is off, since it repeated the bid.
+  - The header shows the account's floating P&L.
+  - Under the chart are MARKET, SL and TP (they open the full ticket). Then
+    "Init. margin ~458.17 USD (0.46%)": the server's preview for this size,
+    as a share of free margin, refreshed when the size changes and every
+    5 seconds as the price moves.
+  - At the bottom are solid SELL and BUY buttons, price over side.
+- **Sign-in in motion** (`components/motion.tsx`): the mark springs in; the
+  name, tagline, chips and form fade up in turn; two soft lights drift and the
+  candle drawing floats. Switching sign-in, register and reset fades the form
+  in again. A language switch (English / فارسی) and the version sit at the
+  foot. All motion stops with the phone's reduce-motion setting. There is no
+  price ticker here: quotes need a session, and the screen does not invent
+  them.
+
 ## Light and dark, a tour, and history worth reading (1.6.0)
 
 - **Appearance: System, Dark or Light** (Settings), remembered on the device.

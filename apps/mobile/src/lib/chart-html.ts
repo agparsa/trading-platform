@@ -33,6 +33,8 @@ export interface ChartTheme {
   down: string;
   /** A take-profit's colour, for the drag preview. */
   profit: string;
+  /** The bid's line and label on the price scale; the ask's is `down`. */
+  bid?: string;
 }
 
 /**
@@ -63,6 +65,15 @@ export function chartHtml(options: {
   .tag.buy { background: ${theme.up}; color: #04140d; } .tag.sell { background: ${theme.down}; }
   .tag.sl { background: ${theme.down}; } .tag.tp { background: ${theme.profit}; color: #04141c; }
   .leader { position: absolute; width: 1px; }
+  .tag.pos { display: flex; align-items: stretch; padding: 0; overflow: hidden; font-size: 11px;
+             background: ${theme.background}; border: 1px solid; }
+  .tag.pos.buy { border-color: ${theme.up}; } .tag.pos.sell { border-color: ${theme.down}; }
+  .tag.pos .seg { padding: 3px 7px; display: flex; align-items: center; }
+  .tag.pos.buy .v { background: ${theme.up}; color: #04140d; }
+  .tag.pos.sell .v { background: ${theme.down}; color: #fff; }
+  .tag.pos .p.up { color: ${theme.profit}; } .tag.pos .p.dn { color: ${theme.down}; }
+  .tag.pos .x { color: ${theme.text}; pointer-events: auto; cursor: pointer; padding: 3px 9px;
+                border-left: 1px solid rgba(127,127,127,0.35); font-size: 13px; line-height: 1; }
   #empty { color: ${theme.text}; font: 13px -apple-system, system-ui, sans-serif; opacity: 0.6;
            position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 </style>
@@ -136,6 +147,28 @@ export function chartHtml(options: {
           low: Number(bar.low), close: Number(bar.close),
         };
       }));
+    };
+
+    /**
+     * Bid and ask, as TradeLocker shows them: a dotted line each, labelled on
+     * the price scale — the ask in the sell colour above, the bid in blue
+     * below. The candles are bid prices, so the series' own last-price label
+     * is switched off once these are drawn; it would repeat the bid.
+     */
+    var bidLine = null;
+    var askLine = null;
+    window.__setQuote = function (bid, ask) {
+      ensure();
+      if (series === null) return;
+      var dotted = LightweightCharts.LineStyle ? LightweightCharts.LineStyle.Dotted : 1;
+      if (bidLine === null) {
+        series.applyOptions({ lastValueVisible: false, priceLineVisible: false });
+        bidLine = series.createPriceLine({ price: Number(bid), color: ${scriptSafeJson(theme.bid ?? theme.text)}, lineWidth: 1, lineStyle: dotted, axisLabelVisible: true, title: 'Bid' });
+        askLine = series.createPriceLine({ price: Number(ask), color: ${scriptSafeJson(theme.down)}, lineWidth: 1, lineStyle: dotted, axisLabelVisible: true, title: 'Ask' });
+        return;
+      }
+      bidLine.applyOptions({ price: Number(bid) });
+      askLine.applyOptions({ price: Number(ask) });
     };
 
     /**
@@ -283,8 +316,14 @@ export function chartHtml(options: {
      * every frame the scale may have moved — cheaply, by comparing first.
      */
     var tagLayer = document.getElementById('tags');
+    // The cross on a position's label: the app confirms, then closes.
+    tagLayer.addEventListener('click', function (event) {
+      var target = event.target;
+      var id = target && target.getAttribute ? target.getAttribute('data-close') : null;
+      if (id) post({ type: 'close', positionId: id });
+    });
     var lastLayout = '';
-    var TAG_GAP = 18;
+    var TAG_GAP = 22;
     function placeTags() {
       if (series === null || chart === null) return;
       var items = [];
@@ -305,7 +344,7 @@ export function chartHtml(options: {
         if (items[m].at > limit) items[m].at = limit;
       }
       var scale = chart.priceScale('right').width();
-      var layout = JSON.stringify([scale, items.map(function (t) { return [Math.round(t.y), Math.round(t.at), t.tag.text]; })]);
+      var layout = JSON.stringify([scale, items.map(function (t) { return [Math.round(t.y), Math.round(t.at), t.tag.text, t.tag.pnl || '']; })]);
       if (layout === lastLayout) return;
       lastLayout = layout;
       var html = '';
@@ -316,7 +355,15 @@ export function chartHtml(options: {
           html += '<div class="leader" style="right:' + (scale + 2) + 'px;top:' + Math.min(t.y, t.at) + 'px;height:' +
             Math.abs(t.at - t.y) + 'px;background:' + t.color + '"></div>';
         }
-        html += '<div class="tag ' + t.tag.tone + '" style="right:' + (scale + 4) + 'px;top:' + t.at + 'px">' + text + '</div>';
+        if (t.tag.closeId) {
+          var esc = function (v) { return String(v).replace(/[&<>"]/g, function (c) { return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'; }); };
+          html += '<div class="tag pos ' + t.tag.tone + '" style="right:' + (scale + 4) + 'px;top:' + t.at + 'px">' +
+            '<span class="seg v">' + text + '</span>' +
+            (t.tag.pnl ? '<span class="seg p ' + (t.tag.pnlUp ? 'up' : 'dn') + '">' + esc(t.tag.pnl) + '</span>' : '') +
+            '<span class="seg x" data-close="' + esc(t.tag.closeId) + '" role="button" aria-label="Close position">\u00d7</span></div>';
+        } else {
+          html += '<div class="tag ' + t.tag.tone + '" style="right:' + (scale + 4) + 'px;top:' + t.at + 'px">' + text + '</div>';
+        }
       }
       tagLayer.innerHTML = html;
     }
@@ -394,7 +441,15 @@ export interface ChartLevel {
    * labels of several trades at nearby prices are spread apart so none hides
    * another, while each line stays at its exact price.
    */
-  readonly tag?: { readonly text: string; readonly tone: 'buy' | 'sell' | 'sl' | 'tp' };
+  readonly tag?: {
+    readonly text: string;
+    readonly tone: 'buy' | 'sell' | 'sl' | 'tp';
+    /** A position's P&L, in its account's currency, beside the size. */
+    readonly pnl?: string;
+    readonly pnlUp?: boolean;
+    /** The position a cross on the label closes (after the app asks). */
+    readonly closeId?: string;
+  };
   /** Set on a position's lines: what a drag of this line may change. */
   readonly drag?: {
     readonly positionId: string;
@@ -411,3 +466,8 @@ export function setLevelsScript(levels: readonly ChartLevel[]): string {
 
 /** The call injected to take the drag preview away, after the trader answered. */
 export const CLEAR_PREVIEW_SCRIPT = 'window.__clearPreview && window.__clearPreview(); true;';
+
+/** Moves the bid and ask lines to the latest quote. */
+export function setQuoteScript(bid: string, ask: string): string {
+  return `window.__setQuote(${scriptSafeJson(bid)}, ${scriptSafeJson(ask)}); true;`;
+}

@@ -6,6 +6,7 @@ import {
   setBarsScript,
   setLevelsScript,
   updateBarScript,
+  setQuoteScript,
   type ChartLevel,
 } from '../lib/chart-html';
 import type { DraggedLevel } from '../lib/chart-drag';
@@ -25,7 +26,13 @@ export function ChartFrame({
   onLevel,
   clearPreview = 0,
   liveBar = null,
+  quote = null,
+  onClose,
 }: {
+  /** The live bid and ask, drawn as labelled lines on the price scale. */
+  quote?: { bid: string; ask: string } | null;
+  /** The cross on a position's label: the screen asks, then closes it. */
+  onClose?: (positionId: string) => void;
   /** The in-progress bar from the socket, drawn over the loaded history. */
   liveBar?: ChartBar | null;
   /** A line dropped by the trader: a stop or target to ask about. */
@@ -64,6 +71,13 @@ export function ChartFrame({
     webview.current?.injectJavaScript(updateBarScript(liveBar));
   }, [ready, bars, liveBar]);
 
+  const bid = quote?.bid ?? null;
+  const ask = quote?.ask ?? null;
+  useEffect(() => {
+    if (!ready || bars === null || bid === null || ask === null) return;
+    webview.current?.injectJavaScript(setQuoteScript(bid, ask));
+  }, [ready, bars, bid, ask]);
+
   useEffect(() => {
     if (clearPreview > 0) webview.current?.injectJavaScript(CLEAR_PREVIEW_SCRIPT);
   }, [clearPreview]);
@@ -88,6 +102,10 @@ export function ChartFrame({
           const message = JSON.parse(event.nativeEvent.data) as { type?: string };
           if (message.type === 'ready') onReady();
           if (message.type === 'error') onError();
+          const asked = message as { type?: string; positionId?: unknown };
+          if (asked.type === 'close' && typeof asked.positionId === 'string') {
+            onClose?.(asked.positionId);
+          }
           const dropped = message as Partial<DraggedLevel> & { type?: string };
           if (
             dropped.type === 'level' &&

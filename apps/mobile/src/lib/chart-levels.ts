@@ -1,5 +1,6 @@
 import type { ChartLevel } from './chart-html';
 import { fixPrice } from './price';
+import { groupDigits } from './format';
 import { formatSigned, theme } from './theme';
 
 /** What the chart needs of an open position. */
@@ -32,6 +33,8 @@ export function levelsFor(
   symbol: string,
   /** The instrument's decimals, so a tag reads "4593.40", not "4593.4". */
   precision?: number,
+  /** The account's currency, written after a position's P&L. */
+  currency?: string,
 ): ChartLevel[] {
   const px = (value: string): string => fixPrice(value, precision);
   const levels: ChartLevel[] = [];
@@ -63,9 +66,23 @@ export function levelsFor(
       width: 1,
       dashed: false,
       title: `${n}${position.side} ${position.volume}${pnl}`,
+      /**
+       * TradeLocker's label: the size, signed — a sell is negative — then
+       * what the position is making in the account's currency, then a cross
+       * that closes it (after a confirmation the app asks for).
+       */
       tag: {
-        text: `${n}${position.side} ${position.volume} · ${px(position.entryPrice)}${pnl}`,
+        text: `${n}${position.side === 'SELL' ? '-' : ''}${position.volume}`,
         tone: position.side === 'BUY' ? 'buy' : 'sell',
+        ...(position.floatingPnl === null
+          ? {}
+          : {
+              pnl: `${formatSigned(groupDigits(fixPrice(position.floatingPnl, 2)))}${
+                currency === undefined ? '' : ` ${currency}`
+              }`,
+              pnlUp: !position.floatingPnl.startsWith('-'),
+            }),
+        ...(position.id === undefined ? {} : { closeId: position.id }),
       },
     });
     if (position.stopLoss !== null) {

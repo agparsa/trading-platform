@@ -16,7 +16,13 @@ export function ChartFrame({
   onLevel,
   clearPreview = 0,
   liveBar = null,
+  quote = null,
+  onClose,
 }: {
+  /** The live bid and ask, drawn as labelled lines on the price scale. */
+  quote?: { bid: string; ask: string } | null;
+  /** The cross on a position's label: the screen asks, then closes it. */
+  onClose?: (positionId: string) => void;
   liveBar?: ChartBar | null;
   onLevel?: (level: DraggedLevel) => void;
   clearPreview?: number;
@@ -52,12 +58,28 @@ export function ChartFrame({
     target?.__updateBar?.(liveBar);
   }, [ready, bars, liveBar]);
 
+  const bid = quote?.bid ?? null;
+  const ask = quote?.ask ?? null;
+  useEffect(() => {
+    if (!ready || bars === null || bid === null || ask === null) return;
+    const target = frame.current?.contentWindow as
+      (Window & { __setQuote?: (b: string, a: string) => void }) | null | undefined;
+    target?.__setQuote?.(bid, ask);
+  }, [ready, bars, bid, ask]);
+
   // The page posts to its parent when it is not inside a native WebView.
   useEffect(() => {
     const listen = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow || typeof event.data !== 'string') return;
       try {
-        const dropped = JSON.parse(event.data) as Partial<DraggedLevel> & { type?: string };
+        const dropped = JSON.parse(event.data) as Partial<DraggedLevel> & {
+          type?: string;
+          positionId?: unknown;
+        };
+        if (dropped.type === 'close' && typeof dropped.positionId === 'string') {
+          onClose?.(dropped.positionId);
+          return;
+        }
         if (
           dropped.type === 'level' &&
           typeof dropped.positionId === 'string' &&
@@ -72,7 +94,7 @@ export function ChartFrame({
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
-  }, [onLevel]);
+  }, [onLevel, onClose]);
 
   useEffect(() => {
     if (clearPreview === 0) return;

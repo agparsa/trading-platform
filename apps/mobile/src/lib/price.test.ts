@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixPrice, splitPips, spreadPoints } from './price';
+import { fixPrice, higherOf, lowerOf, pointsBetween, splitPips, spreadPoints } from './price';
 
 describe('fixPrice', () => {
   it('pads to the instrument precision', () => {
@@ -55,5 +55,23 @@ describe('spreadPoints', () => {
   it('says nothing it cannot work out', () => {
     expect(spreadPoints('0.00002', undefined)).toBeNull();
     expect(spreadPoints('-', 5)).toBeNull();
+  });
+});
+
+describe('pointsBetween', () => {
+  it('counts the move in points, signed', () => {
+    expect(pointsBetween('93.000', '93.439', 3)).toBe('+439');
+    expect(pointsBetween('1.08750', '1.08597', 5)).toBe('-153');
+    expect(pointsBetween('3627.48', '3627.48', 2)).toBe('0');
+    expect(pointsBetween('1', '2', undefined)).toBeNull();
+  });
+});
+
+describe('lowerOf / higherOf', () => {
+  it('compares exactly and tolerates a missing side', () => {
+    expect(lowerOf('89.908', '89.91')).toBe('89.908');
+    expect(higherOf('93.776', '93.7761')).toBe('93.7761');
+    expect(lowerOf(null, '1.5')).toBe('1.5');
+    expect(higherOf('2', undefined)).toBe('2');
   });
 });

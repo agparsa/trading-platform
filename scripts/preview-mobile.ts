@@ -182,6 +182,20 @@ async function main(): Promise<void> {
       await page.getByText(label, { exact: true }).last().click();
       await shot(`03-tab-${index}-${label.toLowerCase()}`);
     }
+    // The quote list as a table, then back.
+    await page.getByText('Quotes', { exact: true }).last().click();
+    await page
+      .getByLabel('Show as a table')
+      .first()
+      .click()
+      .catch(() => undefined);
+    await page.waitForTimeout(800);
+    await shot('03b-quotes-table');
+    await page
+      .getByLabel('Show as a list')
+      .first()
+      .click()
+      .catch(() => undefined);
     for (const [index, label] of [
       'Account',
       'Notifications',
