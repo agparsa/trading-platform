@@ -122,6 +122,25 @@ every await waits its turn, and no code change reaches single-digit
 milliseconds. A dedicated server for the trading platform (4 or more cores,
 the database on NVMe, no swap in use) is the precondition for the 5 ms target.
 
+### Measured on production, 1 Dec 2026
+
+These are the first real trades after the deploys of 9cc670c, a67a9e6, 721ff65
+and c44d08a: 24 orders and 11 closes, read from the server's own histograms
+(means, so a slow first request after a restart counts).
+
+| Mean                      | Production | Dev box (same code) |
+| ------------------------- | ---------- | ------------------- |
+| POST /orders (HTTP)       | 77 ms      | ~25–30 ms           |
+| order acknowledged        | 73 ms      | ~21 ms              |
+| received                  | 5.5 ms     | ~2 ms               |
+| priced (config reads)     | 10.4 ms    | ~1.7 ms             |
+| executed                  | 35 ms      | ~12 ms              |
+| POST /positions/:id/close | 70 ms      | ~29 ms              |
+
+The load average was 3.2–4.0 on 2 cores. The same code is about 2.5× slower
+there, and the stage that only reads configuration is 6× slower. That is the
+machine, not the code path.
+
 ## What remains, and what 5 ms would take
 
 About 17 database calls still sit on every trading request, most of them
