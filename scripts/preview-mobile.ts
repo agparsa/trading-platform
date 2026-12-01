@@ -196,6 +196,18 @@ async function main(): Promise<void> {
       .first()
       .click()
       .catch(() => undefined);
+    // A row's sheet: trade, chart or ticket for that instrument.
+    const row = page
+      .getByLabel(/^[A-Z]{6} \d/)
+      .locator('visible=true')
+      .first();
+    if ((await row.count()) > 0) {
+      await row.click();
+      await page.waitForTimeout(700);
+      await shot('03c-quote-sheet');
+      await page.getByLabel('Cancel').locator('visible=true').last().click();
+      await page.waitForTimeout(400);
+    }
     for (const [index, label] of [
       'Account',
       'Notifications',
@@ -229,12 +241,19 @@ async function main(): Promise<void> {
     await page.waitForTimeout(3_000);
 
     // One instrument's trade screen and chart.
-    // The order ticket, opened from a price as a trader opens it.
+    // The order ticket, opened from a row's sheet as a trader opens it.
     await page.getByText('Quotes', { exact: true }).last().click();
     await page.waitForTimeout(1_500);
     await page
-      .getByLabel(/^Buy XAUUSD/)
+      .getByLabel(/^XAUUSD \d/)
+      .locator('visible=true')
       .first()
+      .click();
+    await page.waitForTimeout(700);
+    await page
+      .getByLabel(/^Buy XAUUSD/)
+      .locator('visible=true')
+      .last()
       .click();
     await shot('04-ticket');
 

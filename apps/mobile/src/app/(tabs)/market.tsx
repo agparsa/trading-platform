@@ -1,21 +1,23 @@
+import { entrySideOf } from '@tp/financial-core';
 import type { MarketStatusDto } from '@tp/shared-types';
 import { marketLabel } from '../../lib/market-state';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
+  Modal,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
-  type StyleProp,
-  type TextStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useSession } from '../../lib/session';
 import { useRealtimeQuotes } from '../../lib/use-realtime-quotes';
-import { Chip, Empty, ErrorNote, InstrumentBadge, Screen } from '../../components/ui';
+import { Empty, ErrorNote, InstrumentBadge, Screen } from '../../components/ui';
 import { instrumentMark, type InstrumentFamily } from '../../lib/instrument-mark';
 import { useDayBars } from '../../components/sparkline';
 import { higherOf, lowerOf, pointsBetween, splitPips, spreadPoints } from '../../lib/price';
@@ -116,6 +118,18 @@ export default function Market(): React.ReactElement {
         instrument.description.toUpperCase().includes(needle)),
   );
 
+  const [open, setOpen] = useState<string | null>(null);
+  /**
+   * The first one-tap press asks once before it sends. That question is its
+   * own dialog; the sheet steps aside so it is never hidden underneath.
+   */
+  const asking = oneTap.firstPress !== null;
+  useEffect(() => {
+    if (asking) setOpen(null);
+  }, [asking]);
+  const [searching, setSearching] = useState(false);
+  const opened = open === null ? undefined : (instruments ?? []).find((row) => row.code === open);
+
   return (
     <Screen>
       {error === null ? null : <ErrorNote message={error} />}
@@ -124,46 +138,75 @@ export default function Market(): React.ReactElement {
           {status === 'reconnecting' ? t('quotes.reconnecting') : t('quotes.connecting')}
         </Text>
       )}
-      <View style={styles.searchRow}>
-        <TextInput
-          value={search}
-          onChangeText={setSearch}
-          placeholder={t('quotes.search')}
-          placeholderTextColor={theme.colors.textFaint}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          style={styles.search}
+      {/* One slim bar: the families as text tabs, search and the view on the
+          right. MetaTrader starts its list almost at the top; so does this. */}
+      <View style={styles.bar}>
+        {searching ? (
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder={t('quotes.search')}
+            placeholderTextColor={theme.colors.textFaint}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            autoFocus
+            style={styles.search}
+            accessibilityLabel={t('quotes.search')}
+          />
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flex: 1 }}
+            contentContainerStyle={styles.tabs}
+          >
+            {FAMILIES.filter(
+              (value) =>
+                value === 'all' ||
+                (instruments ?? []).some(
+                  (row) => row.enabled && instrumentMark(row.code).family === value,
+                ),
+            ).map((value) => (
+              <Pressable
+                key={value}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: family === value }}
+                onPress={() => setFamily(value)}
+                style={styles.tab}
+              >
+                <Text style={[styles.tabText, family === value ? styles.tabTextOn : null]}>
+                  {t(`quotes.family.${value}`)}
+                </Text>
+                <View style={[styles.tabLine, family === value ? styles.tabLineOn : null]} />
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel={t('quotes.search')}
-        />
-        {/* MetaTrader's list, or TradeLocker's table: the trader's pick. */}
+          onPress={() => {
+            if (searching) setSearch('');
+            setSearching(!searching);
+          }}
+          hitSlop={8}
+          style={styles.barButton}
+        >
+          <Text style={styles.barGlyph}>{searching ? '✕' : '⌕'}</Text>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={view === 'list' ? t('quotes.viewTable') : t('quotes.viewList')}
           onPress={() => setView(view === 'list' ? 'table' : 'list')}
-          style={({ pressed }) => [styles.viewToggle, pressed ? { opacity: 0.7 } : null]}
+          hitSlop={8}
+          style={styles.barButton}
         >
           <Icon
-            name={view === 'list' ? 'quotes' : 'account'}
+            name={view === 'list' ? 'account' : 'quotes'}
             color={theme.colors.textMuted}
             size={20}
           />
         </Pressable>
-      </View>
-      <View style={styles.families}>
-        {FAMILIES.filter(
-          (value) =>
-            value === 'all' ||
-            (instruments ?? []).some(
-              (row) => row.enabled && instrumentMark(row.code).family === value,
-            ),
-        ).map((value) => (
-          <Chip
-            key={value}
-            label={t(`quotes.family.${value}`)}
-            active={family === value}
-            onPress={() => setFamily(value)}
-          />
-        ))}
       </View>
       <FlatList
         data={rows}
@@ -188,8 +231,8 @@ export default function Market(): React.ReactElement {
           view === 'table' ? (
             <View style={[styles.tableRow, styles.tableHead]}>
               <Text style={[styles.th, { flex: 1.4 }]}>{t('quotes.instrument')}</Text>
-              <Text style={[styles.th, styles.num, { flex: 1 }]}>{t('quotes.bid')}</Text>
-              <Text style={[styles.th, styles.num, { flex: 1 }]}>{t('quotes.ask')}</Text>
+              <Text style={[styles.th, styles.num]}>{t('quotes.bid')}</Text>
+              <Text style={[styles.th, styles.num]}>{t('quotes.ask')}</Text>
               <Text style={[styles.th, styles.spreadCol]}>{t('quotes.spreadShort')}</Text>
             </View>
           ) : null
@@ -203,152 +246,143 @@ export default function Market(): React.ReactElement {
             day === undefined || quote === undefined
               ? null
               : pointsBetween(day.first, quote.bid, precision);
-          const up = pct === null || !pct.startsWith('-');
+          // The colour follows the points, not the rounded percentage: a
+          // move of -1 point reads 0.00% and must not show as a gain.
+          const sign = pts ?? pct;
+          const tone =
+            sign === null || /^[+-]?0(\.0*)?%?$/.test(sign)
+              ? theme.colors.textMuted
+              : sign.startsWith('-')
+                ? theme.colors.negative
+                : theme.colors.profit;
           const spread =
             quote === undefined ? null : (spreadPoints(quote.spread, precision) ?? quote.spread);
           const low = lowerOf(day?.low, quote?.bid);
           const high = higherOf(day?.high, quote?.bid);
-          const openChart = () => router.push(`/(tabs)/chart?symbol=${item.code}`);
 
-          if (view === 'table') {
-            return (
-              // Not one button: the instrument opens the chart, each price
-              // trades. A press must mean exactly one thing.
-              <View style={styles.tableRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${t('quotes.chart')} ${item.code}`}
-                  onPress={openChart}
-                  style={({ pressed }) => [
-                    styles.tableInstrument,
-                    { flex: 1.4 },
-                    pressed ? { opacity: 0.6 } : null,
-                  ]}
-                >
-                  <InstrumentBadge code={item.code} size={20} />
-                  <Text style={styles.tableCode} numberOfLines={1}>
-                    {item.code}
-                  </Text>
-                </Pressable>
-                <TickPrice
-                  price={quote?.bid ?? null}
-                  precision={precision}
-                  style={[styles.tablePrice, styles.num]}
-                  palette="market"
-                  label={`${t('common.sell')} ${item.code}`}
-                  onPress={() => press(item.code, 'SELL')}
-                />
-                <TickPrice
-                  price={quote?.ask ?? null}
-                  precision={precision}
-                  style={[styles.tablePrice, styles.num]}
-                  palette="market"
-                  label={`${t('common.buy')} ${item.code}`}
-                  onPress={() => press(item.code, 'BUY')}
-                />
-                <Text style={[styles.tableSpread, styles.spreadCol]}>{spread ?? '—'}</Text>
-              </View>
-            );
-          }
-
+          // One press, one meaning: the row opens its sheet — trade, chart,
+          // details — as MetaTrader's does. A price in a scrolling list is
+          // not a button: with one-tap on it would be an order.
           return (
-            <View style={styles.row}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${t('quotes.chart')} ${item.code}`}
-                onPress={openChart}
-                style={({ pressed }) => [styles.left, pressed ? { opacity: 0.6 } : null]}
-              >
-                <InstrumentBadge code={item.code} size={36} />
-                <View style={styles.instrument}>
-                  {item.sessionOpen ? (
-                    <Text
-                      style={[
-                        styles.change,
-                        { color: up ? theme.colors.profit : theme.colors.negative },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {pct ?? '—'} {pts ?? ''}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${item.code} ${quote?.bid ?? ''} ${quote?.ask ?? ''}`}
+              onPress={() => setOpen(item.code)}
+              style={({ pressed }) => [
+                view === 'table' ? styles.tableRow : styles.row,
+                pressed ? styles.pressed : null,
+              ]}
+            >
+              {view === 'table' ? (
+                <>
+                  <View style={[styles.tableInstrument, { flex: 1.4 }]}>
+                    <InstrumentBadge code={item.code} size={20} />
+                    <Text style={styles.tableCode} numberOfLines={1}>
+                      {item.code}
                     </Text>
-                  ) : (
-                    <Text
-                      style={[styles.change, { color: theme.colors.warning }]}
-                      numberOfLines={1}
-                    >
-                      {item.market === undefined ? t('market.closed') : marketLabel(item.market, t)}
+                  </View>
+                  <TickPrice price={quote?.bid ?? null} precision={precision} palette="market" />
+                  <TickPrice price={quote?.ask ?? null} precision={precision} palette="market" />
+                  <Text style={[styles.tableSpread, styles.spreadCol]}>{spread ?? '—'}</Text>
+                </>
+              ) : (
+                <>
+                  <InstrumentBadge code={item.code} size={38} />
+                  <View style={styles.instrument}>
+                    {item.sessionOpen ? (
+                      <Text style={[styles.change, { color: tone }]} numberOfLines={1}>
+                        {pct ?? '—'} {pts ?? ''}
+                      </Text>
+                    ) : (
+                      <Text
+                        style={[styles.change, { color: theme.colors.warning }]}
+                        numberOfLines={1}
+                      >
+                        {item.market === undefined
+                          ? t('market.closed')
+                          : marketLabel(item.market, t)}
+                      </Text>
+                    )}
+                    <Text style={styles.code} numberOfLines={1}>
+                      {item.code}
                     </Text>
-                  )}
-                  <Text style={styles.code} numberOfLines={1}>
-                    {item.code}
-                  </Text>
-                  <Text style={styles.meta} numberOfLines={1}>
-                    {quote === undefined
-                      ? ''
-                      : new Date(quote.timestamp).toLocaleTimeString(undefined, { hour12: false })}
-                    {spread === null ? '' : `  ⇆ ${spread}`}
-                  </Text>
-                </View>
-              </Pressable>
-              <View style={styles.right}>
-                <View style={styles.prices}>
-                  <TickPrice
-                    price={quote?.bid ?? null}
-                    precision={precision}
-                    big
-                    armed={oneTap.armed}
-                    busy={oneTap.busy === `${item.code}:SELL`}
-                    label={`${t('common.sell')} ${item.code} ${quote?.bid ?? ''}`}
-                    onPress={() => press(item.code, 'SELL')}
-                  />
-                  <TickPrice
-                    price={quote?.ask ?? null}
-                    precision={precision}
-                    big
-                    armed={oneTap.armed}
-                    busy={oneTap.busy === `${item.code}:BUY`}
-                    label={`${t('common.buy')} ${item.code} ${quote?.ask ?? ''}`}
-                    onPress={() => press(item.code, 'BUY')}
-                  />
-                </View>
-                <Text style={styles.range} numberOfLines={1}>
-                  L: {low === null ? '—' : showPrice(low, precision)}
-                  {'   '}H: {high === null ? '—' : showPrice(high, precision)}
-                </Text>
-              </View>
-            </View>
+                    <Text style={styles.meta} numberOfLines={1}>
+                      {quote === undefined
+                        ? ''
+                        : new Date(quote.timestamp).toLocaleTimeString(undefined, {
+                            hour12: false,
+                          })}
+                      {spread === null ? '' : `  ⇆ ${spread}`}
+                    </Text>
+                  </View>
+                  <View style={styles.right}>
+                    <View style={styles.prices}>
+                      <TickPrice price={quote?.bid ?? null} precision={precision} big />
+                      <TickPrice price={quote?.ask ?? null} precision={precision} big />
+                    </View>
+                    <View style={styles.rangeRow}>
+                      <Text style={styles.range} numberOfLines={1}>
+                        L: {low === null ? '—' : showPrice(low, precision)}
+                      </Text>
+                      <Text style={styles.range} numberOfLines={1}>
+                        H: {high === null ? '—' : showPrice(high, precision)}
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              )}
+            </Pressable>
           );
+        }}
+      />
+      <QuoteSheet
+        instrument={opened}
+        quote={open === null ? undefined : quotes[open]}
+        low={open === null ? null : lowerOf(dayBars[open]?.low, quotes[open]?.bid)}
+        high={open === null ? null : higherOf(dayBars[open]?.high, quotes[open]?.bid)}
+        armed={oneTap.armed}
+        busy={oneTap.busy}
+        onClose={() => setOpen(null)}
+        onTrade={(side) => {
+          if (open === null) return;
+          press(open, side);
+          if (!oneTap.armed) setOpen(null);
+        }}
+        onChart={() => {
+          if (open === null) return;
+          const code = open;
+          setOpen(null);
+          router.push(`/(tabs)/chart?symbol=${code}`);
+        }}
+        onTicket={() => {
+          if (open === null) return;
+          const code = open;
+          setOpen(null);
+          router.push(`/trade/${code}?side=BUY`);
         }}
       />
     </Screen>
   );
 }
 
+const FAMILIES: ReadonlyArray<InstrumentFamily | 'all'> = ['all', 'fx', 'metal', 'crypto', 'other'];
+
 /**
- * One price that can be pressed: SELL at the bid, BUY at the ask. Coloured by
- * its last move — blue up, red down, as MetaTrader colours a quote — or green
- * and red in the table, as TradeLocker does. The pips are drawn large.
+ * A price, coloured by its last move — blue up, red down, as MetaTrader
+ * colours a quote; green and red in the table, as TradeLocker does. Large, it
+ * is drawn as MetaTrader draws it: the figure, the pips big, the fractional
+ * pip small and raised.
  */
 function TickPrice({
   price,
   precision,
   big = false,
   palette = 'mt',
-  style,
-  label,
-  onPress,
-  armed = false,
-  busy = false,
 }: {
   price: string | null;
   precision: number | undefined;
   big?: boolean;
   palette?: 'mt' | 'market';
-  style?: StyleProp<TextStyle>;
-  label: string;
-  onPress: () => void;
-  armed?: boolean;
-  busy?: boolean;
 }): React.ReactElement {
   const previous = useRef(price);
   const [direction, setDirection] = useState<'up' | 'down' | null>(null);
@@ -366,92 +400,208 @@ function TickPrice({
           : theme.colors.positive
         : theme.colors.negative;
   if (price === null) {
-    return <Text style={[styles.priceEmpty, style, big ? null : { flex: 1 }]}>—</Text>;
+    return <Text style={[big ? styles.bigEmpty : styles.tablePrice, styles.num]}>—</Text>;
+  }
+  if (!big) {
+    return (
+      <Text
+        style={[styles.tablePrice, styles.num, { color, writingDirection: NUMERIC_DIRECTION }]}
+        numberOfLines={1}
+      >
+        {showPrice(price, precision)}
+      </Text>
+    );
   }
   const parts = splitPips(price, precision);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ busy, disabled: busy }}
-      disabled={busy}
-      onPress={onPress}
-      hitSlop={4}
-      style={({ pressed }) => [
-        // A table cell shares the row's width with its column.
-        big ? styles.bigPrice : { flex: 1 },
-        armed && big ? styles.armedPrice : null,
-        pressed ? { opacity: 0.6 } : null,
-        busy ? { opacity: 0.5 } : null,
-      ]}
-    >
-      {big ? (
-        <Text style={{ color, writingDirection: NUMERIC_DIRECTION }} numberOfLines={1}>
-          <Text style={styles.bigHead}>{parts.head}</Text>
-          <Text style={styles.bigPips}>{parts.pips}</Text>
-          <Text style={styles.bigTail}>{parts.tail}</Text>
-        </Text>
-      ) : (
-        <Text style={[style, { color, writingDirection: NUMERIC_DIRECTION }]} numberOfLines={1}>
-          {showPrice(price, precision)}
-        </Text>
-      )}
-    </Pressable>
+    <View style={styles.big}>
+      <Text style={[styles.bigHead, { color }]}>{parts.head}</Text>
+      <Text style={[styles.bigPips, { color }]}>{parts.pips}</Text>
+      {parts.tail === '' ? null : <Text style={[styles.bigTail, { color }]}>{parts.tail}</Text>}
+    </View>
   );
 }
 
-const FAMILIES: ReadonlyArray<InstrumentFamily | 'all'> = ['all', 'fx', 'metal', 'crypto', 'other'];
+/**
+ * The row's sheet, as MetaTrader opens one: the instrument, its live SELL and
+ * BUY (sending at once with one-tap, opening the ticket otherwise), the chart,
+ * the full ticket, and the facts — spread, the day's range, the session.
+ */
+function QuoteSheet({
+  instrument,
+  quote,
+  low,
+  high,
+  armed,
+  busy,
+  onClose,
+  onTrade,
+  onChart,
+  onTicket,
+}: {
+  instrument: Instrument | undefined;
+  quote: Quote | undefined;
+  low: string | null;
+  high: string | null;
+  armed: boolean;
+  busy: string | null;
+  onClose: () => void;
+  onTrade: (side: 'BUY' | 'SELL') => void;
+  onChart: () => void;
+  onTicket: () => void;
+}): React.ReactElement | null {
+  const t = useT();
+  const insets = useSafeAreaInsets();
+  if (instrument === undefined) return null;
+  const precision = instrument.pricePrecision;
+  const side = (value: 'BUY' | 'SELL') => {
+    const buy = value === 'BUY';
+    const price = quote === undefined ? null : quote[entrySideOf(value)];
+    const sending = busy === `${instrument.code}:${value}`;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t(buy ? 'common.buy' : 'common.sell')} ${instrument.code}`}
+        accessibilityState={{ busy: sending, disabled: sending }}
+        disabled={sending}
+        onPress={() => onTrade(value)}
+        style={({ pressed }) => [
+          styles.sheetSide,
+          {
+            backgroundColor: buy ? theme.colors.positive : theme.colors.negative,
+            borderColor: armed ? theme.colors.warning : 'transparent',
+            opacity: sending ? 0.55 : pressed ? 0.85 : 1,
+          },
+        ]}
+      >
+        <Text style={styles.sheetSideLabel}>
+          {armed ? '⚡ ' : ''}
+          {t(buy ? 'common.BUY' : 'common.SELL')}
+        </Text>
+        <Text style={styles.sheetSidePrice} numberOfLines={1} adjustsFontSizeToFit>
+          {price === null ? '—' : showPrice(price, precision)}
+        </Text>
+      </Pressable>
+    );
+  };
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable
+        style={styles.backdrop}
+        accessibilityLabel={t('common.cancel')}
+        onPress={onClose}
+      />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + theme.spacing(2) }]}>
+        <View style={styles.grabber} />
+        <View style={styles.sheetHead}>
+          <InstrumentBadge code={instrument.code} size={40} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sheetCode}>{instrument.code}</Text>
+            <Text style={styles.sheetName} numberOfLines={1}>
+              {instrument.description}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.sheetSides}>
+          {side('SELL')}
+          {side('BUY')}
+        </View>
+        {armed ? <Text style={styles.sheetArmed}>{t('quotes.armedHint')}</Text> : null}
+        <View style={styles.sheetFacts}>
+          <Fact
+            label={t('ticket.spread')}
+            value={
+              quote === undefined ? '—' : (spreadPoints(quote.spread, precision) ?? quote.spread)
+            }
+          />
+          <Fact label="L" value={low === null ? '—' : showPrice(low, precision)} />
+          <Fact label="H" value={high === null ? '—' : showPrice(high, precision)} />
+          <Fact
+            label={t('quotes.session')}
+            value={
+              instrument.sessionOpen
+                ? t('quotes.open')
+                : instrument.market === undefined
+                  ? t('market.closed')
+                  : marketLabel(instrument.market, t)
+            }
+          />
+        </View>
+        <View style={styles.sheetActions}>
+          <Pressable accessibilityRole="button" onPress={onChart} style={styles.sheetAction}>
+            <Icon name="chart" color={theme.colors.text} size={18} />
+            <Text style={styles.sheetActionText}>{t('quotes.chart')}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={onTicket} style={styles.sheetAction}>
+            <Icon name="trade" color={theme.colors.text} size={18} />
+            <Text style={styles.sheetActionText}>{t('quotes.newOrder')}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }): React.ReactElement {
+  return (
+    <View style={styles.fact}>
+      <Text style={styles.factLabel}>{label}</Text>
+      <Text style={styles.factValue} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
+  );
+}
 
 const styles = themedStyles(() => ({
+  list: { flex: 1 },
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing(0.5),
+    marginTop: -theme.spacing(1),
+    marginBottom: theme.spacing(0.5),
+    minHeight: 40,
+  },
+  tabs: { gap: theme.spacing(2), paddingRight: theme.spacing(1) },
+  tab: { paddingTop: 8, alignItems: 'center' },
+  tabText: {
+    fontFamily: theme.font.semibold,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.body,
+  },
+  tabTextOn: { color: theme.colors.text },
+  tabLine: {
+    height: 2,
+    alignSelf: 'stretch',
+    marginTop: 6,
+    borderRadius: 1,
+    backgroundColor: 'transparent',
+  },
+  tabLineOn: { backgroundColor: theme.colors.accent },
   search: {
     flex: 1,
     fontFamily: theme.font.regular,
     backgroundColor: theme.colors.surface,
     borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
     color: theme.colors.text,
-    minHeight: theme.control.md,
-    paddingHorizontal: theme.spacing(1.75),
+    minHeight: 38,
+    paddingHorizontal: theme.spacing(1.5),
     fontSize: theme.type.body,
   },
-  families: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing(0.75),
-    marginBottom: theme.spacing(1.5),
-  },
-  searchRow: { flexDirection: 'row', gap: theme.spacing(1), marginBottom: theme.spacing(1.25) },
-  viewToggle: {
-    width: theme.control.md,
-    minHeight: theme.control.md,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  list: {},
+  barButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  barGlyph: { color: theme.colors.textMuted, fontSize: 22, lineHeight: 24 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing(1),
-    paddingHorizontal: 2,
+    gap: theme.spacing(1.25),
     paddingVertical: theme.spacing(1.25),
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: theme.colors.border,
   },
   pressed: { backgroundColor: theme.colors.surfaceRaised },
-  left: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing(1.5),
-    minWidth: 0,
-  },
-  instrument: { flex: 1, alignItems: 'flex-start', minWidth: 0 },
-  change: { fontFamily: theme.font.mono, fontSize: theme.type.label },
+  instrument: { flex: 1, minWidth: 0 },
+  change: { fontFamily: theme.font.medium, fontSize: theme.type.label },
   code: {
     fontFamily: theme.font.bold,
     color: theme.colors.text,
@@ -459,48 +609,144 @@ const styles = themedStyles(() => ({
     marginTop: 1,
   },
   meta: {
-    fontFamily: theme.font.mono,
+    fontFamily: theme.font.regular,
     color: theme.colors.textFaint,
     fontSize: theme.type.label,
     marginTop: 2,
   },
   right: { alignItems: 'flex-end' },
-  prices: { flexDirection: 'row', gap: theme.spacing(1.25), alignItems: 'flex-end' },
-  bigPrice: { borderRadius: theme.radius.xs, paddingHorizontal: 2 },
-  armedPrice: { borderBottomWidth: 2, borderBottomColor: theme.colors.warning },
-  bigHead: { fontFamily: theme.font.monoBold, fontSize: theme.type.body },
-  bigPips: { fontFamily: theme.font.monoHeavy, fontSize: 24 },
-  bigTail: { fontFamily: theme.font.monoBold, fontSize: theme.type.label },
-  priceEmpty: {
-    fontFamily: theme.font.mono,
+  prices: { flexDirection: 'row', gap: theme.spacing(1.5) },
+  big: { flexDirection: 'row', alignItems: 'flex-end' },
+  bigHead: { fontFamily: theme.font.semibold, fontSize: theme.type.title, lineHeight: 26 },
+  bigPips: { fontFamily: theme.font.bold, fontSize: 28, lineHeight: 32 },
+  bigTail: {
+    fontFamily: theme.font.semibold,
+    fontSize: theme.type.label,
+    alignSelf: 'flex-start',
+    marginTop: 2,
+  },
+  bigEmpty: {
+    fontFamily: theme.font.semibold,
     color: theme.colors.textFaint,
     fontSize: theme.type.title,
   },
+  rangeRow: { flexDirection: 'row', gap: theme.spacing(1.5), marginTop: 2 },
   range: {
-    fontFamily: theme.font.mono,
+    fontFamily: theme.font.regular,
     color: theme.colors.textFaint,
     fontSize: theme.type.label,
-    marginTop: 4,
   },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 2,
-    minHeight: 44,
+    minHeight: 46,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: theme.colors.border,
   },
   tableHead: { minHeight: 34 },
   th: { fontFamily: theme.font.medium, color: theme.colors.textMuted, fontSize: theme.type.small },
-  num: { textAlign: 'right', paddingLeft: theme.spacing(1) },
+  num: { flex: 1, textAlign: 'right', paddingLeft: theme.spacing(1) },
   spreadCol: { width: 44, textAlign: 'right' },
   tableInstrument: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   tableCode: { fontFamily: theme.font.bold, color: theme.colors.text, fontSize: theme.type.small },
-  tablePrice: { fontFamily: theme.font.mono, fontSize: theme.type.small },
+  tablePrice: { fontFamily: theme.font.medium, fontSize: theme.type.body },
   tableSpread: {
-    fontFamily: theme.font.mono,
+    fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
     fontSize: theme.type.small,
+  },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
+  sheet: {
+    backgroundColor: theme.colors.surface,
+    borderTopLeftRadius: theme.radius.lg + 4,
+    borderTopRightRadius: theme.radius.lg + 4,
+    paddingHorizontal: theme.spacing(2),
+  },
+  grabber: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: theme.colors.borderStrong,
+    marginVertical: theme.spacing(1),
+  },
+  sheetHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing(1.5),
+    marginBottom: theme.spacing(2),
+  },
+  sheetCode: {
+    fontFamily: theme.font.heavy,
+    color: theme.colors.text,
+    fontSize: theme.type.heading,
+  },
+  sheetName: {
+    fontFamily: theme.font.regular,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.small,
+  },
+  sheetSides: { flexDirection: 'row', gap: theme.spacing(1) },
+  sheetSide: {
+    flex: 1,
+    minHeight: 64,
+    borderRadius: theme.radius.md,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetSideLabel: {
+    fontFamily: theme.font.bold,
+    color: 'rgba(255,255,255,0.9)',
+    fontSize: theme.type.label,
+    letterSpacing: 1,
+  },
+  sheetSidePrice: { fontFamily: theme.font.bold, color: '#FFFFFF', fontSize: theme.type.heading },
+  sheetArmed: {
+    fontFamily: theme.font.medium,
+    color: theme.colors.warning,
+    fontSize: theme.type.label,
+    textAlign: 'center',
+    marginTop: theme.spacing(1),
+  },
+  sheetFacts: {
+    flexDirection: 'row',
+    gap: theme.spacing(0.75),
+    marginTop: theme.spacing(2),
+  },
+  fact: {
+    flex: 1,
+    backgroundColor: theme.colors.surfaceSunken,
+    borderRadius: theme.radius.sm,
+    paddingVertical: theme.spacing(1),
+    paddingHorizontal: theme.spacing(1),
+  },
+  factLabel: {
+    fontFamily: theme.font.regular,
+    color: theme.colors.textFaint,
+    fontSize: theme.type.caption,
+  },
+  factValue: {
+    fontFamily: theme.font.semibold,
+    color: theme.colors.text,
+    fontSize: theme.type.small,
+    marginTop: 2,
+  },
+  sheetActions: { flexDirection: 'row', gap: theme.spacing(1), marginTop: theme.spacing(2) },
+  sheetAction: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 8,
+    minHeight: theme.control.md,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetActionText: {
+    fontFamily: theme.font.semibold,
+    color: theme.colors.text,
+    fontSize: theme.type.body,
   },
   status: {
     fontFamily: theme.font.regular,

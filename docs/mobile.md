@@ -480,6 +480,24 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   price ticker here: quotes need a session, and the screen does not invent
   them.
 
+## The quotes list, redrawn (1.7.1)
+
+- **One bar:** family tabs as underlined text, a search toggle and a list/table
+  toggle in one slim row. The search field replaces the tabs while it is open.
+- **Rows as MetaTrader draws them:** badge, the day's change (percent and
+  points), code, the last tick's time and the spread; on the right Bid and Ask
+  with the pips large and the fractional pip raised, and the day's L/H below.
+  The change is coloured by its points, so a move of -1 point that rounds to
+  0.00% is not shown as a gain. Flat is muted.
+- **A price is not a button.** Tapping a row opens a sheet for that instrument:
+  SELL and BUY at the live prices, the spread, L/H and session, Chart and New
+  order. With one-tap armed, SELL/BUY in the sheet send at once and the sheet
+  stays open; otherwise they open the ticket. A scrolled list can no longer
+  place an order by an accidental tap.
+- The first one-tap press still asks once. The sheet closes for that question,
+  so it is never hidden behind it.
+- The table view keeps Instrument, Bid, Ask and spread in columns.
+
 ## Light and dark, a tour, and history worth reading (1.6.0)
 
 - **Appearance: System, Dark or Light** (Settings), remembered on the device.
