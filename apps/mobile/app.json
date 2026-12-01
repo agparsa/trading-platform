@@ -3,9 +3,9 @@
     "name": "gotrade.io",
     "slug": "trading-platform",
     "scheme": "tradingplatform",
-    "version": "1.5.2",
+    "version": "1.6.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
@@ -18,7 +18,7 @@
     "android": {
       "package": "ir.devopss.trading",
       "permissions": ["POST_NOTIFICATIONS", "VIBRATE", "CAMERA"],
-      "versionCode": 19,
+      "versionCode": 20,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-foreground.png",
         "backgroundImage": "./assets/images/adaptive-background.png",

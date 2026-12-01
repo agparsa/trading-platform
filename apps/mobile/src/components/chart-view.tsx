@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import {
   RESOLUTIONS,
   RESOLUTION_LABEL,
@@ -18,7 +18,7 @@ import { liveBarFor } from '../lib/live-candle';
 import { applyPnl, type MarkedRow } from '../lib/live-book';
 
 type BookRow = LevelSource & MarkedRow;
-import { theme } from '../lib/theme';
+import { theme, themedStyles } from '../lib/theme';
 import { ChartFrame } from './chart-frame';
 import { Button, ErrorNote } from './ui';
 import { dragPatch, type DraggedLevel } from '../lib/chart-drag';
@@ -292,7 +292,7 @@ export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   // One strip, as TradeLocker draws its timeframes: the active one lit
   // inside it, not seven separate buttons.
   resolutions: {
@@ -335,4 +335,4 @@ const styles = StyleSheet.create({
   askText: { fontFamily: theme.font.semibold, color: theme.colors.text, fontSize: theme.type.body },
   askButtons: { flexDirection: 'row', gap: theme.spacing(1) },
   chart: { flex: 1, borderRadius: theme.radius.md, overflow: 'hidden' },
-});
+}));

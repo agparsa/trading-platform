@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '../lib/i18n';
 import { useOneTap } from '../lib/one-tap';
-import { theme } from '../lib/theme';
+import { theme, themedStyles } from '../lib/theme';
 import { Button } from './ui';
 
 /**
@@ -109,7 +109,7 @@ export function OneTapNotice(): React.ReactElement | null {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   switchBox: {
     backgroundColor: theme.colors.surface,
     borderRadius: theme.radius.lg,
@@ -187,4 +187,4 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     fontSize: theme.type.body,
   },
-});
+}));

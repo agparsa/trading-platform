@@ -13,7 +13,7 @@ import { useDayBars } from '../../components/sparkline';
 import { changePercent } from '../../lib/spark';
 import { useT } from '../../lib/i18n';
 import { useSession } from '../../lib/session';
-import { theme } from '../../lib/theme';
+import { theme, themedStyles } from '../../lib/theme';
 
 interface Instrument {
   code: string;
@@ -227,7 +227,7 @@ export default function ChartTab(): React.ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   picker: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
   caret: { color: theme.colors.textMuted, fontSize: theme.type.small },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
@@ -320,4 +320,4 @@ const styles = StyleSheet.create({
     color: theme.colors.textMuted,
     fontSize: theme.type.caption,
   },
-});
+}));

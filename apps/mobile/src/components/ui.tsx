@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { Icon, type IconName } from './icons';
 import { useLocale } from '../lib/i18n';
 import { NUMERIC_DIRECTION } from '../lib/direction';
-import { moved, theme } from '../lib/theme';
+import { moved, theme, themedStyles } from '../lib/theme';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 import { instrumentMark } from '../lib/instrument-mark';
 import { PnlText } from './pnl-text';
@@ -491,7 +491,7 @@ export function BackButton(): React.ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   segmented: {
     flexDirection: 'row',
     backgroundColor: theme.colors.surfaceSunken,
@@ -681,4 +681,4 @@ const styles = StyleSheet.create({
     color: theme.colors.negative,
     fontSize: theme.type.body,
   },
-});
+}));

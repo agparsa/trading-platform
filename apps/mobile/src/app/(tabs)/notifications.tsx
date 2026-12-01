@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSession } from '../../lib/session';
 import { Empty, ErrorNote, Screen } from '../../components/ui';
-import { theme } from '../../lib/theme';
+import { theme, themedStyles } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 
 interface Notice {
@@ -98,7 +98,7 @@ export default function NotificationCentre(): React.ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: {
     flexDirection: 'row',
     backgroundColor: theme.colors.surface,
@@ -125,4 +125,4 @@ const styles = StyleSheet.create({
     fontSize: theme.type.caption,
     marginTop: theme.spacing(0.5),
   },
-});
+}));

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { theme } from '../lib/theme';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { createPlatformDatafeed, barWindow } from '@tp/chart-core';
 import { useSession } from '../lib/session';
@@ -22,7 +23,7 @@ export function Sparkline({
 }): React.ReactElement | null {
   const line = sparkPath(closes, width, height);
   if (line === '') return null;
-  const color = up ? '#16C784' : '#EA3943';
+  const color = up ? theme.colors.positive : theme.colors.negative;
   const id = up ? 'sparkUp' : 'sparkDown';
   const last = line.split(' ').at(-1)?.slice(1) ?? '';
   const first = line.split(' ')[0]?.slice(1) ?? '';

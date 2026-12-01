@@ -19,7 +19,7 @@ import {
   type OrderKind,
 } from '../../lib/order-request';
 import { Button, Card, ErrorNote, Figure, PipDigits, Screen, Segmented } from '../../components/ui';
-import { theme } from '../../lib/theme';
+import { theme, themedStyles } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 import { refusalText } from '../../lib/messages';
 
@@ -665,7 +665,7 @@ function Field({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   heading: {
     fontFamily: theme.font.bold,
     color: theme.colors.text,
@@ -746,4 +746,4 @@ const styles = StyleSheet.create({
     fontSize: theme.type.body,
     lineHeight: 22,
   },
-});
+}));

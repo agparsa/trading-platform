@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type {
   NotificationCategory,
@@ -7,8 +7,10 @@ import type {
   NotificationSettingsDto,
 } from '@tp/shared-types';
 import { useSession } from '../../lib/session';
-import { Button, Card, Empty, ErrorNote, Screen } from '../../components/ui';
-import { theme } from '../../lib/theme';
+import { Button, Card, Empty, ErrorNote, Screen, Segmented } from '../../components/ui';
+import { useAppearance, type AppearancePreference } from '../../lib/appearance';
+import { useTour } from '../../lib/tour';
+import { theme, themedStyles } from '../../lib/theme';
 import { MESSAGES, type MessageKey, type Translate } from '../../lib/messages';
 import { OneTapSwitch } from '../../components/one-tap';
 import { useT } from '../../lib/i18n';
@@ -76,6 +78,8 @@ export default function Settings(): React.ReactElement {
     <Screen>
       <ScrollView>
         {error === null ? null : <ErrorNote message={error} />}
+
+        <AppearanceCard />
 
         <OneTapSwitch />
 
@@ -190,7 +194,13 @@ function Row({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
+  appearanceHint: {
+    fontFamily: theme.font.regular,
+    color: theme.colors.textFaint,
+    fontSize: theme.type.label,
+    marginTop: theme.spacing(1),
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -203,4 +213,27 @@ const styles = StyleSheet.create({
     color: theme.colors.textMuted,
     fontSize: theme.type.label,
   },
-});
+}));
+
+/** Light, dark or the phone's own setting; applied at once, remembered on this device. */
+function AppearanceCard(): React.ReactElement {
+  const t = useT();
+  const { preference, setPreference } = useAppearance();
+  const tour = useTour();
+  return (
+    <Card title={t('settings.appearance')}>
+      <Segmented<AppearancePreference>
+        value={preference}
+        onChange={setPreference}
+        options={[
+          { value: 'system', label: t('settings.appearanceSystem') },
+          { value: 'dark', label: t('settings.appearanceDark') },
+          { value: 'light', label: t('settings.appearanceLight') },
+        ]}
+      />
+      <Text style={styles.appearanceHint}>{t('settings.appearanceHint')}</Text>
+      <View style={{ height: theme.spacing(1.5) }} />
+      <Button label={t('tour.replay')} variant="quiet" onPress={tour.start} />
+    </Card>
+  );
+}

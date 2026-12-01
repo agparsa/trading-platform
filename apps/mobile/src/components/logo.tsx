@@ -1,7 +1,7 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { theme } from '../lib/theme';
+import { currentScheme, theme } from '../lib/theme';
 
 /**
  * gotrade.io's mark: a G drawn as one stroke, with a rising arrow leaving it
@@ -68,7 +68,13 @@ export function Wordmark({ name, size = 28 }: { name: string; size?: number }): 
         {base}
       </Text>
       {suffix === '' ? null : (
-        <Text style={{ fontFamily: theme.font.heavy, color: '#5EEAD4', fontSize: size }}>
+        <Text
+          style={{
+            fontFamily: theme.font.heavy,
+            color: currentScheme() === 'light' ? '#0D9488' : '#5EEAD4',
+            fontSize: size,
+          }}
+        >
           {suffix}
         </Text>
       )}

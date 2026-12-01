@@ -10,7 +10,7 @@ import { useT } from '../../lib/i18n';
 import { useLiveBook } from '../../lib/live';
 import { applyAccount } from '../../lib/live-book';
 import { useSession } from '../../lib/session';
-import { theme } from '../../lib/theme';
+import { theme, themedStyles } from '../../lib/theme';
 import Orders from './orders';
 import Positions from './positions';
 
@@ -122,7 +122,7 @@ export default function Trade(): React.ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: theme.colors.background },
   strip: {
     flexDirection: 'row',
@@ -163,4 +163,4 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   switch: { marginHorizontal: theme.spacing(2), marginTop: theme.spacing(1.5) },
-});
+}));

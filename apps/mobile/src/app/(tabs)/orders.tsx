@@ -15,7 +15,7 @@ import { Button, Empty, ErrorNote, Screen } from '../../components/ui';
 import { pendingOrderPatch } from '../../lib/protective-levels';
 import { restingPriceLine } from '../../lib/pending-order-line';
 import { NUMERIC_DIRECTION } from '../../lib/direction';
-import { theme } from '../../lib/theme';
+import { theme, themedStyles } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 import { refusalText, type MessageKey } from '../../lib/messages';
 
@@ -315,7 +315,7 @@ function Field({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: {
     backgroundColor: theme.colors.surface,
     borderRadius: theme.radius.md,
@@ -375,4 +375,4 @@ const styles = StyleSheet.create({
     minHeight: theme.control.md,
     paddingHorizontal: theme.spacing(1),
   },
-});
+}));

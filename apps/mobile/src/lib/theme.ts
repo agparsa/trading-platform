@@ -1,42 +1,119 @@
+import type { StyleSheet } from 'react-native';
+
 /**
- * One palette, dark by default.
+ * Two palettes: dark, the default, and light.
  *
  * A trading terminal is looked at for hours, often in a dim room, and every
- * professional one is dark for that reason. The colours below are the web
- * terminal's, so a trader moving between the two is not relearning what green
- * means.
+ * professional one is dark for that reason — so dark stays the default. Light
+ * is there for daylight and for people who read better dark-on-light. The
+ * dark colours are the web terminal's, so a trader moving between the two is
+ * not relearning what green means; the light ones keep the same meanings at a
+ * contrast that holds on white.
  */
+const dark = {
+  background: '#07090D',
+  surface: '#10141B',
+  surfaceRaised: '#181D26',
+  /** Inputs and tiles sunk into a card. */
+  surfaceSunken: '#0C1016',
+  border: '#212835',
+  borderStrong: '#2F3847',
+  text: '#EEF1F6',
+  textMuted: '#8590A3',
+  textFaint: '#566074',
+  /** Up, buy — a price that rose, a buy button. */
+  positive: '#16C784',
+  /**
+   * Money made: a position in profit, a take-profit line. Blue, so a figure
+   * that is up reads as "up" rather than as "a buy" — the web terminal's
+   * `--color-terminal-profit`.
+   */
+  profit: '#38BDF8',
+  /** Down, loss, sell. */
+  negative: '#EA3943',
+  warning: '#F0A70A',
+  accent: '#3B82F6',
+  /** The sides and the accent at a wash, for tiles and selected states. */
+  buyTint: 'rgba(22, 199, 132, 0.14)',
+  sellTint: 'rgba(234, 57, 67, 0.14)',
+  accentTint: 'rgba(59, 130, 246, 0.16)',
+  profitTint: 'rgba(56, 189, 248, 0.14)',
+  warningTint: 'rgba(240, 167, 10, 0.14)',
+};
+
+export type Palette = { readonly [K in keyof typeof dark]: string };
+
+const light: Palette = {
+  background: '#F4F6F9',
+  surface: '#FFFFFF',
+  surfaceRaised: '#EEF1F5',
+  surfaceSunken: '#F7F8FA',
+  border: '#E1E5EB',
+  borderStrong: '#C9D0DA',
+  text: '#0B1220',
+  textMuted: '#4F5B6E',
+  textFaint: '#8B95A7',
+  positive: '#0B9B68',
+  profit: '#0284C7',
+  negative: '#D92D3A',
+  warning: '#B7791F',
+  accent: '#2563EB',
+  buyTint: 'rgba(11, 155, 104, 0.10)',
+  sellTint: 'rgba(217, 45, 58, 0.09)',
+  accentTint: 'rgba(37, 99, 235, 0.10)',
+  profitTint: 'rgba(2, 132, 199, 0.10)',
+  warningTint: 'rgba(183, 121, 31, 0.12)',
+};
+
+export type Scheme = 'dark' | 'light';
+const palettes: Record<Scheme, Palette> = { dark, light };
+let active: Scheme = 'dark';
+let version = 0;
+
+/** Switches every colour the app reads. Screens re-render through `AppearanceProvider`. */
+export function setScheme(next: Scheme): void {
+  if (next === active) return;
+  active = next;
+  version += 1;
+}
+
+export function currentScheme(): Scheme {
+  return active;
+}
+
+/**
+ * `theme.colors.x` reads the active palette at the moment it is read, so a
+ * colour used while rendering follows the scheme with no change to the
+ * screens that use it.
+ */
+const colors = new Proxy({} as Palette, {
+  get: (_target, key: string) => palettes[active][key as keyof Palette],
+});
+
+/**
+ * A screen's styles, built from the active palette and rebuilt when it
+ * changes. A drop-in for `StyleSheet.create`, which runs once when the module
+ * loads and would keep the first palette's colours forever.
+ */
+export function themedStyles<T extends StyleSheet.NamedStyles<T>>(factory: () => T): T {
+  let built: T | null = null;
+  let builtFor = -1;
+  return new Proxy({} as T, {
+    get: (_target, key) => {
+      if (built === null || builtFor !== version) {
+        // `StyleSheet.create` returns its argument unchanged in this React
+        // Native; calling the factory is the whole of it, and keeps this
+        // module loadable where React Native is not (unit tests).
+        built = factory();
+        builtFor = version;
+      }
+      return built[key as keyof T];
+    },
+  });
+}
+
 export const theme = {
-  colors: {
-    background: '#07090D',
-    surface: '#10141B',
-    surfaceRaised: '#181D26',
-    /** Inputs and tiles sunk into a card. */
-    surfaceSunken: '#0C1016',
-    border: '#212835',
-    borderStrong: '#2F3847',
-    text: '#EEF1F6',
-    textMuted: '#8590A3',
-    textFaint: '#566074',
-    /** Up, buy — a price that rose, a buy button. */
-    positive: '#16C784',
-    /**
-     * Money made: a position in profit, a take-profit line. Blue, so a figure
-     * that is up reads as "up" rather than as "a buy" — the web terminal's
-     * `--color-terminal-profit`.
-     */
-    profit: '#38BDF8',
-    /** Down, loss, sell. */
-    negative: '#EA3943',
-    warning: '#F0A70A',
-    accent: '#3B82F6',
-    /** The sides and the accent at a wash, for tiles and selected states. */
-    buyTint: 'rgba(22, 199, 132, 0.14)',
-    sellTint: 'rgba(234, 57, 67, 0.14)',
-    accentTint: 'rgba(59, 130, 246, 0.16)',
-    profitTint: 'rgba(56, 189, 248, 0.14)',
-    warningTint: 'rgba(240, 167, 10, 0.14)',
-  },
+  colors,
   /**
    * Space in eighths of 8, snapped to a 4-point grid: every gap, pad and margin
    * in the app lands on 4, 8, 12, 16, 24… whatever fraction a screen asked for.
@@ -71,7 +148,7 @@ export const theme = {
     monoBold: 'JetBrainsMono_700Bold',
     monoHeavy: 'JetBrainsMono_800ExtraBold',
   },
-} as const;
+};
 
 /** Colour for a signed money figure: blue above zero, red below, muted at zero. */
 export function signColor(value: string | number): string {

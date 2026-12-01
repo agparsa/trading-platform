@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,7 +11,9 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon } from '../components/icons';
+import { Icon, type IconName } from '../components/icons';
+import { HeroArt } from '../components/hero-art';
+import { passwordStrength } from '../lib/password-strength';
 import { Button, ErrorNote, Segmented } from '../components/ui';
 import { useT } from '../lib/i18n';
 import { brandName, useBranding } from '../lib/branding';
@@ -19,7 +22,7 @@ import { signInErrorText } from '../lib/sign-in-error';
 import { Logo, Wordmark } from '../components/logo';
 import { LinearGradient } from 'expo-linear-gradient';
 import { apiBaseUrl } from '../lib/api';
-import { theme } from '../lib/theme';
+import { theme, themedStyles } from '../lib/theme';
 
 /**
  * Signing in, and opening an account.
@@ -61,22 +64,54 @@ export default function Login(): React.ReactElement {
     }
   };
 
+  const [reveal, setReveal] = useState(false);
   const field = (
     value: string,
     onChange: (value: string) => void,
     label: string,
+    icon: IconName,
     extra: Partial<React.ComponentProps<typeof TextInput>> = {},
-  ) => (
-    <TextInput
-      style={styles.input}
-      value={value}
-      onChangeText={onChange}
-      accessibilityLabel={label}
-      placeholder={label}
-      placeholderTextColor={theme.colors.textFaint}
-      {...extra}
-    />
-  );
+  ) => {
+    const secret = extra.secureTextEntry === true;
+    return (
+      <View style={styles.inputRow}>
+        <Icon name={icon} color={theme.colors.textFaint} size={18} />
+        <TextInput
+          style={styles.inputText}
+          value={value}
+          onChangeText={onChange}
+          accessibilityLabel={label}
+          placeholder={label}
+          placeholderTextColor={theme.colors.textFaint}
+          {...extra}
+          secureTextEntry={secret && !reveal}
+        />
+        {secret ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={reveal ? t('login.hide') : t('login.show')}
+            hitSlop={10}
+            onPress={() => setReveal(!reveal)}
+          >
+            <Icon name={reveal ? 'eyeOff' : 'eye'} color={theme.colors.textMuted} size={18} />
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  };
+  const strength = passwordStrength(password);
+  const title =
+    mode === 'register'
+      ? t('login.titleRegister')
+      : mode === 'forgot'
+        ? t('login.titleForgot')
+        : t('login.titleSignIn');
+  const sub =
+    mode === 'register'
+      ? t('login.subRegister')
+      : mode === 'forgot'
+        ? t('login.subForgot')
+        : t('login.subSignIn');
 
   return (
     <KeyboardAvoidingView
@@ -96,10 +131,13 @@ export default function Login(): React.ReactElement {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.brand}>
-          <View style={styles.logoRing}>
-            <Logo size={76} />
+          <View style={styles.art} pointerEvents="none">
+            <HeroArt />
           </View>
-          <Wordmark name={brandName(branding, t('app.name'))} size={30} />
+          <View style={styles.logoRing}>
+            <Logo size={68} />
+          </View>
+          <Wordmark name={brandName(branding, t('app.name'))} size={28} />
           <Text style={styles.subtitle}>{t('login.welcome')}</Text>
           <View style={styles.features}>
             {(
@@ -110,7 +148,7 @@ export default function Login(): React.ReactElement {
               ] as const
             ).map(([icon, key]) => (
               <View key={key} style={styles.feature}>
-                <Icon name={icon} color={theme.colors.accent} size={16} />
+                <Icon name={icon} color={theme.colors.accent} size={14} />
                 <Text style={styles.featureText}>{t(key)}</Text>
               </View>
             ))}
@@ -122,13 +160,17 @@ export default function Login(): React.ReactElement {
             <Text style={styles.heading}>{t('login.twoFactor')}</Text>
             <Text style={styles.hint}>{t('login.twoFactorHint')}</Text>
             {error === null ? null : <ErrorNote message={error} />}
-            {field(code, setCode, t('login.twoFactor'), {
-              keyboardType: 'number-pad',
-              maxLength: 8,
-              autoFocus: true,
-              placeholder: '000000',
-              style: [styles.input, styles.code],
-            })}
+            <TextInput
+              style={[styles.input, styles.code]}
+              value={code}
+              onChangeText={setCode}
+              accessibilityLabel={t('login.twoFactor')}
+              placeholder="000000"
+              placeholderTextColor={theme.colors.textFaint}
+              keyboardType="number-pad"
+              maxLength={8}
+              autoFocus
+            />
             <Button
               label={t('login.verify')}
               busy={busy}
@@ -163,7 +205,8 @@ export default function Login(): React.ReactElement {
                 { value: 'register', label: t('login.register') },
               ]}
             />
-            <View style={{ height: theme.spacing(2) }} />
+            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.titleSub}>{sub}</Text>
             {notice === null ? null : (
               <View style={styles.notice}>
                 <Text style={styles.noticeText}>{notice}</Text>
@@ -171,9 +214,9 @@ export default function Login(): React.ReactElement {
             )}
             {error === null ? null : <ErrorNote message={error} />}
             {mode === 'register'
-              ? field(name, setName, t('login.name'), { autoComplete: 'name' })
+              ? field(name, setName, t('login.name'), 'user', { autoComplete: 'name' })
               : null}
-            {field(email, setEmail, t('login.email'), {
+            {field(email, setEmail, t('login.email'), 'mail', {
               autoCapitalize: 'none',
               autoComplete: 'email',
               keyboardType: 'email-address',
@@ -181,12 +224,38 @@ export default function Login(): React.ReactElement {
             })}
             {mode === 'forgot'
               ? null
-              : field(password, setPassword, t('login.password'), {
+              : field(password, setPassword, t('login.password'), 'lock', {
                   secureTextEntry: true,
                   autoComplete: mode === 'register' ? 'new-password' : 'current-password',
                 })}
             {mode === 'register' ? (
               <>
+                {/* Guidance, not the rule: the form still refuses fewer than 12. */}
+                <View style={styles.meter} accessibilityElementsHidden>
+                  {[1, 2, 3, 4].map((step) => (
+                    <View
+                      key={step}
+                      style={[
+                        styles.meterStep,
+                        strength >= step
+                          ? {
+                              backgroundColor:
+                                strength <= 1
+                                  ? theme.colors.negative
+                                  : strength === 2
+                                    ? theme.colors.warning
+                                    : theme.colors.positive,
+                            }
+                          : null,
+                      ]}
+                    />
+                  ))}
+                  {strength === 0 ? null : (
+                    <Text style={styles.meterLabel}>
+                      {t(`login.strength.${strength}` as const)}
+                    </Text>
+                  )}
+                </View>
                 <Text
                   style={[
                     styles.hint,
@@ -197,7 +266,7 @@ export default function Login(): React.ReactElement {
                   {t('login.passwordRule')}
                   {password.length > 0 ? `  ·  ${password.length}/12` : ''}
                 </Text>
-                {field(inviteCode, setInviteCode, t('login.inviteCode'), {
+                {field(inviteCode, setInviteCode, t('login.inviteCode'), 'ticket', {
                   autoCapitalize: 'none',
                   autoCorrect: false,
                 })}
@@ -280,9 +349,51 @@ export default function Login(): React.ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   content: { padding: theme.spacing(2.5), paddingBottom: theme.spacing(6) },
-  brand: { alignItems: 'center', marginTop: theme.spacing(6), marginBottom: theme.spacing(3.5) },
+  brand: { alignItems: 'center', marginTop: theme.spacing(5), marginBottom: theme.spacing(3) },
+  art: { position: 'absolute', top: -theme.spacing(3), alignSelf: 'center' },
+  titleSub: {
+    fontFamily: theme.font.regular,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.small,
+    marginTop: 4,
+    marginBottom: theme.spacing(2),
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing(1.25),
+    backgroundColor: theme.colors.surfaceSunken,
+    borderRadius: theme.radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: theme.colors.border,
+    minHeight: theme.control.lg,
+    paddingHorizontal: theme.spacing(1.5),
+    marginBottom: theme.spacing(1.5),
+  },
+  inputText: {
+    flex: 1,
+    fontFamily: theme.font.regular,
+    color: theme.colors.text,
+    fontSize: theme.type.body,
+    minHeight: theme.control.lg,
+  },
+  meter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: -theme.spacing(0.5),
+    marginBottom: theme.spacing(1.5),
+  },
+  meterStep: { flex: 1, height: 4, borderRadius: 2, backgroundColor: theme.colors.surfaceRaised },
+  meterLabel: {
+    fontFamily: theme.font.semibold,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.caption,
+    marginLeft: 6,
+    minWidth: 64,
+  },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, height: 460 },
   glowA: {
     position: 'absolute',
@@ -319,8 +430,8 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: theme.font.heavy,
     color: theme.colors.text,
-    fontSize: theme.type.display,
-    letterSpacing: 0.2,
+    fontSize: theme.type.heading,
+    marginTop: theme.spacing(2),
   },
   subtitle: {
     fontFamily: theme.font.regular,
@@ -354,7 +465,12 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
+    borderRadius: theme.radius.lg + 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 6,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: theme.colors.border,
     padding: theme.spacing(2),
@@ -409,7 +525,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: theme.spacing(2),
   },
-});
+}));
 
 /** The host the app talks to, for an error that says which one it could not reach. */
 function apiHost(): string | undefined {

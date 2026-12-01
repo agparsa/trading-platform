@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSession } from '../../lib/session';
 import { Button, Card, Empty, ErrorNote, Figure, Screen } from '../../components/ui';
 import { KycCard } from '../../components/kyc-card';
 import type { KycView } from '../../lib/kyc-upload';
-import { theme } from '../../lib/theme';
+import { theme, themedStyles } from '../../lib/theme';
 import { refusalText } from '../../lib/messages';
 import { useT } from '../../lib/i18n';
 
@@ -307,7 +307,7 @@ export default function ProfileScreen(): React.ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   pending: {
     marginTop: theme.spacing(1),
     padding: theme.spacing(1.5),
@@ -354,4 +354,4 @@ const styles = StyleSheet.create({
     fontSize: theme.type.small,
     marginTop: theme.spacing(0.5),
   },
-});
+}));

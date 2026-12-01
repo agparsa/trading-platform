@@ -7,7 +7,7 @@ import { groupDigits } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import type { MessageKey } from '../../lib/messages';
 import { useSession } from '../../lib/session';
-import { theme } from '../../lib/theme';
+import { theme, themedStyles } from '../../lib/theme';
 
 interface Me {
   email: string;
@@ -140,7 +140,7 @@ export default function More(): React.ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: theme.colors.background },
   content: { padding: theme.spacing(2), gap: theme.spacing(1.5) },
   who: {
@@ -214,4 +214,4 @@ const styles = StyleSheet.create({
   check: { fontFamily: theme.font.regular, color: theme.colors.accent, fontSize: theme.type.body },
   badge: { borderRadius: theme.radius.xs, paddingHorizontal: 8, paddingVertical: 4 },
   badgeText: { fontFamily: theme.font.bold, fontSize: theme.type.caption },
-});
+}));

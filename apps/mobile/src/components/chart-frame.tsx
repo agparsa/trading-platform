@@ -1,5 +1,4 @@
 import React, { useEffect, useRef } from 'react';
-import { StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { ChartBar } from '@tp/chart-core';
 import {
@@ -10,7 +9,7 @@ import {
   type ChartLevel,
 } from '../lib/chart-html';
 import type { DraggedLevel } from '../lib/chart-drag';
-import { theme } from '../lib/theme';
+import { theme, themedStyles } from '../lib/theme';
 
 /**
  * The chart page, in a WebView, fed its bars once it says it is ready.
@@ -107,6 +106,6 @@ export function ChartFrame({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   webview: { backgroundColor: theme.colors.background },
-});
+}));

@@ -102,6 +102,14 @@ async function main(): Promise<void> {
     const executablePath = process.env['PLAYWRIGHT_CHROMIUM_PATH'];
     const browser = await chromium.launch(executablePath === undefined ? {} : { executablePath });
     const context = await browser.newContext({ ...devices['Pixel 7'], locale: LOCALE });
+    // PREVIEW_APPEARANCE=light|dark|system: the app's stored appearance choice.
+    const appearance = process.env['PREVIEW_APPEARANCE'];
+    if (appearance !== undefined) {
+      // A string, so it runs in the page without this script's types knowing `window`.
+      await context.addInitScript(
+        `window.sessionStorage.setItem('tp.appearance', ${JSON.stringify(appearance)});`,
+      );
+    }
     const page = await context.newPage();
     /**
      * The API treats a request with an \`Origin\` header as a browser, and a
@@ -157,6 +165,14 @@ async function main(): Promise<void> {
       .last()
       .click();
     await page.waitForTimeout(3_000);
+    // The tutorial, shown once after the first sign-in: every slide, then on.
+    for (let slide = 1; slide <= 5; slide += 1) {
+      await shot(`02a-tour-${slide}`);
+      const next = page.getByText(slide === 5 ? 'Start trading' : 'Next', { exact: true }).last();
+      if ((await next.count()) === 0) break;
+      await next.click();
+      await page.waitForTimeout(600);
+    }
     await shot('02-home');
 
     // Every tab, pressed as a thumb would — a full reload would race the

@@ -1,6 +1,6 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { theme } from '../lib/theme';
+import { Pressable, Text, View } from 'react-native';
+import { theme, themedStyles } from '../lib/theme';
 import { shouldOfferChoice } from '../lib/account-selection';
 import { useAccounts } from '../lib/accounts';
 import { useT } from '../lib/i18n';
@@ -48,7 +48,7 @@ export function AccountPicker(): React.ReactElement | null {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingTop: 12 },
   chip: {
     borderRadius: 999,
@@ -65,4 +65,4 @@ const styles = StyleSheet.create({
     fontSize: theme.type.label,
   },
   activeLabel: { fontFamily: theme.font.semibold, color: theme.colors.text },
-});
+}));

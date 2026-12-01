@@ -18,7 +18,7 @@ import { instrumentMark, type InstrumentFamily } from '../../lib/instrument-mark
 import { useDayBars } from '../../components/sparkline';
 import { spreadPoints } from '../../lib/price';
 import { changePercent } from '../../lib/spark';
-import { theme } from '../../lib/theme';
+import { theme, themedStyles } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 import { useOneTap } from '../../lib/one-tap';
 
@@ -234,7 +234,7 @@ export default function Market(): React.ReactElement {
 
 const FAMILIES: ReadonlyArray<InstrumentFamily | 'all'> = ['all', 'fx', 'metal', 'crypto', 'other'];
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   search: {
     fontFamily: theme.font.regular,
     backgroundColor: theme.colors.surface,
@@ -281,4 +281,4 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing(1),
     textAlign: 'center',
   },
-});
+}));

@@ -439,6 +439,40 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   (`login.unreachableHost`), which tells "the server is down" from "this network
   cannot see it".
 
+## Light and dark, a tour, and history worth reading (1.6.0)
+
+- **Appearance: System, Dark or Light** (Settings), remembered on the device.
+  `lib/theme.ts` holds two palettes, and `theme.colors` reads whichever is
+  active when it is read. Every screen's styles come from `themedStyles`, which
+  rebuilds them when the palette changes; `StyleSheet.create` would have kept
+  the first palette for ever. On a change the navigator is re-rendered under a
+  key and `RememberRoute` puts the trader back where they were. The session,
+  socket and account above it are not touched. `app.json` is now
+  `userInterfaceStyle: automatic` (with `expo-system-ui`), so System follows the
+  phone. Dark stays the default.
+- **Sign-in and registration:**
+  - a heading for each mode and fields with icons;
+  - show/hide password;
+  - a strength bar for a new password (`password-strength.ts`). This is
+    guidance only: the 12-character rule still decides;
+  - decorative candles behind the mark. They are a drawing, not data.
+- **History:**
+  - periods (3 months, 1 year, all) for the summary and the list;
+  - the period's net with return, a win-rate bar and four figures;
+  - trades grouped by the day they closed, with each day's exact total
+    (`history-view.ts`, summed as decimals);
+  - per trade: how long it was held, the close reason coloured (target blue,
+    stop red), and a tap for gross, commission, swap and the open and close
+    times;
+  - money always to two decimals.
+- **Trade tab:** a card's edge is blue in profit and red in loss. The book bar
+  shows the whole book's floating result, summed exactly and left out if any
+  position has no price. Each card says how long it has been open.
+- **The tour** (`components/tour.tsx`, `lib/tour.tsx`): five slides shown once
+  per device after the first sign-in, skippable, and shown again from Settings
+  → "Show the tour". Each slide's picture is a schematic of the screen it
+  describes, not data.
+
 ## The chart takes the screen (1.5.2)
 
 - The instrument is chosen from its name in the header, as TradeLocker does:

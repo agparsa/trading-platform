@@ -22,7 +22,15 @@ export type IconName =
   | 'logout'
   | 'chevron'
   | 'wallet'
-  | 'shield';
+  | 'shield'
+  | 'mail'
+  | 'lock'
+  | 'eye'
+  | 'eyeOff'
+  | 'ticket'
+  | 'sun'
+  | 'moon'
+  | 'spark';
 
 export function Icon({
   name,
@@ -42,7 +50,46 @@ export function Icon({
   };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden>
-      {name === 'quotes' ? (
+      {name === 'mail' ? (
+        <>
+          <Rect x="3" y="5.5" width="18" height="13" rx="2.5" {...common} />
+          <Path d="M4 7.5l8 6 8-6" {...common} />
+        </>
+      ) : name === 'lock' ? (
+        <>
+          <Rect x="4.5" y="10.5" width="15" height="10" rx="2.5" {...common} />
+          <Path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2" {...common} />
+        </>
+      ) : name === 'eye' || name === 'eyeOff' ? (
+        <>
+          <Path
+            d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"
+            {...common}
+          />
+          <Circle cx="12" cy="12" r="2.8" {...common} />
+          {name === 'eyeOff' ? <Path d="M4 4l16 16" {...common} /> : null}
+        </>
+      ) : name === 'ticket' ? (
+        <>
+          <Path
+            d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5V14a2 2 0 0 0 0-4z"
+            {...common}
+          />
+          <Path d="M14 6v12" {...common} strokeDasharray="2 2" />
+        </>
+      ) : name === 'sun' ? (
+        <>
+          <Circle cx="12" cy="12" r="4" {...common} />
+          <Path
+            d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"
+            {...common}
+          />
+        </>
+      ) : name === 'moon' ? (
+        <Path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" {...common} />
+      ) : name === 'spark' ? (
+        <Path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" {...common} />
+      ) : name === 'quotes' ? (
         <>
           <Path d="M4 6h10M4 12h16M4 18h12" {...common} />
           <Path d="M18 4l2 2-2 2" {...common} />

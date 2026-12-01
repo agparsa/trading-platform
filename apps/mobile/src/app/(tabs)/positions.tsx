@@ -1,7 +1,9 @@
 import { useRouter } from 'expo-router';
+import { toDecimal } from '@tp/financial-core';
+import { heldFor } from '../../lib/history-view';
 import { showPrice, usePrecisions } from '../../lib/precisions';
 import { groupDigits } from '../../lib/format';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -28,7 +30,7 @@ import {
   type CloseAllReport,
 } from '../../lib/close-all';
 import { PnlText } from '../../components/pnl-text';
-import { formatSigned, theme } from '../../lib/theme';
+import { formatSigned, theme, themedStyles } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 import { refusalText, type Translate } from '../../lib/messages';
 
@@ -64,6 +66,20 @@ export default function Positions(): React.ReactElement {
    * says it changed; the figures on each row follow the server's valuation.
    */
   const positions = applyPnl(loaded, account === null ? undefined : live.pnl[account.id]);
+  /**
+   * The whole book's floating result, summed exactly. Null when any position
+   * has no price: a total that silently left one out would be wrong.
+   */
+  // Read at render; the book re-renders on every P&L frame, so the holding
+  // times stay current without a timer of their own.
+  const now = Date.now();
+  const bookPnl = useMemo(() => {
+    const rows = positions ?? [];
+    if (rows.length === 0 || rows.some((row) => row.floatingPnl === null)) return null;
+    return rows
+      .reduce((sum, row) => sum.plus(toDecimal(row.floatingPnl ?? '0')), toDecimal(0))
+      .toFixed(2);
+  }, [positions]);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   /** The position awaiting a second press. §43: closing is irreversible. */
@@ -234,6 +250,12 @@ export default function Positions(): React.ReactElement {
               ? t('positions.open', { n: (positions ?? []).length })
               : t('positions.selected', { n: selected.length, total: (positions ?? []).length })}
           </Text>
+          {selected.length === 0 && bookPnl !== null ? (
+            <>
+              <View style={{ flex: 1 }} />
+              <PnlText value={bookPnl} style={styles.bookPnl} />
+            </>
+          ) : null}
           {selected.length === 0 ? null : (
             <Pressable
               accessibilityRole="button"
@@ -293,7 +315,19 @@ export default function Positions(): React.ReactElement {
           )
         }
         renderItem={({ item }) => (
-          <View style={styles.row}>
+          <View
+            style={[
+              styles.row,
+              {
+                borderLeftColor:
+                  item.floatingPnl === null
+                    ? theme.colors.border
+                    : item.floatingPnl.startsWith('-')
+                      ? theme.colors.negative
+                      : theme.colors.profit,
+              },
+            ]}
+          >
             {/* TradeLocker's card: the instrument and what it is making on one
                 line; side, size and the move on the next, the levels beside.
                 A tap opens what can be done with it. */}
@@ -377,6 +411,10 @@ export default function Positions(): React.ReactElement {
                   {item.takeProfit === null
                     ? '—'
                     : showPrice(item.takeProfit, precisions[item.symbol])}
+                </Text>
+                <View style={{ flex: 1 }} />
+                <Text style={styles.held}>
+                  {heldFor(item.openedAt, new Date(now).toISOString())}
                 </Text>
               </View>
             </Pressable>
@@ -559,10 +597,12 @@ function LevelField({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: {
     backgroundColor: theme.colors.surface,
     borderRadius: theme.radius.md,
+    // The result at a glance, down the card's edge: blue in profit, red in loss.
+    borderLeftWidth: 3,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: theme.colors.border,
     paddingHorizontal: theme.spacing(1.5),
@@ -570,6 +610,12 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing(1),
   },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
+  bookPnl: { fontFamily: theme.font.monoBold, fontSize: theme.type.small },
+  held: {
+    fontFamily: theme.font.mono,
+    color: theme.colors.textFaint,
+    fontSize: theme.type.caption,
+  },
   pnlPill: { borderRadius: theme.radius.xs, paddingHorizontal: 8, paddingVertical: 2 },
   chevron: {
     fontFamily: theme.font.bold,
@@ -698,4 +744,4 @@ const styles = StyleSheet.create({
     minHeight: theme.control.md,
     paddingHorizontal: theme.spacing(1),
   },
-});
+}));
