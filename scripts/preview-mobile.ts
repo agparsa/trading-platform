@@ -218,6 +218,13 @@ async function main(): Promise<void> {
       await page.waitForTimeout(500);
       await page.getByText(label, { exact: true }).first().click();
       await shot(`03-more-${index}-${label.toLowerCase().replace(/[^a-z]+/g, '-')}`);
+      if (label === 'Account') {
+        // The rest of the account: details, limits, recent balance activity.
+        await page.mouse.move(200, 500);
+        await page.mouse.wheel(0, 1200);
+        await page.waitForTimeout(600);
+        await shot('03-more-0-account-lower');
+      }
     }
     // Registration, as a new trader sees it.
     await page.getByText('More', { exact: true }).last().click();

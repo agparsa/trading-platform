@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
+import { AccountTypeBadge } from '../../components/account-type';
 import { Icon, type IconName } from '../../components/icons';
 import { useAccounts } from '../../lib/accounts';
 import { groupDigits } from '../../lib/format';
@@ -85,27 +86,7 @@ export default function More(): React.ReactElement {
                 onPress={() => select(account.id)}
                 style={[styles.row, active ? styles.rowActive : null]}
               >
-                <View
-                  style={[
-                    styles.badge,
-                    {
-                      backgroundColor:
-                        account.type === 'LIVE' ? 'rgba(22,199,132,0.15)' : 'rgba(240,167,10,0.15)',
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.badgeText,
-                      {
-                        color:
-                          account.type === 'LIVE' ? theme.colors.positive : theme.colors.warning,
-                      },
-                    ]}
-                  >
-                    {account.type === 'LIVE' ? t('account.type.LIVE') : t('account.type.DEMO')}
-                  </Text>
-                </View>
+                <AccountTypeBadge type={account.type} small />
                 <Text style={styles.rowLabel}>
                   #{account.number} · {account.currency}
                 </Text>
@@ -212,6 +193,4 @@ const styles = themedStyles(() => ({
   },
   balance: { fontFamily: theme.font.mono, color: theme.colors.text, fontSize: theme.type.body },
   check: { fontFamily: theme.font.regular, color: theme.colors.accent, fontSize: theme.type.body },
-  badge: { borderRadius: theme.radius.xs, paddingHorizontal: 8, paddingVertical: 4 },
-  badgeText: { fontFamily: theme.font.bold, fontSize: theme.type.caption },
 }));

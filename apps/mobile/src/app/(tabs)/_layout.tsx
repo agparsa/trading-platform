@@ -2,6 +2,7 @@ import React from 'react';
 import { Tabs } from 'expo-router';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AccountHeaderChip } from '../../components/account-type';
 import { Icon, type IconName } from '../../components/icons';
 import { BackButton } from '../../components/ui';
 import { useT } from '../../lib/i18n';
@@ -67,6 +68,8 @@ export default function TabsLayout(): React.ReactElement {
           marginTop: 2,
         },
         sceneStyle: { backgroundColor: theme.colors.background },
+        // Demo or live, and which account, on every tab.
+        headerRight: () => <AccountHeaderChip />,
       }}
     >
       {VISIBLE.map((tab) => (
@@ -98,7 +101,13 @@ export default function TabsLayout(): React.ReactElement {
         <Tabs.Screen
           key={tab.name}
           name={tab.name}
-          options={{ title: t(tab.title), href: null, headerLeft: () => <BackButton /> }}
+          options={{
+            title: t(tab.title),
+            href: null,
+            headerLeft: () => <BackButton />,
+            // The account screen is the account; the chip would only repeat it.
+            ...(tab.name === 'index' ? { headerRight: () => null } : {}),
+          }}
         />
       ))}
     </Tabs>

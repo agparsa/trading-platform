@@ -4,6 +4,7 @@ import { theme, themedStyles } from '../lib/theme';
 import { shouldOfferChoice } from '../lib/account-selection';
 import { useAccounts } from '../lib/accounts';
 import { useT } from '../lib/i18n';
+import { AccountTypeBadge } from './account-type';
 
 /**
  * Which account this screen is acting on, and a way to change it.
@@ -38,6 +39,7 @@ export function AccountPicker(): React.ReactElement | null {
               pressed ? styles.pressed : null,
             ]}
           >
+            <AccountTypeBadge type={account.type} small />
             <Text style={[styles.label, active ? styles.activeLabel : null]}>
               {account.number} · {account.currency}
             </Text>
@@ -54,8 +56,11 @@ const styles = themedStyles(() => ({
     borderRadius: 999,
     borderWidth: 1,
     borderColor: theme.colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   active: { backgroundColor: theme.colors.surface, borderColor: theme.colors.accent },
   pressed: { opacity: 0.6 },

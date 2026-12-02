@@ -480,6 +480,33 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   price ticker here: quotes need a session, and the screen does not invent
   them.
 
+## The account screen, and demo or live everywhere (1.7.2)
+
+- **Demo or live is always on screen.** `AccountTypeBadge`
+  (`components/account-type.tsx`) is amber for DEMO and green for LIVE, with
+  the word written out so colour is never the only signal. `AccountHeaderChip`
+  puts the badge and the account number in the header of every tab, the order
+  ticket and the instrument chart; pressed, it opens the account. The account
+  chooser and the list under More use the same badge.
+- **The account screen** describes the selected account (`useAccounts`):
+  - a summary card: number, currency and leverage, DEMO/LIVE and status, a
+    large equity figure, balance and floating P&L, and one line on what the
+    account type means (virtual funds, or real money);
+  - margin: used, free and level, with a bar (`lib/margin-gauge.ts`) marking
+    the account's own stop-out and margin-call levels from
+    `/accounts/:id/settings`. With nothing open the bar is empty and the level
+    reads "No margin in use", not a made-up 100 %;
+  - performance: realised today and all time;
+  - details: number, type, status, currency, leverage, opening date, margin
+    call and stop-out levels, and position limits when the account has them;
+  - the last six balance movements from `/accounts/:id/ledger`;
+  - the other accounts, to switch to, when there is more than one.
+    State, settings and ledger load separately, so one failing does not blank
+    the others. Live frames from the socket still update the figures.
+- **Sign-in is English only.** The language switch was removed from the login
+  screen. The app offers English only (`OFFERED` in `lib/i18n.tsx`), so the
+  Persian button did nothing.
+
 ## The quotes list, redrawn (1.7.1)
 
 - **One bar:** family tabs as underlined text, a search toggle and a list/table

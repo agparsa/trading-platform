@@ -15,7 +15,7 @@ import { Icon, type IconName } from '../components/icons';
 import { HeroArt } from '../components/hero-art';
 import { passwordStrength } from '../lib/password-strength';
 import { Button, ErrorNote, Segmented } from '../components/ui';
-import { useLocale, useT } from '../lib/i18n';
+import { useT } from '../lib/i18n';
 import Constants from 'expo-constants';
 import { Drift, Entrance, PopIn } from '../components/motion';
 import { brandName, useBranding } from '../lib/branding';
@@ -37,7 +37,6 @@ import { theme, themedStyles } from '../lib/theme';
  */
 export default function Login(): React.ReactElement {
   const t = useT();
-  const { locale, setLocale } = useLocale();
   const { api, signIn, completeTwoFactor } = useSession();
   const branding = useBranding(api);
   const router = useRouter();
@@ -364,21 +363,6 @@ export default function Login(): React.ReactElement {
           <Text style={styles.support}>{t('login.help', { email: branding.supportEmail })}</Text>
         )}
         <Entrance delay={480} style={styles.footer}>
-          <View style={styles.languages}>
-            {(['en', 'fa'] as const).map((code) => (
-              <Pressable
-                key={code}
-                accessibilityRole="button"
-                accessibilityState={{ selected: locale === code }}
-                onPress={() => setLocale(code)}
-                style={[styles.language, locale === code ? styles.languageOn : null]}
-              >
-                <Text style={[styles.languageText, locale === code ? styles.languageTextOn : null]}>
-                  {code === 'en' ? 'English' : 'فارسی'}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
           <Text style={styles.version}>
             {brandName(branding, t('app.name'))} · v{Constants.expoConfig?.version ?? ''}
           </Text>
@@ -558,26 +542,6 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.body,
   },
   footer: { alignItems: 'center', marginTop: theme.spacing(3), gap: theme.spacing(1) },
-  languages: {
-    flexDirection: 'row',
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-    padding: 3,
-  },
-  language: {
-    paddingHorizontal: theme.spacing(1.75),
-    paddingVertical: 6,
-    borderRadius: theme.radius.pill,
-  },
-  languageOn: { backgroundColor: theme.colors.accentTint },
-  languageText: {
-    fontFamily: theme.font.medium,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
-  },
-  languageTextOn: { fontFamily: theme.font.bold, color: theme.colors.accent },
   version: {
     fontFamily: theme.font.mono,
     color: theme.colors.textFaint,

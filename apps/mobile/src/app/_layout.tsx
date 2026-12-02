@@ -1,4 +1,5 @@
 import React from 'react';
+import { AccountHeaderChip } from '../components/account-type';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -81,8 +82,15 @@ function AppStack(): React.ReactElement {
       <Stack.Screen name="login" options={{ headerShown: false, title: t('screen.signIn') }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       {/* The instrument screens name themselves once they know the symbol. */}
-      <Stack.Screen name="chart/[symbol]" options={{ title: '' }} />
-      <Stack.Screen name="trade/[symbol]" options={{ title: '' }} />
+      {/* Demo or live, in the corner of every screen an order can start from. */}
+      <Stack.Screen
+        name="chart/[symbol]"
+        options={{ title: '', headerRight: () => <AccountHeaderChip /> }}
+      />
+      <Stack.Screen
+        name="trade/[symbol]"
+        options={{ title: '', headerRight: () => <AccountHeaderChip /> }}
+      />
     </Stack>
   );
 }
