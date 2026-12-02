@@ -22,9 +22,11 @@ The Zod constrained-collection memory exhaustion advisory was reached only throu
 | `@prisma/config>effect` | `^3.22.1` | Prisma 6.19.3's config loader pins Effect 3.21.0, which has a high ReDoS advisory (GHSA-7589-6fvf-x4pw, in `Schema.TemplateLiteral`) fixed in 3.22.1. The override is scoped to the Prisma config loader and stays on the 3.x line; `prisma generate` and `prisma migrate deploy` pass with it. |
 | `cross-spawn`           | `^7.1.0`  | ESLint and Expo's CLI resolve cross-spawn 7.0.6, which has a critical advisory (GHSA-ghv9-86vm-4v8m: command injection on Windows when spawning batch files) fixed in 7.1.0. The override stays on the 7.x line; lint and the mobile tooling pass with it.                                      |
 | `socket.io>engine.io`   | `^6.6.12` | Socket.IO resolves Engine.IO 6.6.11, which has a high advisory (GHSA-v775-f652-7rv6: denial of service via an unhandled upgrade error) fixed in 6.6.12. The override is scoped to Socket.IO and stays on the 6.6 line; the WebSocket smoke checks pass with it.                                 |
+| `ws@>=7.0.0 <7.5.14`    | `^7.5.14` | React Native's dev middleware resolves ws 7.5.13, which has a high advisory (GHSA-37g9-w4hg-h9qr: memory exhaustion through unbounded automatic pong replies) fixed in 7.5.14. The override only lifts copies below the patched release and stays on the 7.x line.                              |
+| `ws@>=8.0.0 <8.23.0`    | `^8.23.0` | The Socket.IO client and Expo's CLI resolve ws 8.21.3 and 8.22.1, which have the same advisory (GHSA-37g9-w4hg-h9qr) fixed in 8.23.0. The override only lifts copies below the patched release and stays on the 8.x line.                                                                       |
 
 Overrides affect all packages in the workspace, so each has a recorded reason and is included in the package audit test.
 
 ## Remaining advisories
 
-No high or critical advisories remain. The fourteen moderate and one low findings are below the CI threshold and remain visible in `pnpm audit`; none are silenced with `auditConfig` ignores. Review them during normal dependency updates.
+No high or critical advisories remain. The sixteen moderate and two low findings are below the CI threshold and remain visible in `pnpm audit`; none are silenced with `auditConfig` ignores. Review them during normal dependency updates.
