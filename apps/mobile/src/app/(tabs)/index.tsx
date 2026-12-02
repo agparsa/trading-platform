@@ -203,6 +203,7 @@ export default function AccountScreen(): React.ReactElement {
                         ? t('account.noMarginInUse')
                         : `${figures.marginLevel}%`
                   }
+                  plain={figures?.marginLevel === null}
                 />
                 {settings === null ? null : (
                   <Gauge
