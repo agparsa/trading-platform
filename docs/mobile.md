@@ -480,6 +480,27 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   price ticker here: quotes need a session, and the screen does not invent
   them.
 
+## What a stop or a target would make (1.7.3)
+
+- **The ticket shows the money at each level.** Under the stop loss and the
+  take profit, in price or in points, a line reads "≈ -53.60 USD if hit, before
+  fees". The figure is the server's: `POST /orders/preview` now answers
+  `atStopLoss` and `atTakeProfit`, the price P&L at that level by the same
+  `grossPnl` a close settles with, in the account's currency at today's rate,
+  rounded as a settlement is. Before commission and swap, and labelled so.
+  `null` for a level that was not given or is not a number.
+- Shown for market orders only. A resting order fills at its own price, so the
+  same figure would describe a different trade.
+- The ticket shows the figure only while the preview answers the request as it
+  stands now (`previewedFor`). While a newer preview is on its way, the line is
+  hidden rather than left showing the old stop's figure.
+- `test/integration/order-preview.test.ts` opens a position at the previewed
+  price, closes it at the target, and holds the trade's gross P&L to the
+  previewed figure.
+- **The Trade tab's account card.** Equity is large with the floating P&L
+  beside it. Balance, margin, free margin and margin level sit two by two
+  underneath. Three tiles across used to cut figures short ("Balance 99,99…").
+
 ## The account screen, and demo or live everywhere (1.7.2)
 
 - **Demo or live is always on screen.** `AccountTypeBadge`

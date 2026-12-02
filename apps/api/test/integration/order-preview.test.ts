@@ -119,6 +119,45 @@ suite('Order preview (integration)', () => {
     expect(preview.volume).not.toBe('0.117');
   });
 
+  it('says what the stop and the target would make, as the close settles it', async () => {
+    const { userId, accountId } = await openAccount();
+    // A long at the ask, 4583.72: stop 10 below, target 20 above.
+    const request = {
+      accountId,
+      symbol: 'XAUUSD',
+      side: 'BUY' as const,
+      volume: '0.10',
+      stopLoss: '4573.72',
+      takeProfit: '4603.72',
+    };
+    const preview = await stack.orders.preview(userId, request);
+    expect(preview.price).toBe(ASK);
+
+    // Close it with the bid exactly at the target: the trade's gross P&L must
+    // be the figure the ticket showed for the target.
+    const opened = await stack.orders.openPosition(userId, request);
+    await stack.publishQuote('XAUUSD', '4603.72', '4603.86');
+    await stack.positions.close(userId, opened.positionId ?? '', null);
+    const trade = await prisma.trade.findFirstOrThrow({ where: { accountId } });
+    expect(preview.atTakeProfit).toBe(trade.grossPnl.toFixed(2));
+    expect(Number(preview.atTakeProfit)).toBeGreaterThan(0);
+    expect(Number(preview.atStopLoss)).toBeLessThan(0);
+    // The stop is half the target's distance, so half the size, the other way.
+    expect(Number(preview.atStopLoss) * -2).toBeCloseTo(Number(preview.atTakeProfit), 2);
+  });
+
+  it('answers nothing for a level that was not given', async () => {
+    const { userId, accountId } = await openAccount();
+    const preview = await stack.orders.preview(userId, {
+      accountId,
+      symbol: 'XAUUSD',
+      side: 'SELL',
+      volume: '0.10',
+    });
+    expect(preview.atStopLoss).toBeNull();
+    expect(preview.atTakeProfit).toBeNull();
+  });
+
   it('writes nothing', async () => {
     const { userId, accountId } = await openAccount();
 

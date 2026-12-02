@@ -19,7 +19,8 @@ import {
   type OrderKind,
 } from '../../lib/order-request';
 import { Button, Card, ErrorNote, Figure, PipDigits, Screen, Segmented } from '../../components/ui';
-import { theme, themedStyles } from '../../lib/theme';
+import { formatSigned, theme, themedStyles } from '../../lib/theme';
+import { groupDigits } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { refusalText } from '../../lib/messages';
 
@@ -38,6 +39,9 @@ interface OrderPreview {
   freeMarginBefore: string;
   freeMarginAfter: string;
   marginLevelAfter: string | null;
+  /** Price P&L if the stop / target were hit, before fees. Null when not given. */
+  atStopLoss: string | null;
+  atTakeProfit: string | null;
   wouldBeAccepted: boolean;
   violations: string[];
   warnings: string[];
@@ -119,6 +123,8 @@ export default function OrderTicket(): React.ReactElement {
   const [stopTrigger, setStopTrigger] = useState('');
   const [timeInForce, setTimeInForce] = useState<'GTC' | 'DAY'>('GTC');
   const [preview, setPreview] = useState<OrderPreview | null>(null);
+  /** The request the preview answered, so an answer to an older one is not shown as current. */
+  const [previewedFor, setPreviewedFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -228,6 +234,21 @@ export default function OrderTicket(): React.ReactElement {
   );
   const restingProblem = restingFieldsProblem(kind, restingPrice, stopTrigger, t);
   /**
+   * What the stop and the target would make, from the server's preview of
+   * exactly this request. Market orders only: a resting order fills at its own
+   * price, not today's, so the same figure would describe a different trade.
+   */
+  const current = preview !== null && request !== null && previewedFor === JSON.stringify(request);
+  const outcome = (value: string | null | undefined): string | undefined =>
+    !current || kind !== 'MARKET' || value === null || value === undefined || preview === null
+      ? undefined
+      : t('ticket.ifHit', {
+          amount: formatSigned(groupDigits(value)),
+          currency: preview.accountCurrency,
+        });
+  const stopOutcome = outcome(preview?.atStopLoss);
+  const targetOutcome = outcome(preview?.atTakeProfit);
+  /**
    * Whether the ticket may go to review. A market order needs the preview's
    * yes; a resting one needs its prices, and a preview at all (no price means
    * the market is shut, where the server refuses it anyway) — not the
@@ -240,7 +261,9 @@ export default function OrderTicket(): React.ReactElement {
 
   const refreshPreview = useCallback(async () => {
     if (request === null) return;
+    const asked = JSON.stringify(request);
     try {
+      setPreviewedFor(asked);
       setPreview(
         await api.post<OrderPreview>('/orders/preview', request, {
           /**
@@ -468,6 +491,8 @@ export default function OrderTicket(): React.ReactElement {
                 onChange={setStopLoss}
                 keyboard="decimal-pad"
                 placeholder={t('common.optional')}
+                outcome={stopOutcome}
+                tone="loss"
               />
               <Field
                 label={t('positions.takeProfit')}
@@ -475,6 +500,8 @@ export default function OrderTicket(): React.ReactElement {
                 onChange={setTakeProfit}
                 keyboard="decimal-pad"
                 placeholder={t('common.optional')}
+                outcome={targetOutcome}
+                tone="profit"
               />
             </>
           ) : (
@@ -486,6 +513,7 @@ export default function OrderTicket(): React.ReactElement {
                 keyboard="decimal-pad"
                 placeholder={t('common.optional')}
                 hint={pointsHint(stopPoints, fromPoints.stopLoss, fromPoints.from, t, decimals)}
+                outcome={stopOutcome}
                 tone="loss"
               />
               <Field
@@ -495,6 +523,7 @@ export default function OrderTicket(): React.ReactElement {
                 keyboard="decimal-pad"
                 placeholder={t('common.optional')}
                 hint={pointsHint(takePoints, fromPoints.takeProfit, fromPoints.from, t, decimals)}
+                outcome={targetOutcome}
                 tone="profit"
               />
             </>
@@ -624,6 +653,7 @@ function Field({
   keyboard,
   placeholder,
   hint,
+  outcome,
   tone,
 }: {
   label: string;
@@ -633,6 +663,8 @@ function Field({
   placeholder?: string;
   /** A line under the field: what a points entry resolves to. */
   hint?: string | undefined;
+  /** What the order would make or lose at this level, from the server. */
+  outcome?: string | undefined;
   tone?: 'loss' | 'profit';
 }): React.ReactElement {
   return (
@@ -659,6 +691,16 @@ function Field({
           ]}
         >
           {hint}
+        </Text>
+      )}
+      {outcome === undefined ? null : (
+        <Text
+          style={[
+            styles.fieldOutcome,
+            { color: tone === 'loss' ? theme.colors.negative : theme.colors.profit },
+          ]}
+        >
+          {outcome}
         </Text>
       )}
     </View>
@@ -692,6 +734,11 @@ const styles = themedStyles(() => ({
     color: theme.colors.textMuted,
     fontSize: theme.type.label,
     marginBottom: theme.spacing(0.75),
+  },
+  fieldOutcome: {
+    fontFamily: theme.font.semibold,
+    fontSize: theme.type.label,
+    marginTop: theme.spacing(0.5),
   },
   fieldHint: {
     fontFamily: theme.font.regular,

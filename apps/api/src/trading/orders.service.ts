@@ -4,6 +4,8 @@ import {
   commissionForLeg,
   entryPriceFor,
   exitPriceFor,
+  grossPnl,
+  isDecimalString,
   Money,
   normalizePrice,
   normalizeVolume,
@@ -294,6 +296,28 @@ export class OrdersService {
       context,
     );
 
+    /**
+     * What the position would make or lose if its stop or target were hit:
+     * price P&L at that level, in the account's currency, by the same
+     * `grossPnl` a close settles with. Before commission and swap, and at
+     * today's conversion rate — an estimate, labelled as one on the ticket.
+     * A level that is not a number answers nothing rather than a guess.
+     */
+    const outcomeAt = (level: string | null | undefined): string | null =>
+      level === null || level === undefined || !isDecimalString(level)
+        ? null
+        : grossPnl({
+            spec,
+            side: request.side,
+            volume,
+            entryPrice,
+            exitPrice: level,
+            accountCurrency: account.currency,
+            quoteToAccountRate: rate,
+          })
+            .round()
+            .toString();
+
     const usedAfter = valuation.state.usedMargin.plus(margin);
     const freeAfter = valuation.state.equity.minus(usedAfter);
     const marginLevelAfter = usedAfter.isZero()
@@ -318,6 +342,8 @@ export class OrdersService {
       freeMarginBefore: valuation.state.freeMargin.toString(),
       freeMarginAfter: freeAfter.toString(),
       marginLevelAfter,
+      atStopLoss: outcomeAt(request.stopLoss),
+      atTakeProfit: outcomeAt(request.takeProfit),
       wouldBeAccepted: decision.allowed && warnings.length === 0,
       violations: decision.violations.map((violation) => violation.message),
       warnings,

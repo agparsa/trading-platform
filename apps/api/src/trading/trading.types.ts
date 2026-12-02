@@ -177,6 +177,13 @@ export interface OrderPreview {
   readonly marginLevelAfter: string | null;
 
   /**
+   * Price P&L if the stop loss or the take profit were hit, in the account's
+   * currency, before commission and swap. `null` when that level was not given.
+   */
+  readonly atStopLoss: string | null;
+  readonly atTakeProfit: string | null;
+
+  /**
    * Whether risk would allow it **at this instant**.
    *
    * An estimate, and deliberately labelled as one. The real check runs inside
