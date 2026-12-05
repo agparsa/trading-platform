@@ -516,6 +516,10 @@ review and the press of Place (the scenario test allows 0.6 on gold and saw
   "12/2/2026" on an English phone, which half the world reads as 12 February.
   Trade open and close times keep their seconds. Used on the account, profile,
   sessions, identity expiry, notices, order expiry and history.
+- 1.7.7 finished the job: `clockTime` ("15:04", 24-hour) for the closing time
+  on history rows and the last tick on the quotes list, and `dayHeading`
+  ("Wed 2 Dec") for history's day headings. No screen formats a date or time
+  through `toLocale*` any more, except the weekday a closed market reopens.
 - **Notifications** with nothing in them show a bell and say what will appear
   there.
 

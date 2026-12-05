@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupDigits, shortDay, shortMoment } from './format';
+import { clockTime, dayHeading, groupDigits, shortDay, shortMoment } from './format';
 
 describe('groupDigits', () => {
   it('groups the whole part and keeps the fraction exactly', () => {
@@ -36,5 +36,19 @@ describe('dates', () => {
   it('says nothing rather than "Invalid Date"', () => {
     expect(shortDay('not a date')).toBe('—');
     expect(shortMoment('')).toBe('—');
+  });
+});
+
+describe('times and day headings', () => {
+  it('writes a 24-hour clock', () => {
+    const at = new Date(2026, 11, 2, 15, 4, 9).getTime();
+    expect(clockTime(at)).toBe('15:04');
+    expect(clockTime(at, true)).toBe('15:04:09');
+    expect(clockTime('nonsense')).toBe('—');
+  });
+
+  it('heads a day with its weekday, day and month', () => {
+    expect(dayHeading('2026-12-02')).toBe('Wed 2 Dec');
+    expect(dayHeading('not-a-day')).toBe('not-a-day');
   });
 });

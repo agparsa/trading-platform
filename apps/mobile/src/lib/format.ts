@@ -36,3 +36,21 @@ export function shortMoment(iso: string, seconds = false): string {
   const time = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
   return `${shortDay(iso)}, ${seconds ? `${time}:${pad(at.getSeconds())}` : time}`;
 }
+
+/** "14:05" or, with `seconds`, "14:05:09": 24-hour, the phone's time zone. */
+export function clockTime(at: string | number, seconds = false): string {
+  const when = new Date(at);
+  if (Number.isNaN(when.getTime())) return '—';
+  const time = `${pad(when.getHours())}:${pad(when.getMinutes())}`;
+  return seconds ? `${time}:${pad(when.getSeconds())}` : time;
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** A trading day's heading from its "2026-12-02": "Wed 2 Dec". */
+export function dayHeading(day: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (match === null) return day;
+  const at = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return `${WEEKDAYS[at.getDay()] ?? ''} ${at.getDate()} ${MONTHS[at.getMonth()] ?? ''}`;
+}

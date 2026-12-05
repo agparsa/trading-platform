@@ -1,4 +1,5 @@
 import { entrySideOf } from '@tp/financial-core';
+import { clockTime } from '../../lib/format';
 import type { MarketStatusDto } from '@tp/shared-types';
 import { marketLabel } from '../../lib/market-state';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -307,11 +308,7 @@ export default function Market(): React.ReactElement {
                       {item.code}
                     </Text>
                     <Text style={styles.meta} numberOfLines={1}>
-                      {quote === undefined
-                        ? ''
-                        : new Date(quote.timestamp).toLocaleTimeString(undefined, {
-                            hour12: false,
-                          })}
+                      {quote === undefined ? '' : clockTime(quote.timestamp, true)}
                       {spread === null ? '' : `  ⇆ ${spread}`}
                     </Text>
                   </View>

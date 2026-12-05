@@ -1,7 +1,7 @@
 import { useAccounts } from '../../lib/accounts';
 import { fixPrice } from '../../lib/price';
 import { showPrice, usePrecisions } from '../../lib/precisions';
-import { groupDigits, shortMoment } from '../../lib/format';
+import { clockTime, dayHeading, groupDigits, shortMoment } from '../../lib/format';
 import { AccountPicker } from '../../components/account-picker';
 import { useLiveBook } from '../../lib/live';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -97,11 +97,7 @@ export default function History(): React.ReactElement {
       ? t('history.today')
       : day.when === 'yesterday'
         ? t('history.yesterday')
-        : new Date(`${day.day}T12:00:00`).toLocaleDateString(undefined, {
-            weekday: 'short',
-            day: 'numeric',
-            month: 'short',
-          });
+        : dayHeading(day.day);
 
   return (
     <Screen>
@@ -199,10 +195,7 @@ export default function History(): React.ReactElement {
                 </View>
                 <Text style={styles.when}>
                   {t('history.held', { time: heldFor(item.entryTime, item.exitTime) })} ·{' '}
-                  {new Date(item.exitTime).toLocaleTimeString(undefined, {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
+                  {clockTime(item.exitTime)}
                 </Text>
                 {open === item.id ? (
                   /* Where the net came from. Hiding the costs hides the
