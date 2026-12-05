@@ -1,9 +1,9 @@
+import { box, sunken } from '../lib/surfaces';
 import React, { useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   useWindowDimensions,
   View,
@@ -156,7 +156,9 @@ function Art({ kind }: { kind: Slide['art'] }): React.ReactElement {
               { backgroundColor: theme.colors.positive, borderColor: theme.colors.positive },
             ]}
           >
-            <Text style={[styles.mockTileText, { color: '#FFFFFF' }]}>{t('common.BUY')}</Text>
+            <Text style={[styles.mockTileText, { color: theme.colors.onAccent }]}>
+              {t('common.BUY')}
+            </Text>
           </View>
         </View>
         {['SL', 'TP'].map((label) => (
@@ -302,12 +304,13 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  nextText: { fontFamily: theme.font.bold, color: '#FFFFFF', fontSize: theme.type.body },
+  nextText: {
+    fontFamily: theme.font.bold,
+    color: theme.colors.onAccent,
+    fontSize: theme.type.body,
+  },
   mock: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
+    ...box(),
     padding: theme.spacing(1.5),
     gap: 8,
   },
@@ -331,11 +334,8 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
   },
   mockField: {
+    ...sunken(),
     height: 34,
-    borderRadius: theme.radius.sm,
-    backgroundColor: theme.colors.surfaceSunken,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
     justifyContent: 'center',
     paddingHorizontal: 10,
   },
@@ -356,7 +356,7 @@ const styles = themedStyles(() => ({
     marginTop: -10,
     fontFamily: theme.font.monoBold,
     fontSize: theme.type.caption,
-    color: '#FFFFFF',
+    color: theme.colors.onAccent,
     borderRadius: 4,
     paddingHorizontal: 6,
     overflow: 'hidden',

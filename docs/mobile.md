@@ -480,6 +480,46 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   price ticker here: quotes need a session, and the screen does not invent
   them.
 
+## One look, and the GoTrade.io name (1.8.0)
+
+- **The name** is written **GoTrade.io** (`app.json`, the launcher label,
+  `app.name`). `Wordmark` sets it letter by letter in five brand colours
+  (`brandBlue`, `brandCoral`, `brandAmber`, `brandTeal`, `brandViolet` in
+  `lib/theme.ts`, each tuned for the dark and the light palette), with ".io"
+  quieter. A firm's own name from Admin → Branding is still set plainly. A
+  stored name spelled "gotrade.io" is shown as GoTrade.io.
+- The owner asked for the name "coloured like Google's logo". The idea is the
+  same: a multicoloured wordmark. The colours and their order are GoTrade's own,
+  not Google's. Copying another company's brand colours onto a trading app's
+  name would read as borrowing its trademark.
+- **The mark** is the name's first letter: the G drawn as one stroke in those
+  colours flowing into each other, with the rising arrow in teal, on a
+  dark tile. `components/logo.tsx` and `assets/images/logo.svg` draw the same
+  thing. The launcher icon, the adaptive icon (foreground and background) and
+  the splash were rendered from that SVG, and `expo prebuild` regenerated the
+  Android resources. After the prebuild, gradle.properties' build tuning was
+  restored.
+- **Surfaces** (`lib/surfaces.ts`): `box` (a card on the page), `sunken`
+  (something set into it: a field, a fact tile, a stepper, a segment track),
+  `raised` (the selected segment, a secondary button), `boxTitle`, `field` and
+  `fieldLabel`. Screens spread these into their styles instead of each spelling
+  its own fill, corner and edge. Every box now has the same 1-point edge. The
+  hairline edges, which vanished on some screens, are gone.
+- **One button** (`Button` in `components/ui.tsx`): primary, buy, sell, danger,
+  secondary (`quiet` still accepted), outline. Two sizes, md (52) and sm (44),
+  an optional icon, and one press response: a slight shrink and dim. Labels on
+  filled buttons use `onAccent`.
+- **One text field** (`Input`): label, the sunken box with the accent's edge
+  while focused, an optional hint and a footer. The order ticket's fields are
+  built on it.
+- **No stray colours**: white on filled surfaces is `onAccent`, and the dim
+  behind sheets and dialogs is `scrim`. Both are tokens with a value per theme.
+  Positions' row actions (Chart, Select, SL/TP, Close) are equal-width raised
+  buttons, with Close tinted red. The quote sheet's Chart and New order are
+  raised buttons too.
+- The candle art on the sign-in screen is kept faint, so the name reads over
+  it.
+
 ## Points measured again at review (1.7.6)
 
 Points are resolved to prices when they are typed, not on every tick, so the

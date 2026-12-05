@@ -1,3 +1,4 @@
+import { box } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSession } from '../../lib/session';
@@ -377,13 +378,10 @@ function Check({ done, label }: { done: boolean; label: string }): React.ReactEl
 
 const styles = themedStyles(() => ({
   identity: {
+    ...box(),
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing(1.5),
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
     padding: theme.spacing(2),
     marginBottom: theme.spacing(1.5),
   },
@@ -395,7 +393,11 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontFamily: theme.font.heavy, color: '#FFFFFF', fontSize: theme.type.title },
+  avatarText: {
+    fontFamily: theme.font.heavy,
+    color: theme.colors.onAccent,
+    fontSize: theme.type.title,
+  },
   name: { fontFamily: theme.font.bold, color: theme.colors.text, fontSize: theme.type.title },
   email: {
     fontFamily: theme.font.regular,
@@ -433,7 +435,7 @@ const styles = themedStyles(() => ({
     marginTop: theme.spacing(1),
     padding: theme.spacing(1.5),
     borderRadius: theme.radius.sm,
-    backgroundColor: 'rgba(240, 167, 10, 0.10)',
+    backgroundColor: theme.colors.warningTint,
   },
   pendingText: {
     fontFamily: theme.font.regular,

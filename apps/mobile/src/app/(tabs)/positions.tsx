@@ -3,6 +3,7 @@ import { toDecimal } from '@tp/financial-core';
 import { heldFor } from '../../lib/history-view';
 import { showPrice, usePrecisions } from '../../lib/precisions';
 import { groupDigits } from '../../lib/format';
+import { box, raised } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -260,7 +261,7 @@ export default function Positions(): React.ReactElement {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Clear the selection"
-              style={styles.closeAffordance}
+              style={[styles.closeAffordance, { flex: 0, marginTop: 0 }]}
               onPress={() => setTicked([])}
             >
               <Text style={styles.closeLabel}>{t('positions.clear')}</Text>
@@ -521,9 +522,11 @@ export default function Positions(): React.ReactElement {
                   accessibilityRole="button"
                   accessibilityLabel={`Close ${item.symbol} position`}
                   onPress={() => setClosing(item.id)}
-                  style={styles.closeAffordance}
+                  style={[styles.closeAffordance, styles.closeDanger]}
                 >
-                  <Text style={styles.closeLabel}>{t('positions.close')}</Text>
+                  <Text style={[styles.closeLabel, { color: theme.colors.negative }]}>
+                    {t('positions.close')}
+                  </Text>
                 </Pressable>
               </View>
             )}
@@ -599,12 +602,9 @@ function LevelField({
 
 const styles = themedStyles(() => ({
   row: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
+    ...box(),
     // The result at a glance, down the card's edge: blue in profit, red in loss.
     borderLeftWidth: 3,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
     paddingHorizontal: theme.spacing(1.5),
     paddingVertical: theme.spacing(1.25),
     marginBottom: theme.spacing(1),
@@ -689,15 +689,16 @@ const styles = themedStyles(() => ({
   },
   reportPartial: { backgroundColor: theme.colors.surface },
   closeAffordance: {
-    alignSelf: 'flex-start',
-    marginTop: theme.spacing(1),
-    paddingVertical: theme.spacing(0.75),
-    paddingHorizontal: theme.spacing(1.5),
-    borderRadius: theme.radius.sm,
-    backgroundColor: theme.colors.surfaceRaised,
+    ...raised(),
+    flex: 1,
+    marginTop: theme.spacing(1.25),
+    paddingHorizontal: theme.spacing(1),
     minHeight: theme.control.sm,
+    alignItems: 'center',
     justifyContent: 'center',
   },
+  closeDanger: { backgroundColor: theme.colors.sellTint, borderColor: theme.colors.negative },
+
   closeAllFloat: {
     position: 'absolute',
     bottom: theme.spacing(2),
@@ -718,8 +719,8 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.body,
   },
   closeLabel: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
+    fontFamily: theme.font.semibold,
+    color: theme.colors.text,
     fontSize: theme.type.small,
   },
   actions: { flexDirection: 'row', gap: theme.spacing(1) },

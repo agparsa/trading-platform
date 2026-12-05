@@ -1,3 +1,4 @@
+import { box } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import { groupDigits } from '../../lib/format';
 import { StyleSheet, Text, View } from 'react-native';
@@ -135,10 +136,7 @@ function Cell({ label, value }: { label: string; value: string | undefined }): R
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: theme.colors.background },
   card: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
+    ...box(),
     marginHorizontal: theme.spacing(2),
     marginTop: theme.spacing(1.5),
     paddingHorizontal: theme.spacing(1.75),

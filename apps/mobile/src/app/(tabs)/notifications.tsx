@@ -1,6 +1,7 @@
 import { shortMoment } from '../../lib/format';
+import { box } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useSession } from '../../lib/session';
 import { Empty, ErrorNote, Screen } from '../../components/ui';
 import { theme, themedStyles } from '../../lib/theme';
@@ -105,11 +106,8 @@ export default function NotificationCentre(): React.ReactElement {
 
 const styles = themedStyles(() => ({
   row: {
+    ...box(),
     flexDirection: 'row',
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
     marginBottom: theme.spacing(1),
     overflow: 'hidden',
     minHeight: theme.control.md,

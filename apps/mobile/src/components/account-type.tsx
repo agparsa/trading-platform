@@ -82,7 +82,6 @@ const styles = themedStyles(() => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    alignSelf: 'flex-start',
     borderRadius: theme.radius.pill,
     paddingHorizontal: 9,
     paddingVertical: 4,

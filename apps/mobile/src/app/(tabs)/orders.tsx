@@ -1,6 +1,7 @@
 import { shortMoment } from '../../lib/format';
 import { useAccounts } from '../../lib/accounts';
 import { useLiveBook } from '../../lib/live';
+import { box } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   FlatList,
@@ -318,10 +319,7 @@ function Field({
 
 const styles = themedStyles(() => ({
   row: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
+    ...box(),
     padding: theme.spacing(1.5),
     marginBottom: theme.spacing(1),
   },

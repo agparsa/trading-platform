@@ -39,6 +39,22 @@ const dark = {
   accentTint: 'rgba(59, 130, 246, 0.16)',
   profitTint: 'rgba(56, 189, 248, 0.14)',
   warningTint: 'rgba(240, 167, 10, 0.14)',
+  /** Text and glyphs on a filled accent, buy or sell surface. */
+  onAccent: '#FFFFFF',
+  /** The dimmed page behind a sheet or a dialog. */
+  scrim: 'rgba(3, 6, 12, 0.62)',
+  /** The borders of something that has the focus: a field being typed in. */
+  focus: '#3B82F6',
+  /**
+   * The name's five colours, one per letter (`components/logo.tsx`). GoTrade's
+   * own set, not borrowed from another company's mark; each is bright enough
+   * to read on its background.
+   */
+  brandBlue: '#4F8CFF',
+  brandCoral: '#FF6B6B',
+  brandAmber: '#FFB84D',
+  brandTeal: '#2DD4BF',
+  brandViolet: '#A28BFF',
 };
 
 export type Palette = { readonly [K in keyof typeof dark]: string };
@@ -63,6 +79,14 @@ const light: Palette = {
   accentTint: 'rgba(37, 99, 235, 0.10)',
   profitTint: 'rgba(2, 132, 199, 0.10)',
   warningTint: 'rgba(183, 121, 31, 0.12)',
+  onAccent: '#FFFFFF',
+  scrim: 'rgba(15, 23, 42, 0.38)',
+  focus: '#2563EB',
+  brandBlue: '#2563EB',
+  brandCoral: '#E5484D',
+  brandAmber: '#D97706',
+  brandTeal: '#0D9488',
+  brandViolet: '#7C3AED',
 };
 
 export type Scheme = 'dark' | 'light';

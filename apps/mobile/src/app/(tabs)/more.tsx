@@ -1,3 +1,4 @@
+import { box, boxTitle } from '../../lib/surfaces';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
@@ -125,13 +126,10 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: theme.colors.background },
   content: { padding: theme.spacing(2), gap: theme.spacing(1.5) },
   who: {
+    ...box(),
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing(1.5),
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
     padding: theme.spacing(2),
   },
   avatar: {
@@ -142,7 +140,11 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontFamily: theme.font.heavy, color: '#FFFFFF', fontSize: theme.type.title },
+  avatarText: {
+    fontFamily: theme.font.heavy,
+    color: theme.colors.onAccent,
+    fontSize: theme.type.title,
+  },
   name: { fontFamily: theme.font.heavy, color: theme.colors.text, fontSize: theme.type.title },
   email: {
     fontFamily: theme.font.regular,
@@ -151,10 +153,7 @@ const styles = themedStyles(() => ({
     marginTop: 4,
   },
   group: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
+    ...box(),
     overflow: 'hidden',
   },
   iconBox: {
@@ -166,14 +165,13 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
   },
   groupTitle: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
+    ...boxTitle(),
     paddingHorizontal: theme.spacing(2),
     paddingTop: theme.spacing(1.5),
-    paddingBottom: theme.spacing(0.5),
+    paddingBottom: theme.spacing(1),
     alignSelf: 'flex-start',
   },
+
   row: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "gotrade.io",
+    "name": "GoTrade.io",
     "slug": "trading-platform",
     "scheme": "tradingplatform",
-    "version": "1.7.7",
+    "version": "1.8.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -18,11 +18,11 @@
     "android": {
       "package": "ir.devopss.trading",
       "permissions": ["POST_NOTIFICATIONS", "VIBRATE", "CAMERA"],
-      "versionCode": 28,
+      "versionCode": 29,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-foreground.png",
         "backgroundImage": "./assets/images/adaptive-background.png",
-        "backgroundColor": "#1739A8"
+        "backgroundColor": "#0E1428"
       }
     },
     "plugins": [

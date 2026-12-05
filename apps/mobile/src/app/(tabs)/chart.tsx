@@ -1,3 +1,4 @@
+import { sunken } from '../../lib/surfaces';
 import React, { useEffect, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -396,16 +397,21 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
     paddingHorizontal: 6,
   },
-  sidePrice: { fontFamily: theme.font.monoBold, color: '#FFFFFF', fontSize: theme.type.title },
+  sidePrice: {
+    fontFamily: theme.font.monoBold,
+    color: theme.colors.onAccent,
+    fontSize: theme.type.title,
+  },
   sideLabel: {
     fontFamily: theme.font.bold,
-    color: 'rgba(255,255,255,0.9)',
+    color: theme.colors.onAccent,
+    opacity: 0.9,
     fontSize: theme.type.caption,
     letterSpacing: 1,
   },
   picker: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
   caret: { color: theme.colors.textMuted, fontSize: theme.type.small },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
+  backdrop: { flex: 1, backgroundColor: theme.colors.scrim },
   sheet: {
     maxHeight: '70%',
     backgroundColor: theme.colors.surface,
@@ -464,12 +470,9 @@ const styles = themedStyles(() => ({
     marginBottom: theme.spacing(1),
   },
   lots: {
+    ...sunken(),
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
   },
   lotsButton: {
     width: 28,

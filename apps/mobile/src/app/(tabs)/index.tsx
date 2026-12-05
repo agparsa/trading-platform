@@ -1,3 +1,4 @@
+import { box } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { AccountTypeBadge } from '../../components/account-type';
@@ -467,9 +468,7 @@ function ledgerWords(type: string, t: Translate): string {
 const styles = themedStyles(() => ({
   content: { padding: theme.spacing(2), paddingBottom: theme.spacing(5) },
   hero: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg + 4,
-    borderWidth: 1,
+    ...box(),
     borderLeftWidth: 4,
     padding: theme.spacing(2),
     marginBottom: theme.spacing(1.5),
@@ -528,10 +527,7 @@ const styles = themedStyles(() => ({
   status: { borderRadius: theme.radius.pill, paddingHorizontal: 9, paddingVertical: 3 },
   statusText: { fontFamily: theme.font.semibold, fontSize: theme.type.caption },
   section: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
+    ...box(),
     paddingHorizontal: theme.spacing(2),
     paddingVertical: theme.spacing(1.5),
     marginBottom: theme.spacing(1.5),

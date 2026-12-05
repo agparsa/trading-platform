@@ -4,6 +4,7 @@ import { showPrice, usePrecisions } from '../../lib/precisions';
 import { clockTime, dayHeading, groupDigits, shortMoment } from '../../lib/format';
 import { AccountPicker } from '../../components/account-picker';
 import { useLiveBook } from '../../lib/live';
+import { box, sunken } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSession } from '../../lib/session';
@@ -382,9 +383,8 @@ const styles = themedStyles(() => ({
   },
   stats: { flexDirection: 'row', gap: theme.spacing(0.75), marginTop: theme.spacing(1.5) },
   stat: {
+    ...sunken(),
     flex: 1,
-    backgroundColor: theme.colors.surfaceSunken,
-    borderRadius: theme.radius.sm,
     paddingVertical: theme.spacing(1),
     paddingHorizontal: theme.spacing(0.75),
   },
@@ -439,10 +439,7 @@ const styles = themedStyles(() => ({
   },
   factValue: { fontFamily: theme.font.mono, color: theme.colors.text, fontSize: theme.type.label },
   summary: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
+    ...box(),
     padding: theme.spacing(1.5),
     marginBottom: theme.spacing(1.5),
     gap: theme.spacing(0.5),
@@ -454,11 +451,8 @@ const styles = themedStyles(() => ({
   },
   summaryValue: { fontFamily: theme.font.mono, fontSize: theme.type.body },
   row: {
+    ...box(),
     flexDirection: 'row',
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
     padding: theme.spacing(1.5),
     marginBottom: theme.spacing(1),
   },

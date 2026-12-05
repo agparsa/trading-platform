@@ -2,6 +2,7 @@ import { entrySideOf } from '@tp/financial-core';
 import { clockTime } from '../../lib/format';
 import type { MarketStatusDto } from '@tp/shared-types';
 import { marketLabel } from '../../lib/market-state';
+import { box, raised, sunken } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
@@ -577,10 +578,9 @@ const styles = themedStyles(() => ({
   },
   tabLineOn: { backgroundColor: theme.colors.accent },
   search: {
+    ...box(),
     flex: 1,
     fontFamily: theme.font.regular,
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
     color: theme.colors.text,
     minHeight: 38,
     paddingHorizontal: theme.spacing(1.5),
@@ -652,7 +652,7 @@ const styles = themedStyles(() => ({
     color: theme.colors.textMuted,
     fontSize: theme.type.small,
   },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
+  backdrop: { flex: 1, backgroundColor: theme.colors.scrim },
   sheet: {
     backgroundColor: theme.colors.surface,
     borderTopLeftRadius: theme.radius.lg + 4,
@@ -694,11 +694,16 @@ const styles = themedStyles(() => ({
   },
   sheetSideLabel: {
     fontFamily: theme.font.bold,
-    color: 'rgba(255,255,255,0.9)',
+    color: theme.colors.onAccent,
+    opacity: 0.9,
     fontSize: theme.type.label,
     letterSpacing: 1,
   },
-  sheetSidePrice: { fontFamily: theme.font.bold, color: '#FFFFFF', fontSize: theme.type.heading },
+  sheetSidePrice: {
+    fontFamily: theme.font.bold,
+    color: theme.colors.onAccent,
+    fontSize: theme.type.heading,
+  },
   sheetArmed: {
     fontFamily: theme.font.medium,
     color: theme.colors.warning,
@@ -712,9 +717,8 @@ const styles = themedStyles(() => ({
     marginTop: theme.spacing(2),
   },
   fact: {
+    ...sunken(),
     flex: 1,
-    backgroundColor: theme.colors.surfaceSunken,
-    borderRadius: theme.radius.sm,
     paddingVertical: theme.spacing(1),
     paddingHorizontal: theme.spacing(1),
   },
@@ -731,12 +735,11 @@ const styles = themedStyles(() => ({
   },
   sheetActions: { flexDirection: 'row', gap: theme.spacing(1), marginTop: theme.spacing(2) },
   sheetAction: {
+    ...raised(),
     flex: 1,
     flexDirection: 'row',
     gap: 8,
     minHeight: theme.control.md,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.surfaceRaised,
     alignItems: 'center',
     justifyContent: 'center',
   },

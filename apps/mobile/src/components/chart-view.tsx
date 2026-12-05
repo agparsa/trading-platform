@@ -1,3 +1,4 @@
+import { box } from '../lib/surfaces';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import {
@@ -395,9 +396,7 @@ const styles = themedStyles(() => ({
     marginTop: 8,
   },
   ask: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
+    ...box(),
     padding: theme.spacing(1.25),
     marginTop: theme.spacing(1),
   },

@@ -11,7 +11,7 @@
  */
 const en = {
   // --- the frame
-  'app.name': 'gotrade.io',
+  'app.name': 'GoTrade.io',
   'tab.quotes': 'Quotes',
   'tab.chart': 'Chart',
   'tab.trade': 'Trade',
@@ -537,7 +537,7 @@ export type MessageKey = keyof typeof en;
 export type Messages = Readonly<Record<MessageKey, string>>;
 
 const fa: Messages = {
-  'app.name': 'gotrade.io',
+  'app.name': 'GoTrade.io',
   'tab.quotes': 'قیمت‌ها',
   'tab.chart': 'نمودار',
   'tab.trade': 'معامله',

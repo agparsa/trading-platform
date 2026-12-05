@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { entrySideOf } from '@tp/financial-core';
 import { priceFromPoints, quickLots, stepLots } from '../../lib/level-points';
 import { fixPrice } from '../../lib/price';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import type { OrderSide } from '@tp/shared-types';
 import { useSession } from '../../lib/session';
@@ -18,7 +18,17 @@ import {
   restingSummary,
   type OrderKind,
 } from '../../lib/order-request';
-import { Button, Card, ErrorNote, Figure, PipDigits, Screen, Segmented } from '../../components/ui';
+import {
+  Button,
+  Card,
+  ErrorNote,
+  Figure,
+  Input,
+  PipDigits,
+  Screen,
+  Segmented,
+} from '../../components/ui';
+import { fieldLabel, sunken } from '../../lib/surfaces';
 import { formatSigned, theme, themedStyles } from '../../lib/theme';
 import { groupDigits } from '../../lib/format';
 import { useT } from '../../lib/i18n';
@@ -376,7 +386,7 @@ export default function OrderTicket(): React.ReactElement {
                     styles.sideLabel,
                     {
                       color: chosen
-                        ? '#FFFFFF'
+                        ? theme.colors.onAccent
                         : buy
                           ? theme.colors.positive
                           : theme.colors.negative,
@@ -386,7 +396,10 @@ export default function OrderTicket(): React.ReactElement {
                   {buy ? t('common.BUY') : t('common.SELL')}
                 </Text>
                 <Text
-                  style={[styles.sidePrice, { color: chosen ? '#FFFFFF' : theme.colors.text }]}
+                  style={[
+                    styles.sidePrice,
+                    { color: chosen ? theme.colors.onAccent : theme.colors.text },
+                  ]}
                   numberOfLines={1}
                   adjustsFontSizeToFit
                 >
@@ -696,6 +709,7 @@ function pointsHint(
   return t('ticket.pointsAt', { price, from: fixPrice(reference, decimals ?? undefined) });
 }
 
+/** A ticket field: the app's `Input`, with the order's estimate under it. */
 function Field({
   label,
   value,
@@ -718,42 +732,27 @@ function Field({
   tone?: 'loss' | 'profit';
 }): React.ReactElement {
   return (
-    <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <TextInput
-        style={styles.input}
-        value={value}
-        onChangeText={onChange}
-        keyboardType={keyboard ?? 'default'}
-        accessibilityLabel={label}
-        placeholder={placeholder ?? ''}
-        placeholderTextColor={theme.colors.textMuted}
-      />
-      {hint === undefined ? null : (
-        <Text
-          style={[
-            styles.fieldHint,
-            tone === 'loss'
-              ? { color: theme.colors.negative }
-              : tone === 'profit'
-                ? { color: theme.colors.profit }
-                : null,
-          ]}
-        >
-          {hint}
-        </Text>
-      )}
-      {outcome === undefined ? null : (
-        <Text
-          style={[
-            styles.fieldOutcome,
-            { color: tone === 'loss' ? theme.colors.negative : theme.colors.profit },
-          ]}
-        >
-          {outcome}
-        </Text>
-      )}
-    </View>
+    <Input
+      label={label}
+      value={value}
+      onChange={onChange}
+      keyboard={keyboard ?? 'default'}
+      placeholder={placeholder ?? ''}
+      hint={hint}
+      {...(tone === undefined ? {} : { hintTone: tone })}
+      footer={
+        outcome === undefined ? null : (
+          <Text
+            style={[
+              styles.fieldOutcome,
+              { color: tone === 'loss' ? theme.colors.negative : theme.colors.profit },
+            ]}
+          >
+            {outcome}
+          </Text>
+        )
+      }
+    />
   );
 }
 
@@ -779,12 +778,8 @@ const styles = themedStyles(() => ({
   block: { marginBottom: theme.spacing(1.5) },
   kind: { flex: 1, marginHorizontal: theme.spacing(0.25) },
   field: { marginBottom: theme.spacing(1.25) },
-  fieldLabel: {
-    fontFamily: theme.font.semibold,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
-    marginBottom: theme.spacing(0.75),
-  },
+  fieldLabel: fieldLabel(),
+
   quick: {
     flexDirection: 'row',
     gap: theme.spacing(1),
@@ -792,14 +787,14 @@ const styles = themedStyles(() => ({
     marginBottom: theme.spacing(1.5),
   },
   quickChip: {
+    ...sunken(),
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 8,
+    justifyContent: 'center',
+    minHeight: theme.control.sm,
     borderRadius: theme.radius.pill,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surfaceSunken,
   },
+
   quickChipOn: { borderColor: theme.colors.accent, backgroundColor: theme.colors.accentTint },
   quickText: {
     fontFamily: theme.font.mono,
@@ -818,32 +813,14 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.label,
     marginTop: theme.spacing(0.5),
   },
-  fieldHint: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
-    marginTop: theme.spacing(0.5),
-  },
-  input: {
-    fontFamily: theme.font.mono,
-    backgroundColor: theme.colors.surfaceSunken,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-    color: theme.colors.text,
-    fontSize: theme.type.body,
-    minHeight: theme.control.lg,
-    paddingHorizontal: theme.spacing(1.5),
-  },
+
   stepper: {
+    ...sunken(),
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.colors.surfaceSunken,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-    marginBottom: theme.spacing(1.5),
+    marginBottom: theme.spacing(1),
   },
+
   stepButton: {
     width: 56,
     minHeight: theme.control.lg,

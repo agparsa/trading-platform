@@ -1,3 +1,4 @@
+import { box, sunken } from '../lib/surfaces';
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -375,7 +376,8 @@ export default function Login(): React.ReactElement {
 const styles = themedStyles(() => ({
   content: { padding: theme.spacing(2.5), paddingBottom: theme.spacing(6) },
   brand: { alignItems: 'center', marginTop: theme.spacing(5), marginBottom: theme.spacing(3) },
-  art: { position: 'absolute', top: -theme.spacing(3), alignSelf: 'center' },
+  // Behind the name, so kept faint: the name must read over it.
+  art: { position: 'absolute', top: -theme.spacing(3), alignSelf: 'center', opacity: 0.4 },
   titleSub: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
@@ -384,13 +386,10 @@ const styles = themedStyles(() => ({
     marginBottom: theme.spacing(2),
   },
   inputRow: {
+    ...sunken(),
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing(1.25),
-    backgroundColor: theme.colors.surfaceSunken,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
     minHeight: theme.control.lg,
     paddingHorizontal: theme.spacing(1.5),
     marginBottom: theme.spacing(1.5),
@@ -487,15 +486,12 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.label,
   },
   card: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg + 4,
+    ...box(),
     shadowColor: '#000',
     shadowOpacity: 0.18,
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 12 },
     elevation: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
     padding: theme.spacing(2),
   },
   heading: {
@@ -513,11 +509,8 @@ const styles = themedStyles(() => ({
   rule: { marginTop: -theme.spacing(0.75), marginBottom: theme.spacing(1.5) },
   ruleShort: { color: theme.colors.warning },
   input: {
+    ...sunken(),
     fontFamily: theme.font.regular,
-    backgroundColor: theme.colors.surfaceSunken,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
     color: theme.colors.text,
     fontSize: theme.type.body,
     minHeight: theme.control.lg,
@@ -531,7 +524,7 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.heading,
   },
   notice: {
-    backgroundColor: 'rgba(22, 199, 132, 0.12)',
+    backgroundColor: theme.colors.buyTint,
     borderRadius: theme.radius.sm,
     padding: theme.spacing(1.5),
     marginBottom: theme.spacing(1.5),

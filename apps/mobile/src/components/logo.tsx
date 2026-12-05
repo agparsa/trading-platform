@@ -1,47 +1,52 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { currentScheme, theme } from '../lib/theme';
+import { theme } from '../lib/theme';
+
+/** The product's own name, as it is written. */
+export const PRODUCT_NAME = 'GoTrade.io';
 
 /**
- * gotrade.io's mark: a G drawn as one stroke, with a rising arrow leaving it
- * at the top right — trading, and going up. The same drawing as the launcher
- * icon (`assets/images/logo.svg`), so the app and its icon agree.
+ * GoTrade.io's mark: the G of its name drawn as one stroke, in the name's
+ * colours flowing into each other, with a rising arrow leaving it — trading,
+ * and going up. The same drawing as the launcher icon (`assets/images/logo.svg`),
+ * so the app and its icon agree.
  */
 export function Logo({ size = 72 }: { size?: number }): React.ReactElement {
   return (
-    <Svg width={size} height={size} viewBox="0 0 1024 1024" accessibilityLabel="gotrade.io">
+    <Svg width={size} height={size} viewBox="0 0 1024 1024" accessibilityLabel={PRODUCT_NAME}>
       <Defs>
-        <LinearGradient id="logoBg" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#0B1638" />
-          <Stop offset="0.55" stopColor="#1739A8" />
-          <Stop offset="1" stopColor="#2F6BFF" />
+        <LinearGradient id="logoTile" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#141B33" />
+          <Stop offset="1" stopColor="#070A14" />
         </LinearGradient>
-        <LinearGradient id="logoArrow" x1="0" y1="1" x2="1" y2="0">
-          <Stop offset="0" stopColor="#22D3EE" />
-          <Stop offset="1" stopColor="#7DF9C3" />
+        <LinearGradient id="logoG" x1="0.1" y1="0.9" x2="0.9" y2="0.1">
+          <Stop offset="0" stopColor="#4F8CFF" />
+          <Stop offset="0.38" stopColor="#A28BFF" />
+          <Stop offset="0.72" stopColor="#FF6B6B" />
+          <Stop offset="1" stopColor="#FFB84D" />
         </LinearGradient>
       </Defs>
-      <Rect width={1024} height={1024} rx={232} fill="url(#logoBg)" />
+      <Rect width={1024} height={1024} rx={232} fill="url(#logoTile)" />
       <Path
         d="M676 348 A240 240 0 1 0 752 512 L560 512"
         fill="none"
-        stroke="#FFFFFF"
-        strokeWidth={108}
+        stroke="url(#logoG)"
+        strokeWidth={112}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <Path
         d="M600 600 L812 300"
         fill="none"
-        stroke="url(#logoArrow)"
+        stroke="#2DD4BF"
         strokeWidth={72}
         strokeLinecap="round"
       />
       <Path
         d="M700 268 L842 258 L832 400 Z"
-        fill="#7DF9C3"
-        stroke="#7DF9C3"
+        fill="#2DD4BF"
+        stroke="#2DD4BF"
         strokeWidth={28}
         strokeLinejoin="round"
       />
@@ -49,35 +54,46 @@ export function Logo({ size = 72 }: { size?: number }): React.ReactElement {
   );
 }
 
+/** The colour of each letter of "GoTrade", in order. */
+const LETTERS = (): readonly string[] => [
+  theme.colors.brandBlue,
+  theme.colors.brandCoral,
+  theme.colors.brandAmber,
+  theme.colors.brandBlue,
+  theme.colors.brandTeal,
+  theme.colors.brandViolet,
+  theme.colors.brandCoral,
+];
+
 /**
- * The name as a wordmark: the domain's suffix in the arrow's colour, so
- * "gotrade.io" reads as one mark. Any other name — a firm's own, from its
- * branding — is set plainly.
+ * The name as a wordmark. "GoTrade.io" is set letter by letter in the brand's
+ * five colours, with ".io" quieter, so the name itself is the colour of the
+ * product. Any other name — a firm's own, from its branding — is set plainly
+ * in the text colour.
  */
 export function Wordmark({ name, size = 28 }: { name: string; size?: number }): React.ReactElement {
-  const dot = name.lastIndexOf('.');
-  const suffix = dot > 0 ? name.slice(dot) : '';
-  const base = dot > 0 ? name.slice(0, dot) : name;
+  const ours = name.trim().toLowerCase() === PRODUCT_NAME.toLowerCase();
+  const style = { fontFamily: theme.font.heavy, fontSize: size, letterSpacing: -0.4 } as const;
+  if (!ours) {
+    return (
+      <Text style={[style, { color: theme.colors.text }]} accessibilityLabel={name}>
+        {name}
+      </Text>
+    );
+  }
+  const colours = LETTERS();
   return (
     <View
       style={{ flexDirection: 'row', alignItems: 'baseline' }}
       accessible
-      accessibilityLabel={name}
+      accessibilityLabel={PRODUCT_NAME}
     >
-      <Text style={{ fontFamily: theme.font.heavy, color: theme.colors.text, fontSize: size }}>
-        {base}
-      </Text>
-      {suffix === '' ? null : (
-        <Text
-          style={{
-            fontFamily: theme.font.heavy,
-            color: currentScheme() === 'light' ? '#0D9488' : '#5EEAD4',
-            fontSize: size,
-          }}
-        >
-          {suffix}
+      {'GoTrade'.split('').map((letter, index) => (
+        <Text key={index} style={[style, { color: colours[index] ?? theme.colors.text }]}>
+          {letter}
         </Text>
-      )}
+      ))}
+      <Text style={[style, { color: theme.colors.textMuted }]}>.io</Text>
     </View>
   );
 }
