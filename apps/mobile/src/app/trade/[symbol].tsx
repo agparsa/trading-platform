@@ -2,7 +2,7 @@ import { AccountPicker } from '../../components/account-picker';
 import { useAccounts } from '../../lib/accounts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { entrySideOf } from '@tp/financial-core';
-import { priceFromPoints, stepLots } from '../../lib/level-points';
+import { priceFromPoints, quickLots, stepLots } from '../../lib/level-points';
 import { fixPrice } from '../../lib/price';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -92,6 +92,7 @@ export default function OrderTicket(): React.ReactElement {
   const { selected: account, error: accountError } = useAccounts();
   const [side, setSide] = useState<OrderSide>(askedSide === 'SELL' ? 'SELL' : 'BUY');
   const [volume, setVolume] = useState('0.10');
+  const [moreOpen, setMoreOpen] = useState(false);
   const [typedStopLoss, setStopLoss] = useState('');
   const [typedTakeProfit, setTakeProfit] = useState('');
   /**
@@ -432,6 +433,30 @@ export default function OrderTicket(): React.ReactElement {
               <Text style={styles.stepGlyph}>+</Text>
             </Pressable>
           </View>
+          {/* One press to a usual size, only the sizes this instrument trades. */}
+          {quickLots(step).length === 0 ? null : (
+            <View style={styles.quick}>
+              {quickLots(step).map((lots) => {
+                const on = volume.trim() !== '' && Number(volume) === Number(lots);
+                return (
+                  <Pressable
+                    key={lots}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('ticket.quickLots', { lots })}
+                    accessibilityState={{ selected: on }}
+                    onPress={() => setVolume(lots)}
+                    style={({ pressed }) => [
+                      styles.quickChip,
+                      on ? styles.quickChipOn : null,
+                      pressed ? { opacity: 0.7 } : null,
+                    ]}
+                  >
+                    <Text style={[styles.quickText, on ? styles.quickTextOn : null]}>{lots}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
           {kind === 'STOP_LIMIT' ? (
             <Field
               label={t('ticket.stopActivates')}
@@ -534,14 +559,26 @@ export default function OrderTicket(): React.ReactElement {
             position opens already trailing. Hidden when the firm switched
             trailing off; the server refuses one either way.
           */}
+          {/* The trail is the least used option: behind one press, and open
+              whenever it holds a value so a typed trail is never hidden. */}
           {trailingOffered ? (
-            <Field
-              label={t('ticket.trailing')}
-              value={trailing}
-              onChange={setTrailing}
-              keyboard="decimal-pad"
-              placeholder={t('common.optional')}
-            />
+            moreOpen || trailing.trim() !== '' ? (
+              <Field
+                label={t('ticket.trailing')}
+                value={trailing}
+                onChange={setTrailing}
+                keyboard="decimal-pad"
+                placeholder={t('common.optional')}
+              />
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setMoreOpen(true)}
+                style={({ pressed }) => [styles.more, pressed ? { opacity: 0.6 } : null]}
+              >
+                <Text style={styles.moreText}>+ {t('ticket.addTrailing')}</Text>
+              </Pressable>
+            )
           ) : null}
         </Card>
 
@@ -735,6 +772,34 @@ const styles = themedStyles(() => ({
     color: theme.colors.textMuted,
     fontSize: theme.type.label,
     marginBottom: theme.spacing(0.75),
+  },
+  quick: {
+    flexDirection: 'row',
+    gap: theme.spacing(1),
+    marginTop: theme.spacing(1),
+    marginBottom: theme.spacing(1.5),
+  },
+  quickChip: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderRadius: theme.radius.pill,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surfaceSunken,
+  },
+  quickChipOn: { borderColor: theme.colors.accent, backgroundColor: theme.colors.accentTint },
+  quickText: {
+    fontFamily: theme.font.mono,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.small,
+  },
+  quickTextOn: { fontFamily: theme.font.monoBold, color: theme.colors.accent },
+  more: { paddingVertical: theme.spacing(1), alignSelf: 'flex-start' },
+  moreText: {
+    fontFamily: theme.font.semibold,
+    color: theme.colors.accent,
+    fontSize: theme.type.small,
   },
   fieldOutcome: {
     fontFamily: theme.font.semibold,

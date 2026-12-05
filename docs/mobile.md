@@ -480,6 +480,17 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   price ticker here: quotes need a session, and the screen does not invent
   them.
 
+## Quicker sizing on the ticket (1.7.5)
+
+- **One-press sizes** under the volume stepper: 0.01, 0.1, 0.5 and 1 lot,
+  only those the instrument can trade, at or above its minimum and on its step
+  grid (`quickLots` in `lib/level-points.ts`, tested). They appear once the
+  grid is known. The one matching the typed volume is highlighted. The server
+  still snaps the volume and the preview shows what will trade.
+- **The trailing stop is behind "+ Add a trailing stop"**, the least used
+  field. It opens whenever it holds a value, so a typed trail is never hidden,
+  and it is absent when the firm has trailing switched off.
+
 ## Profile, notices and one way to write a date (1.7.4)
 
 - **Profile & security** opens with who you are (initials, name, email, the

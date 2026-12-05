@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { priceFromPoints, stepLots } from './level-points';
+import { priceFromPoints, quickLots, stepLots } from './level-points';
 
 describe('a level typed in points', () => {
   it('puts a buy’s stop below and target above, a sell’s the other way', () => {
@@ -33,5 +33,20 @@ describe('stepping lots on the grid', () => {
   });
   it('leaves the value alone until the grid is known', () => {
     expect(stepLots('0.10', null, 1)).toBe('0.10');
+  });
+});
+
+describe('the one-press sizes', () => {
+  it('offers the usual sizes on a 0.01 grid, to its decimals', () => {
+    expect(quickLots({ step: '0.01', min: '0.01' })).toEqual(['0.01', '0.10', '0.50', '1.00']);
+  });
+
+  it('drops what is under the minimum or off the grid', () => {
+    expect(quickLots({ step: '0.1', min: '0.1' })).toEqual(['0.1', '0.5', '1.0']);
+    expect(quickLots({ step: '1', min: '1' })).toEqual(['1']);
+  });
+
+  it('offers nothing before the grid is known', () => {
+    expect(quickLots(null)).toEqual([]);
   });
 });
