@@ -172,6 +172,12 @@ export default function OrderTicket(): React.ReactElement {
     };
   }, [api, symbol]);
   const haveReference = reference !== null && decimals !== null;
+  /**
+   * Bumped when the trader goes to review: points are measured again from the
+   * price as it is then, not as it was when they were typed. Without it, a
+   * 500-point stop typed a minute earlier could sit 463 points from the fill.
+   */
+  const [anchoredAt, setAnchoredAt] = useState(0);
   useEffect(() => {
     const from = decimals === null ? null : referenceRef.current;
     const places = decimals ?? 0;
@@ -180,7 +186,7 @@ export default function OrderTicket(): React.ReactElement {
       takeProfit: priceFromPoints(takePoints, from, places, side, 'TAKE_PROFIT'),
       from,
     });
-  }, [stopPoints, takePoints, side, kind, restingPrice, haveReference, decimals]);
+  }, [stopPoints, takePoints, side, kind, restingPrice, haveReference, decimals, anchoredAt]);
   const stopLoss = levelUnit === 'points' ? (fromPoints.stopLoss ?? '') : typedStopLoss;
   const takeProfit = levelUnit === 'points' ? (fromPoints.takeProfit ?? '') : typedTakeProfit;
 
@@ -662,7 +668,13 @@ export default function OrderTicket(): React.ReactElement {
             label={`${t('ticket.review')} · ${side === 'BUY' ? t('common.BUY') : t('common.SELL')}`}
             variant={side === 'BUY' ? 'buy' : 'danger'}
             disabled={!reviewable}
-            onPress={() => setConfirming(true)}
+            onPress={() => {
+              // The price as it is now, then the points measured from it.
+              void refreshPreview().then(() => {
+                if (levelUnit === 'points') setAnchoredAt((count) => count + 1);
+                setConfirming(true);
+              });
+            }}
           />
         )}
       </ScrollView>

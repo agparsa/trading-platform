@@ -480,6 +480,17 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   price ticker here: quotes need a session, and the screen does not invent
   them.
 
+## Points measured again at review (1.7.6)
+
+Points are resolved to prices when they are typed, not on every tick, so the
+preview does not become a poll. The cost was that a stop typed a minute before
+pressing Review could sit well off its distance: 500 points typed against
+4584.45 and filled at 4584.08 is a 463-point stop. Pressing **Review order**
+now fetches a fresh preview, measures the points again from that price, and
+only then shows the confirmation. What remains is the market moving between
+review and the press of Place (the scenario test allows 0.6 on gold and saw
+4.73 for a 5.00 stop).
+
 ## Quicker sizing on the ticket (1.7.5)
 
 - **One-press sizes** under the volume stepper: 0.01, 0.1, 0.5 and 1 lot,
