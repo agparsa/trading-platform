@@ -7,6 +7,7 @@ import type { KycView } from '../../lib/kyc-upload';
 import { theme, themedStyles } from '../../lib/theme';
 import { refusalText } from '../../lib/messages';
 import { useT } from '../../lib/i18n';
+import { shortDay, shortMoment } from '../../lib/format';
 
 interface Profile {
   id: string;
@@ -169,12 +170,38 @@ export default function ProfileScreen(): React.ReactElement {
       >
         {error === null ? null : <ErrorNote message={error} />}
 
+        <View style={styles.identity}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initialsOf(profile.displayName)}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.name} numberOfLines={1}>
+              {profile.displayName}
+            </Text>
+            <Text style={styles.email} numberOfLines={1}>
+              {profile.email}
+            </Text>
+            <Text style={styles.since}>
+              {t('profile.memberSince', { when: shortDay(profile.createdAt) })}
+            </Text>
+          </View>
+        </View>
+
+        {/* Three things that protect the account, each said plainly as done
+            or not. Read from the same records the cards below show. */}
+        <Card title={t('profile.security')}>
+          <Check done={profile.emailVerified} label={t('profile.checkEmail')} />
+          <Check done={totp?.enabled === true} label={t('profile.checkTwoFactor')} />
+          {kyc === null ? null : <Check done={kyc.verified} label={t('profile.checkIdentity')} />}
+        </Card>
+
         <Card title={t('profile.you')}>
-          <Figure label={t('profile.name')} value={profile.displayName} />
-          <Figure label={t('profile.email')} value={profile.email} />
+          <Figure label={t('profile.name')} value={profile.displayName} text />
+          <Figure label={t('profile.email')} value={profile.email} text />
           <Figure
             label={t('profile.verified')}
             value={profile.emailVerified ? t('common.yes') : t('common.no')}
+            text
           />
           {profile.emailVerified ? null : (
             <View style={styles.pending}>
@@ -206,12 +233,11 @@ export default function ProfileScreen(): React.ReactElement {
               )}
             </View>
           )}
-          <Figure label={t('profile.role')} value={profile.role} />
+          <Figure label={t('profile.role')} value={roleWords(profile.role)} text />
           <Figure
             label={t('profile.lastSignIn')}
-            value={
-              profile.lastLoginAt === null ? '—' : new Date(profile.lastLoginAt).toLocaleString()
-            }
+            value={profile.lastLoginAt === null ? '—' : shortMoment(profile.lastLoginAt)}
+            text
           />
         </Card>
 
@@ -221,6 +247,7 @@ export default function ProfileScreen(): React.ReactElement {
           <Figure
             label={t('profile.status')}
             value={totp?.enabled === true ? t('common.on') : t('common.off')}
+            text
           />
           {totp?.pending === true ? (
             <Text style={styles.warning}>{t('profile.pending')}</Text>
@@ -253,7 +280,7 @@ export default function ProfileScreen(): React.ReactElement {
                   </Text>
                   <Text style={styles.entryDetail}>
                     {session.ipAddress ?? t('profile.unknownAddress')} ·{' '}
-                    {t('profile.lastSeen', { when: new Date(session.lastSeenAt).toLocaleString() })}
+                    {t('profile.lastSeen', { when: shortMoment(session.lastSeenAt) })}
                   </Text>
                 </View>
                 {session.current ? null : (
@@ -307,7 +334,101 @@ export default function ProfileScreen(): React.ReactElement {
   );
 }
 
+function initialsOf(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter((part) => part !== '')
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('') || '•'
+  );
+}
+
+/** "USER" → "User", "RISK_MANAGER" → "Risk manager". */
+function roleWords(role: string): string {
+  const words = role.toLowerCase().replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function Check({ done, label }: { done: boolean; label: string }): React.ReactElement {
+  const t = useT();
+  return (
+    <View style={styles.check}>
+      <View
+        style={[
+          styles.checkDot,
+          { backgroundColor: done ? theme.colors.buyTint : theme.colors.warningTint },
+        ]}
+      >
+        <Text style={{ color: done ? theme.colors.positive : theme.colors.warning, fontSize: 12 }}>
+          {done ? '✓' : '!'}
+        </Text>
+      </View>
+      <Text style={styles.checkLabel}>{label}</Text>
+      <Text
+        style={[styles.checkState, { color: done ? theme.colors.positive : theme.colors.warning }]}
+      >
+        {done ? t('profile.done') : t('profile.notYet')}
+      </Text>
+    </View>
+  );
+}
+
 const styles = themedStyles(() => ({
+  identity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing(1.5),
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radius.lg,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    padding: theme.spacing(2),
+    marginBottom: theme.spacing(1.5),
+  },
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: theme.colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { fontFamily: theme.font.heavy, color: '#FFFFFF', fontSize: theme.type.title },
+  name: { fontFamily: theme.font.bold, color: theme.colors.text, fontSize: theme.type.title },
+  email: {
+    fontFamily: theme.font.regular,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.small,
+    marginTop: 2,
+  },
+  since: {
+    fontFamily: theme.font.regular,
+    color: theme.colors.textFaint,
+    fontSize: theme.type.caption,
+    marginTop: 4,
+  },
+  check: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing(1.25),
+    paddingVertical: theme.spacing(0.9),
+  },
+  checkDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkLabel: {
+    flex: 1,
+    fontFamily: theme.font.medium,
+    color: theme.colors.text,
+    fontSize: theme.type.body,
+  },
+  checkState: { fontFamily: theme.font.semibold, fontSize: theme.type.small },
   pending: {
     marginTop: theme.spacing(1),
     padding: theme.spacing(1.5),

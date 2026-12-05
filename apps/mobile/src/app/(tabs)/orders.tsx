@@ -1,3 +1,4 @@
+import { shortMoment } from '../../lib/format';
 import { useAccounts } from '../../lib/accounts';
 import { useLiveBook } from '../../lib/live';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -176,7 +177,7 @@ export default function Orders(): React.ReactElement {
                 : item.timeInForce}
               {item.expiresAt === null
                 ? ''
-                : ` · ${t('orders.expires', { when: new Date(item.expiresAt).toLocaleString() })}`}
+                : ` · ${t('orders.expires', { when: shortMoment(item.expiresAt) })}`}
             </Text>
             {item.stopLoss === null && item.takeProfit === null ? null : (
               <Text style={styles.detail}>

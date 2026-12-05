@@ -318,16 +318,21 @@ export function Figure({
   label,
   value,
   signed = false,
+  text = false,
 }: {
   label: string;
   value: string;
   signed?: boolean;
+  /** Words, a name or an address rather than a figure: the text face, not regrouped. */
+  text?: boolean;
 }): React.ReactElement {
   return (
     <View style={styles.figure}>
       <Text style={styles.figureLabel}>{label}</Text>
       {signed ? (
         <PnlText value={/\d/.test(value) ? value : null} style={styles.figureValue} />
+      ) : text ? (
+        <Text style={[styles.figureValue, styles.figureText]}>{value}</Text>
       ) : (
         <Text style={[styles.figureValue, { writingDirection: NUMERIC_DIRECTION }]}>
           {groupDigits(value)}
@@ -564,6 +569,7 @@ const styles = themedStyles(() => ({
     flexShrink: 1,
     textAlign: 'right',
   },
+  figureText: { fontFamily: theme.font.semibold },
   button: {
     // 48pt: the smallest target a thumb hits reliably, and the one thing worth
     // being strict about on a screen where a mistap places an order.

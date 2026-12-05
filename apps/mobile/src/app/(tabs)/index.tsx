@@ -6,7 +6,7 @@ import { PnlText } from '../../components/pnl-text';
 import { Empty, ErrorNote, Screen } from '../../components/ui';
 import { useAccounts } from '../../lib/accounts';
 import { NUMERIC_DIRECTION } from '../../lib/direction';
-import { groupDigits } from '../../lib/format';
+import { groupDigits, shortDay, shortMoment } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { useLiveBook } from '../../lib/live';
 import { applyAccount } from '../../lib/live-book';
@@ -234,7 +234,7 @@ export default function AccountScreen(): React.ReactElement {
                 <Row label={t('account.status')} value={statusWords(account.status, t)} plain />
                 <Row label={t('account.currency')} value={account.currency} plain />
                 <Row label={t('account.leverage')} value={`1:${account.leverage}`} plain />
-                <Row label={t('account.opened')} value={day(account.createdAt)} plain />
+                <Row label={t('account.opened')} value={shortDay(account.createdAt)} plain />
                 {settings === null ? null : (
                   <>
                     <Row
@@ -280,7 +280,7 @@ export default function AccountScreen(): React.ReactElement {
                     >
                       <View style={{ flex: 1 }}>
                         <Text style={styles.entryType}>{ledgerWords(entry.type, t)}</Text>
-                        <Text style={styles.entryWhen}>{moment(entry.createdAt)}</Text>
+                        <Text style={styles.entryWhen}>{shortMoment(entry.createdAt)}</Text>
                       </View>
                       <View style={{ alignItems: 'flex-end' }}>
                         <Text style={[styles.entryAmount, { color: signColor(entry.amount) }]}>
@@ -462,21 +462,6 @@ function statusWords(status: string, t: Translate): string {
 function ledgerWords(type: string, t: Translate): string {
   const key = `account.ledger.${type}`;
   return key in MESSAGES.en ? t(key as MessageKey) : type;
-}
-
-const pad = (value: number) => String(value).padStart(2, '0');
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** 2 Dec 2026, in the phone's own time zone. */
-function day(iso: string): string {
-  const at = new Date(iso);
-  return `${at.getDate()} ${MONTHS[at.getMonth()] ?? ''} ${at.getFullYear()}`;
-}
-
-/** 2 Dec 2026, 14:05. */
-function moment(iso: string): string {
-  const at = new Date(iso);
-  return `${day(iso)}, ${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 
 const styles = themedStyles(() => ({

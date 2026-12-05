@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupDigits } from './format';
+import { groupDigits, shortDay, shortMoment } from './format';
 
 describe('groupDigits', () => {
   it('groups the whole part and keeps the fraction exactly', () => {
@@ -15,5 +15,26 @@ describe('groupDigits', () => {
     expect(groupDigits('1:100')).toBe('1:100');
     expect(groupDigits('BUY 0.1 XAUUSD')).toBe('BUY 0.1 XAUUSD');
     expect(groupDigits('n/a')).toBe('n/a');
+  });
+});
+
+describe('dates', () => {
+  // Built from local parts, so the test holds in any time zone.
+  const local = new Date(2026, 11, 2, 9, 5).toISOString();
+
+  it('spells the month, so the day and month cannot be swapped', () => {
+    expect(shortDay(local)).toBe('2 Dec 2026');
+  });
+
+  it('adds a 24-hour time', () => {
+    expect(shortMoment(local)).toBe('2 Dec 2026, 09:05');
+    expect(shortMoment(new Date(2026, 11, 2, 9, 5, 7).toISOString(), true)).toBe(
+      '2 Dec 2026, 09:05:07',
+    );
+  });
+
+  it('says nothing rather than "Invalid Date"', () => {
+    expect(shortDay('not a date')).toBe('—');
+    expect(shortMoment('')).toBe('—');
   });
 });

@@ -480,6 +480,23 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   price ticker here: quotes need a session, and the screen does not invent
   them.
 
+## Profile, notices and one way to write a date (1.7.4)
+
+- **Profile & security** opens with who you are (initials, name, email, the
+  date you joined), then an **Account security** checklist: email confirmed,
+  two-factor sign-in, identity verified. Each says Done or Not yet, read from
+  the same records the cards below show. The role reads "User", not "USER".
+- **Words are not figures.** `Figure` takes `text` for names, addresses,
+  statuses and symbols: the text face, not regrouped as a number. Used on the
+  profile, the identity-verification card and the ticket's symbol and side.
+- **Dates** go through `shortDay` / `shortMoment` (`lib/format.ts`): "2 Dec
+  2026, 14:05", 24-hour, in the phone's time zone. `toLocaleString` gave
+  "12/2/2026" on an English phone, which half the world reads as 12 February.
+  Trade open and close times keep their seconds. Used on the account, profile,
+  sessions, identity expiry, notices, order expiry and history.
+- **Notifications** with nothing in them show a bell and say what will appear
+  there.
+
 ## What a stop or a target would make (1.7.3)
 
 - **The ticket shows the money at each level.** Under the stop loss and the

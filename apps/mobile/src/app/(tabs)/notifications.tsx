@@ -1,3 +1,4 @@
+import { shortMoment } from '../../lib/format';
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSession } from '../../lib/session';
@@ -74,7 +75,11 @@ export default function NotificationCentre(): React.ReactElement {
           />
         }
         ListEmptyComponent={
-          <Empty message={notices === null ? t('common.loading') : t('notices.none')} />
+          notices === null ? (
+            <Empty message={t('common.loading')} />
+          ) : (
+            <Empty icon="bell" message={t('notices.none')} hint={t('notices.noneHint')} />
+          )
         }
         renderItem={({ item }) => (
           <Pressable
@@ -89,7 +94,7 @@ export default function NotificationCentre(): React.ReactElement {
             <View style={styles.content}>
               <Text style={styles.title}>{item.title}</Text>
               <Text style={styles.body}>{item.body}</Text>
-              <Text style={styles.when}>{new Date(item.createdAt).toLocaleString()}</Text>
+              <Text style={styles.when}>{shortMoment(item.createdAt)}</Text>
             </View>
           </Pressable>
         )}

@@ -405,6 +405,7 @@ const en = {
   // --- notifications
   'notices.loadFailed': 'Could not load notifications.',
   'notices.none': 'Nothing to report.',
+  'notices.noneHint': 'Fills, closes, stops and account alerts appear here as they happen.',
 
   // --- more
   'more.accounts': 'Trading accounts',
@@ -418,6 +419,13 @@ const en = {
   'profile.endFailed': 'The session was not ended.',
   'profile.revokeFailed': 'The device was not removed.',
   'profile.you': 'You',
+  'profile.memberSince': 'Member since {when}',
+  'profile.security': 'Account security',
+  'profile.checkEmail': 'Email confirmed',
+  'profile.checkTwoFactor': 'Two-factor sign-in',
+  'profile.checkIdentity': 'Identity verified',
+  'profile.done': 'Done',
+  'profile.notYet': 'Not yet',
   'profile.name': 'Name',
   'profile.email': 'Email',
   'profile.verified': 'Email verified',
@@ -906,6 +914,7 @@ const fa: Messages = {
 
   'notices.loadFailed': 'اعلان‌ها بارگذاری نشد.',
   'notices.none': 'خبر تازه‌ای نیست.',
+  'notices.noneHint': 'پر شدن سفارش، بسته شدن، حد ضرر و هشدارهای حساب اینجا نمایش داده می‌شوند.',
 
   'more.accounts': 'حساب‌های معاملاتی',
   'more.language': 'زبان',
@@ -917,6 +926,13 @@ const fa: Messages = {
   'profile.endFailed': 'نشست پایان نیافت.',
   'profile.revokeFailed': 'دستگاه حذف نشد.',
   'profile.you': 'شما',
+  'profile.memberSince': 'عضو از {when}',
+  'profile.security': 'امنیت حساب',
+  'profile.checkEmail': 'ایمیل تأیید شده',
+  'profile.checkTwoFactor': 'ورود دومرحله‌ای',
+  'profile.checkIdentity': 'هویت تأیید شده',
+  'profile.done': 'انجام شده',
+  'profile.notYet': 'هنوز نه',
   'profile.name': 'نام',
   'profile.email': 'ایمیل',
   'profile.verified': 'ایمیل تأیید شده',

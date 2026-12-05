@@ -547,10 +547,11 @@ export default function OrderTicket(): React.ReactElement {
 
         {preview === null ? null : (
           <Card title={kind === 'MARKET' ? t('ticket.before') : t('ticket.atMarket')}>
-            <Figure label={t('ticket.symbol')} value={preview.symbol} />
+            <Figure label={t('ticket.symbol')} value={preview.symbol} text />
             <Figure
               label={t('ticket.side')}
               value={t(preview.side === 'BUY' ? 'common.BUY' : 'common.SELL')}
+              text
             />
             {/* The snapped volume, not what was typed. They differ whenever the
                 requested size is off the lot grid, and the ticket must show

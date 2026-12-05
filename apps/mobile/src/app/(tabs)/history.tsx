@@ -1,7 +1,7 @@
 import { useAccounts } from '../../lib/accounts';
 import { fixPrice } from '../../lib/price';
 import { showPrice, usePrecisions } from '../../lib/precisions';
-import { groupDigits } from '../../lib/format';
+import { groupDigits, shortMoment } from '../../lib/format';
 import { AccountPicker } from '../../components/account-picker';
 import { useLiveBook } from '../../lib/live';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -218,14 +218,8 @@ export default function History(): React.ReactElement {
                       value={groupDigits(fixPrice(item.commission, 2))}
                     />
                     <Fact label={t('history.swap')} value={groupDigits(fixPrice(item.swap, 2))} />
-                    <Fact
-                      label={t('history.opened')}
-                      value={new Date(item.entryTime).toLocaleString()}
-                    />
-                    <Fact
-                      label={t('history.closed')}
-                      value={new Date(item.exitTime).toLocaleString()}
-                    />
+                    <Fact label={t('history.opened')} value={shortMoment(item.entryTime, true)} />
+                    <Fact label={t('history.closed')} value={shortMoment(item.exitTime, true)} />
                   </View>
                 ) : null}
               </View>
