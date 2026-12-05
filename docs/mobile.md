@@ -480,6 +480,28 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   price ticker here: quotes need a session, and the screen does not invent
   them.
 
+## Positions as TradeLocker lists them (1.8.1)
+
+- **One list, not separate cards.** The open positions sit in a single box,
+  row under row with a rule between them, under a small column heading
+  ("Instrument · open → now" and "P&L").
+- **Each row:**
+  - on the left, the instrument's badge, the symbol and a side tag carrying the
+    size ("SELL 0.1");
+  - under them, the open price → the current price, the current price coloured
+    by the result;
+  - then the SL and TP chips and how long it has been held;
+  - on the right, the P&L large, with the move in points under it ("+139 pts",
+    measured in the position's favour: up for a buy, down for a sell, by
+    `pointsBetween`, in decimal);
+  - at the far right, a round **×** that asks before closing, in a sentence
+    that names the amount ("Close 0.1 XAUUSD and realise -2.20?"), as before.
+- **A tap on the row opens Chart, Select and SL/TP.** Close moved to the ×, so
+  it is no longer repeated there. The levels are no longer repeated as a
+  sentence either, since the chips show them. The sentence appears only when
+  the position trails.
+- The scenario test closes a position by its row's ×.
+
 ## One look, and the GoTrade.io name (1.8.0)
 
 - **The name** is written **GoTrade.io** (`app.json`, the launcher label,

@@ -3,7 +3,8 @@ import { toDecimal } from '@tp/financial-core';
 import { heldFor } from '../../lib/history-view';
 import { showPrice, usePrecisions } from '../../lib/precisions';
 import { groupDigits } from '../../lib/format';
-import { box, raised } from '../../lib/surfaces';
+import { pointsBetween } from '../../lib/price';
+import { raised } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -315,114 +316,108 @@ export default function Positions(): React.ReactElement {
             />
           )
         }
-        renderItem={({ item }) => (
+        ListHeaderComponent={
+          (positions ?? []).length === 0 ? null : (
+            <View style={styles.columns}>
+              <Text style={styles.columnText}>{t('positions.colInstrument')}</Text>
+              <Text style={styles.columnText}>{t('positions.colPnl')}</Text>
+            </View>
+          )
+        }
+        renderItem={({ item, index }) => (
           <View
             style={[
               styles.row,
-              {
-                borderLeftColor:
-                  item.floatingPnl === null
-                    ? theme.colors.border
-                    : item.floatingPnl.startsWith('-')
-                      ? theme.colors.negative
-                      : theme.colors.profit,
-              },
+              index === 0 ? styles.rowFirst : null,
+              index === (positions ?? []).length - 1 ? styles.rowLast : null,
+              open === item.id ? styles.rowOpen : null,
             ]}
           >
-            {/* TradeLocker's card: the instrument and what it is making on one
-                line; side, size and the move on the next, the levels beside.
-                A tap opens what can be done with it. */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: open === item.id }}
-              accessibilityLabel={`${item.symbol} ${item.side} ${item.volume}`}
-              onPress={() => setOpen(open === item.id ? null : item.id)}
-              style={({ pressed }) => [pressed ? { opacity: 0.75 } : null]}
-            >
-              <View style={styles.rowTop}>
-                <InstrumentBadge code={item.symbol} size={22} />
-                <Text style={styles.symbol}>{item.symbol}</Text>
-                <View style={{ flex: 1 }} />
-                <View
-                  style={[
-                    styles.pnlPill,
-                    {
-                      backgroundColor:
-                        item.floatingPnl === null
-                          ? theme.colors.surfaceRaised
-                          : item.floatingPnl.startsWith('-')
-                            ? theme.colors.sellTint
-                            : theme.colors.profitTint,
-                    },
-                  ]}
-                >
+            {/* TradeLocker's position row: the instrument, its side and size,
+                where it opened and where it is now on the left; the result
+                large on the right, with the move in points under it, and a
+                cross to close it. A tap opens what else can be done. */}
+            <View style={styles.rowMain}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: open === item.id }}
+                accessibilityLabel={`${item.symbol} ${item.side} ${item.volume}`}
+                onPress={() => setOpen(open === item.id ? null : item.id)}
+                style={({ pressed }) => [styles.rowBody, pressed ? { opacity: 0.75 } : null]}
+              >
+                <InstrumentBadge code={item.symbol} size={30} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={styles.rowTop}>
+                    <Text style={styles.symbol} numberOfLines={1}>
+                      {item.symbol}
+                    </Text>
+                    <SideTag
+                      side={item.side}
+                      label={`${t(item.side === 'BUY' ? 'common.BUY' : 'common.SELL')} ${item.volume}`}
+                    />
+                  </View>
+                  <Text style={styles.detail} numberOfLines={1}>
+                    {showPrice(item.entryPrice, precisions[item.symbol])}
+                    <Text style={styles.arrow}> → </Text>
+                    <Text style={{ color: tone(item.floatingPnl) }}>
+                      {item.currentPrice === null
+                        ? '—'
+                        : showPrice(item.currentPrice, precisions[item.symbol])}
+                    </Text>
+                  </Text>
+                  <View style={styles.levelLine}>
+                    <Text
+                      style={[
+                        styles.levelChip,
+                        item.stopLoss === null ? styles.levelOff : styles.levelSl,
+                      ]}
+                    >
+                      SL{' '}
+                      {item.stopLoss === null
+                        ? '—'
+                        : showPrice(item.stopLoss, precisions[item.symbol])}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.levelChip,
+                        item.takeProfit === null ? styles.levelOff : styles.levelTp,
+                      ]}
+                    >
+                      TP{' '}
+                      {item.takeProfit === null
+                        ? '—'
+                        : showPrice(item.takeProfit, precisions[item.symbol])}
+                    </Text>
+                    <Text style={styles.held}>
+                      {heldFor(item.openedAt, new Date(now).toISOString())}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.result}>
                   {/* An em-dash, not a zero: a missing price is not a flat. */}
                   <PnlText value={item.floatingPnl} style={styles.pnl} />
+                  <Text style={[styles.points, { color: tone(item.floatingPnl) }]}>
+                    {movePoints(item, precisions[item.symbol]) ?? ''}
+                  </Text>
                 </View>
-                <Text style={styles.chevron}>{open === item.id ? '⌃' : '⌄'}</Text>
-              </View>
-              <View style={styles.rowBottom}>
-                <SideTag
-                  side={item.side}
-                  label={t(item.side === 'BUY' ? 'common.BUY' : 'common.SELL')}
-                />
-                <Text style={styles.volume}>{item.volume}</Text>
-                <Text style={styles.lotsWord}>{t('oneTap.lots')}</Text>
-                <Text style={styles.detail} numberOfLines={1}>
-                  {showPrice(item.entryPrice, precisions[item.symbol])} →{' '}
-                </Text>
-                <Text
-                  style={[
-                    styles.detail,
-                    {
-                      color:
-                        item.floatingPnl === null
-                          ? theme.colors.textMuted
-                          : item.floatingPnl.startsWith('-')
-                            ? theme.colors.negative
-                            : theme.colors.profit,
-                    },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {item.currentPrice === null
-                    ? '—'
-                    : showPrice(item.currentPrice, precisions[item.symbol])}
-                </Text>
-              </View>
-              {/* The levels themselves, as TradeLocker lists them: where the
-                  stop and the target are, or a faint dash for none. */}
-              <View style={styles.levelLine}>
-                <Text
-                  style={[
-                    styles.levelChip,
-                    item.stopLoss === null ? styles.levelOff : styles.levelSl,
-                  ]}
-                >
-                  SL{' '}
-                  {item.stopLoss === null ? '—' : showPrice(item.stopLoss, precisions[item.symbol])}
-                </Text>
-                <Text
-                  style={[
-                    styles.levelChip,
-                    item.takeProfit === null ? styles.levelOff : styles.levelTp,
-                  ]}
-                >
-                  TP{' '}
-                  {item.takeProfit === null
-                    ? '—'
-                    : showPrice(item.takeProfit, precisions[item.symbol])}
-                </Text>
-                <View style={{ flex: 1 }} />
-                <Text style={styles.held}>
-                  {heldFor(item.openedAt, new Date(now).toISOString())}
-                </Text>
-              </View>
-            </Pressable>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Close ${item.symbol} position`}
+                hitSlop={8}
+                onPress={() => setClosing(closing === item.id ? null : item.id)}
+                style={({ pressed }) => [styles.cross, pressed ? { opacity: 0.6 } : null]}
+              >
+                <Text style={styles.crossGlyph}>×</Text>
+              </Pressable>
+            </View>
             {item.stale === true ? (
               <Text style={styles.staleNote}>{t('positions.stale')}</Text>
             ) : null}
-            {open === item.id && protectionLine(item, t) !== null ? (
+            {/* The chips already show the levels; the sentence adds the trail. */}
+            {open === item.id &&
+            item.trailingStopDistance !== null &&
+            protectionLine(item, t) !== null ? (
               <Text style={styles.protection}>{protectionLine(item, t)}</Text>
             ) : null}
 
@@ -518,16 +513,6 @@ export default function Positions(): React.ReactElement {
                 >
                   <Text style={styles.closeLabel}>{t('positions.levels')}</Text>
                 </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Close ${item.symbol} position`}
-                  onPress={() => setClosing(item.id)}
-                  style={[styles.closeAffordance, styles.closeDanger]}
-                >
-                  <Text style={[styles.closeLabel, { color: theme.colors.negative }]}>
-                    {t('positions.close')}
-                  </Text>
-                </Pressable>
               </View>
             )}
           </View>
@@ -600,15 +585,77 @@ function LevelField({
   );
 }
 
+/** Blue in profit, red in loss, muted with no price: the row's one colour. */
+function tone(pnl: string | null): string {
+  if (pnl === null) return theme.colors.textMuted;
+  return pnl.startsWith('-') ? theme.colors.negative : theme.colors.profit;
+}
+
+/** How far the price has moved in the position's favour, in points: "+127 pts". */
+function movePoints(position: Position, precision: number | undefined): string | null {
+  if (position.currentPrice === null) return null;
+  const moved =
+    position.side === 'BUY'
+      ? pointsBetween(position.entryPrice, position.currentPrice, precision)
+      : pointsBetween(position.currentPrice, position.entryPrice, precision);
+  return moved === null ? null : `${moved} pts`;
+}
+
 const styles = themedStyles(() => ({
   row: {
-    ...box(),
-    // The result at a glance, down the card's edge: blue in profit, red in loss.
-    borderLeftWidth: 3,
-    paddingHorizontal: theme.spacing(1.5),
+    backgroundColor: theme.colors.surface,
+    borderColor: theme.colors.border,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    paddingLeft: theme.spacing(1.5),
+    paddingRight: theme.spacing(0.5),
     paddingVertical: theme.spacing(1.25),
-    marginBottom: theme.spacing(1),
   },
+  rowFirst: {
+    borderTopWidth: 1,
+    borderTopLeftRadius: theme.radius.lg,
+    borderTopRightRadius: theme.radius.lg,
+  },
+  rowLast: { borderBottomLeftRadius: theme.radius.lg, borderBottomRightRadius: theme.radius.lg },
+  rowOpen: { backgroundColor: theme.colors.surfaceRaised },
+  rowMain: { flexDirection: 'row', alignItems: 'center' },
+  rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1.25) },
+  result: { alignItems: 'flex-end', gap: 2 },
+  points: { fontFamily: theme.font.mono, fontSize: theme.type.caption },
+  arrow: { color: theme.colors.textFaint },
+  cross: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    marginLeft: theme.spacing(1),
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.surfaceSunken,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  crossGlyph: {
+    fontFamily: theme.font.bold,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.title,
+    lineHeight: 20,
+  },
+  columns: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: theme.spacing(1.5),
+    paddingRight: theme.spacing(6),
+    paddingBottom: theme.spacing(0.75),
+  },
+  columnText: {
+    fontFamily: theme.font.semibold,
+    color: theme.colors.textFaint,
+    fontSize: theme.type.caption,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
   bookPnl: { fontFamily: theme.font.monoBold, fontSize: theme.type.small },
   held: {
@@ -641,7 +688,12 @@ const styles = themedStyles(() => ({
   levelOff: { color: theme.colors.textFaint, backgroundColor: theme.colors.surfaceRaised },
   levelSl: { color: theme.colors.negative, backgroundColor: theme.colors.sellTint },
   levelTp: { color: theme.colors.profit, backgroundColor: theme.colors.profitTint },
-  levelLine: { flexDirection: 'row', gap: theme.spacing(0.75), marginTop: theme.spacing(0.75) },
+  levelLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing(0.75),
+    marginTop: theme.spacing(0.75),
+  },
   rowBottom: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -656,7 +708,7 @@ const styles = themedStyles(() => ({
     color: theme.colors.textMuted,
     fontSize: theme.type.small,
   },
-  pnl: { fontFamily: theme.font.monoBold, fontSize: theme.type.small },
+  pnl: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.title },
   protection: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
