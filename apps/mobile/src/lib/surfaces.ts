@@ -37,14 +37,13 @@ export const raised = () =>
     borderColor: theme.colors.borderStrong,
   }) as const;
 
-/** A box's small heading: ACCOUNT DETAILS, BEFORE YOU PLACE IT. */
+/** A box's heading: Margin, Account details. Sentence case, quiet, not shouted. */
 export const boxTitle = () =>
   ({
-    fontFamily: theme.font.bold,
+    fontFamily: theme.font.semibold,
     color: theme.colors.textMuted,
-    fontSize: theme.type.caption,
-    textTransform: 'uppercase',
-    letterSpacing: 1.2,
+    fontSize: theme.type.small,
+    letterSpacing: 0.1,
   }) as const;
 
 /** A text field: the same height, edge and type wherever something is typed. */

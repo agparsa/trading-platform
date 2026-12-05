@@ -12,6 +12,8 @@
     "build:android": "./scripts/build-android.sh"
   },
   "dependencies": {
+    "@expo-google-fonts/barlow": "0.4.1",
+    "@expo-google-fonts/barlow-semi-condensed": "0.4.1",
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",
     "@expo-google-fonts/vazirmatn": "^0.4.1",
     "@tp/api-client": "workspace:*",

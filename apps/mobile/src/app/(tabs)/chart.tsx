@@ -399,12 +399,12 @@ const styles = themedStyles(() => ({
   },
   sidePrice: {
     fontFamily: theme.font.monoBold,
-    color: theme.colors.onAccent,
+    color: theme.colors.onSide,
     fontSize: theme.type.title,
   },
   sideLabel: {
     fontFamily: theme.font.bold,
-    color: theme.colors.onAccent,
+    color: theme.colors.onSide,
     opacity: 0.9,
     fontSize: theme.type.caption,
     letterSpacing: 1,

@@ -4,7 +4,7 @@ import { heldFor } from '../../lib/history-view';
 import { showPrice, usePrecisions } from '../../lib/precisions';
 import { groupDigits } from '../../lib/format';
 import { pointsBetween } from '../../lib/price';
-import { raised } from '../../lib/surfaces';
+import { boxTitle, raised } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -649,11 +649,9 @@ const styles = themedStyles(() => ({
     paddingBottom: theme.spacing(0.75),
   },
   columnText: {
-    fontFamily: theme.font.semibold,
+    ...boxTitle(),
+    fontSize: theme.type.label,
     color: theme.colors.textFaint,
-    fontSize: theme.type.caption,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
   },
 
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },

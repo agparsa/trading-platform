@@ -694,14 +694,14 @@ const styles = themedStyles(() => ({
   },
   sheetSideLabel: {
     fontFamily: theme.font.bold,
-    color: theme.colors.onAccent,
+    color: theme.colors.onSide,
     opacity: 0.9,
     fontSize: theme.type.label,
     letterSpacing: 1,
   },
   sheetSidePrice: {
     fontFamily: theme.font.bold,
-    color: theme.colors.onAccent,
+    color: theme.colors.onSide,
     fontSize: theme.type.heading,
   },
   sheetArmed: {

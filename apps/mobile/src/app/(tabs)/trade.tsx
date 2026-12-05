@@ -1,7 +1,7 @@
 import { box } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import { groupDigits } from '../../lib/format';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AccountPicker } from '../../components/account-picker';
 import { Segmented } from '../../components/ui';
 import { PnlText } from '../../components/pnl-text';
@@ -42,6 +42,7 @@ export default function Trade(): React.ReactElement {
   const live = useLiveBook();
   const [snapshot, setSnapshot] = useState<AccountState | undefined>(undefined);
   const [view, setView] = useState<'positions' | 'orders'>('positions');
+  const [details, setDetails] = useState(false);
 
   const load = useCallback(async () => {
     if (selected === null) return;
@@ -64,12 +65,18 @@ export default function Trade(): React.ReactElement {
   return (
     <View style={styles.screen}>
       <AccountPicker />
-      {/* The account in one card, as a terminal heads its trade panel: what
-          it is worth and what is floating, then the four figures that say
-          how much room is left. Two by two, so no figure is cut short. */}
-      <View style={styles.card}>
-        <View style={styles.top}>
-          <View style={{ flex: 1 }}>
+      {/* The account as a readout strip: the three figures a trader watches
+          while positions are open, side by side. Pressed, it opens to the
+          four that say how much room is left. Positions keep the screen. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: details }}
+        accessibilityLabel={t('trade.accountFigures')}
+        onPress={() => setDetails((open) => !open)}
+        style={styles.card}
+      >
+        <View style={styles.readout}>
+          <View style={styles.readoutCell}>
             <Text style={styles.label}>{t('account.equity')}</Text>
             <Text
               style={[styles.equity, { writingDirection: NUMERIC_DIRECTION }]}
@@ -77,30 +84,44 @@ export default function Trade(): React.ReactElement {
               adjustsFontSizeToFit
             >
               {state === undefined ? '—' : groupDigits(state.equity)}
-              <Text style={styles.currency}> {selected?.currency ?? ''}</Text>
             </Text>
           </View>
-          <View style={{ alignItems: 'flex-end' }}>
+          <View style={styles.readoutRule} />
+          <View style={styles.readoutCell}>
             <Text style={styles.label}>{t('account.floating')}</Text>
             <PnlText value={state?.floatingPnl ?? null} style={styles.floating} />
           </View>
+          <View style={styles.readoutRule} />
+          <View style={styles.readoutCell}>
+            <Text style={styles.label}>{t('account.freeMargin')}</Text>
+            <Text
+              style={[styles.equity, { writingDirection: NUMERIC_DIRECTION }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {state === undefined ? '—' : groupDigits(state.freeMargin)}
+            </Text>
+          </View>
+          <Text style={styles.caret}>{details ? '⌃' : '⌄'}</Text>
         </View>
-        <View style={styles.grid}>
-          <Cell label={t('account.balance')} value={state?.balance ?? selected?.balance} />
-          <Cell label={t('account.margin')} value={state?.usedMargin} />
-          <Cell label={t('account.freeMargin')} value={state?.freeMargin} />
-          <Cell
-            label={t('account.marginLevel')}
-            value={
-              state === undefined
-                ? undefined
-                : state.marginLevel === null
-                  ? '—'
-                  : `${state.marginLevel}%`
-            }
-          />
-        </View>
-      </View>
+        {details ? (
+          <View style={styles.grid}>
+            <Cell label={t('account.balance')} value={state?.balance ?? selected?.balance} />
+            <Cell label={t('account.margin')} value={state?.usedMargin} />
+            <Cell
+              label={t('account.marginLevel')}
+              value={
+                state === undefined
+                  ? undefined
+                  : state.marginLevel === null
+                    ? '—'
+                    : `${state.marginLevel}%`
+              }
+            />
+            <Cell label={t('account.currency')} value={selected?.currency} />
+          </View>
+        ) : null}
+      </Pressable>
       <View style={styles.switch}>
         <Segmented
           value={view}
@@ -139,26 +160,34 @@ const styles = themedStyles(() => ({
     ...box(),
     marginHorizontal: theme.spacing(2),
     marginTop: theme.spacing(1.5),
-    paddingHorizontal: theme.spacing(1.75),
-    paddingTop: theme.spacing(1.5),
-    paddingBottom: theme.spacing(0.75),
+    paddingHorizontal: theme.spacing(1.5),
+    paddingVertical: theme.spacing(1.25),
   },
-  top: { flexDirection: 'row', alignItems: 'flex-end', gap: theme.spacing(1.5) },
-  equity: {
-    fontFamily: theme.font.monoHeavy,
-    color: theme.colors.text,
-    fontSize: 24,
-    marginTop: 2,
+  readout: { flexDirection: 'row', alignItems: 'center' },
+  readoutCell: { flex: 1, minWidth: 0 },
+  readoutRule: {
+    width: 1,
+    alignSelf: 'stretch',
+    backgroundColor: theme.colors.border,
+    marginHorizontal: theme.spacing(1.25),
   },
-  currency: {
-    fontFamily: theme.font.semibold,
+  caret: {
+    fontFamily: theme.font.bold,
     color: theme.colors.textMuted,
-    fontSize: theme.type.label,
+    fontSize: theme.type.title,
+    marginLeft: theme.spacing(1),
+  },
+  equity: {
+    fontFamily: theme.font.monoBold,
+    color: theme.colors.text,
+    fontSize: theme.type.title,
+    marginTop: 2,
   },
   floating: {
     fontFamily: theme.font.monoBold,
     fontSize: theme.type.title,
     marginTop: 2,
+    alignSelf: 'flex-start',
   },
   grid: {
     flexDirection: 'row',

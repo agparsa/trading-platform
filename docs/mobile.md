@@ -480,6 +480,46 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   price ticker here: quotes need a session, and the screen does not invent
   them.
 
+## Instrument panel: the 1.9.0 design
+
+The owner asked for a new design across the whole app, in the "instrument
+panel" direction: precise and calm, a tight grid, one bright signal colour
+taken from the logo, and numbers as the hero.
+
+- **Palette** (`lib/theme.ts`). Cool slate instead of black: background
+  `#0F151D`, surface `#161E28`, raised `#1E2834`, sunken `#0B1118`, edges
+  `#243041` / `#34445A`, text `#E8EEF5`. The signal colour is the mark's amber,
+  `#FFB84D` on dark and `#B45309` on light, so it still reads as text. It is
+  used for exactly three things: what can be pressed (the primary button), what
+  is selected (the active tab, the chosen lot size, the active timeframe) and
+  what has the focus (a field being typed in). Trading colours keep their
+  meanings and stay out of the chrome: green buy, red sell (`#F0484F`), blue
+  money made. Warning moved to orange (`#FB923C`), so a demo badge is not
+  mistaken for the signal.
+- **Ink tokens.** `onAccent` (dark ink on amber in the dark theme, white on
+  the deep amber in light) and `onSide` (white on buy and sell fills).
+  `Button` picks between them. A filled button that cannot be pressed turns
+  neutral, rather than showing a faded colour.
+- **Type** (`lib/fonts.ts`). Barlow for words and Barlow Semi Condensed for
+  figures. Both are drawn from road and instrument lettering. The figure face
+  is narrower, so long prices fit, and `themedStyles` gives every style set in
+  it tabular digits (`fontVariant: ['tabular-nums']`, checked: both faces carry
+  `tnum`). A ticking price keeps its place. Vazirmatn and JetBrains Mono are no
+  longer bundled. Persian is not offered (19 Nov decision); if it ever is, its
+  glyphs fall back to the system face.
+- **Corners** are tighter (4 / 6 / 8 / 10) and box headings are sentence case
+  (`boxTitle`), no longer tracked capitals.
+- **Tab bar.** The active tab is lit like a selected instrument: a short bar of
+  the signal colour along its top edge, and the icon and label in that colour.
+  It no longer sits on a pill.
+- **Trade tab.** The account is a readout strip (equity, floating P&L, free
+  margin side by side, with rules between them). Pressing it opens balance,
+  margin, margin level and currency. Positions keep the screen.
+- **Sign-in.** A faint fall of light and two thin dial rings behind the mark
+  replace the coloured washes.
+- **Chart.** The bid line is drawn in the profit blue, since the signal colour
+  is reserved for the chrome.
+
 ## Positions as TradeLocker lists them (1.8.1)
 
 - **One list, not separate cards.** The open positions sit in a single box,

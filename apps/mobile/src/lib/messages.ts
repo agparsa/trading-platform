@@ -160,6 +160,7 @@ const en = {
   // --- account
   'account.balance': 'Balance',
   'account.equity': 'Equity',
+  'trade.accountFigures': 'Account figures; press for more',
   'account.floating': 'Floating P&L',
   'account.margin': 'Margin',
   'account.freeMargin': 'Free margin',
@@ -682,6 +683,7 @@ const fa: Messages = {
 
   'account.balance': 'موجودی',
   'account.equity': 'اکوییتی',
+  'trade.accountFigures': 'ارقام حساب؛ برای جزئیات بیشتر لمس کنید',
   'account.floating': 'سود/زیان شناور',
   'account.margin': 'مارجین',
   'account.freeMargin': 'مارجین آزاد',

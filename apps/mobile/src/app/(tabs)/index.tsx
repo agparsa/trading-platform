@@ -1,4 +1,4 @@
-import { box } from '../../lib/surfaces';
+import { box, boxTitle } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { AccountTypeBadge } from '../../components/account-type';
@@ -533,13 +533,10 @@ const styles = themedStyles(() => ({
     marginBottom: theme.spacing(1.5),
   },
   sectionTitle: {
-    fontFamily: theme.font.bold,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.caption,
-    textTransform: 'uppercase',
-    letterSpacing: 1.2,
+    ...boxTitle(),
     marginBottom: theme.spacing(0.5),
   },
+
   row: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -156,7 +156,7 @@ function Art({ kind }: { kind: Slide['art'] }): React.ReactElement {
               { backgroundColor: theme.colors.positive, borderColor: theme.colors.positive },
             ]}
           >
-            <Text style={[styles.mockTileText, { color: theme.colors.onAccent }]}>
+            <Text style={[styles.mockTileText, { color: theme.colors.onSide }]}>
               {t('common.BUY')}
             </Text>
           </View>
@@ -356,7 +356,7 @@ const styles = themedStyles(() => ({
     marginTop: -10,
     fontFamily: theme.font.monoBold,
     fontSize: theme.type.caption,
-    color: theme.colors.onAccent,
+    color: theme.colors.onSide,
     borderRadius: 4,
     paddingHorizontal: 6,
     overflow: 'hidden',

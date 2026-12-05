@@ -231,7 +231,7 @@ export function ChartView({
           up: theme.colors.positive,
           down: theme.colors.negative,
           profit: theme.colors.profit,
-          bid: theme.colors.accent,
+          bid: theme.colors.profit,
         },
         // The instrument's own precision: drawing EURUSD to two decimals
         // flattens every move it makes.

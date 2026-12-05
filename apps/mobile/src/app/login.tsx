@@ -121,14 +121,14 @@ export default function Login(): React.ReactElement {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={{ flex: 1, backgroundColor: theme.colors.background }}
     >
-      {/* Light behind the mark: two washes of the accent, decoration only. */}
+      {/* A faint fall of light from the top: decoration only. */}
       <LinearGradient
         pointerEvents="none"
-        colors={['rgba(59,130,246,0.28)', 'rgba(56,189,248,0.06)', 'rgba(7,9,13,0)']}
-        locations={[0, 0.45, 1]}
+        colors={[theme.colors.surface, theme.colors.background]}
+        locations={[0, 1]}
         style={styles.backdrop}
       />
-      {/* Two soft lights wandering slowly behind everything: decoration. */}
+      {/* Two dial rings drifting slowly behind the mark: decoration. */}
       <Drift dx={30} dy={18} period={6000} style={styles.glowA} />
       <Drift dx={-24} dy={22} period={7500} style={styles.glowB} />
       <ScrollView
@@ -424,7 +424,9 @@ const styles = themedStyles(() => ({
     width: 520,
     height: 520,
     borderRadius: 260,
-    backgroundColor: 'rgba(59, 130, 246, 0.07)',
+    // Rings rather than washes: the dial of an instrument behind the mark.
+    borderWidth: 1,
+    borderColor: theme.colors.border,
   },
   glowB: {
     position: 'absolute',
@@ -433,12 +435,13 @@ const styles = themedStyles(() => ({
     width: 320,
     height: 320,
     borderRadius: 160,
-    backgroundColor: 'rgba(59, 130, 246, 0.07)',
+    borderWidth: 1,
+    borderColor: theme.colors.borderStrong,
   },
   logoRing: {
     padding: 8,
     borderRadius: 28,
-    backgroundColor: theme.colors.accentTint,
+    backgroundColor: theme.colors.surfaceRaised,
     marginBottom: theme.spacing(2.5),
   },
   logo: {

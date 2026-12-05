@@ -386,7 +386,7 @@ export default function OrderTicket(): React.ReactElement {
                     styles.sideLabel,
                     {
                       color: chosen
-                        ? theme.colors.onAccent
+                        ? theme.colors.onSide
                         : buy
                           ? theme.colors.positive
                           : theme.colors.negative,
@@ -398,7 +398,7 @@ export default function OrderTicket(): React.ReactElement {
                 <Text
                   style={[
                     styles.sidePrice,
-                    { color: chosen ? theme.colors.onAccent : theme.colors.text },
+                    { color: chosen ? theme.colors.onSide : theme.colors.text },
                   ]}
                   numberOfLines={1}
                   adjustsFontSizeToFit

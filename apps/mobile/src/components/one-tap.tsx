@@ -32,7 +32,7 @@ export function OneTapSwitch(): React.ReactElement | null {
             else setArmed(false);
           }}
           trackColor={{ true: theme.colors.warning, false: theme.colors.surfaceRaised }}
-          thumbColor={theme.colors.onAccent}
+          thumbColor={theme.colors.onSide}
         />
       </View>
       {asking ? (

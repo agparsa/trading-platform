@@ -1,54 +1,59 @@
 import type { StyleSheet } from 'react-native';
 
 /**
- * Two palettes: dark, the default, and light.
+ * Two palettes, one design: an instrument panel.
  *
- * A trading terminal is looked at for hours, often in a dim room, and every
- * professional one is dark for that reason — so dark stays the default. Light
- * is there for daylight and for people who read better dark-on-light. The
- * dark colours are the web terminal's, so a trader moving between the two is
- * not relearning what green means; the light ones keep the same meanings at a
- * contrast that holds on white.
+ * Cool slate rather than black, so long sessions in a dim room are easy on the
+ * eye and surfaces separate by value, not by glow. One signal colour, the
+ * amber of the GoTrade mark, marks what can be pressed and what is selected:
+ * the active tab, the focused field, the primary button. Everything else is
+ * the trading convention — green buy, red sell, blue money made — and stays
+ * out of the chrome, so a colour on screen always means something.
+ *
+ * Light keeps every meaning at a contrast that holds on white; its signal is
+ * a deeper amber so it still reads as text.
  */
 const dark = {
-  background: '#07090D',
-  surface: '#10141B',
-  surfaceRaised: '#181D26',
+  background: '#0F151D',
+  surface: '#161E28',
+  surfaceRaised: '#1E2834',
   /** Inputs and tiles sunk into a card. */
-  surfaceSunken: '#0C1016',
-  border: '#212835',
-  borderStrong: '#2F3847',
-  text: '#EEF1F6',
-  textMuted: '#8590A3',
-  textFaint: '#566074',
+  surfaceSunken: '#0B1118',
+  border: '#243041',
+  borderStrong: '#34445A',
+  text: '#E8EEF5',
+  textMuted: '#8C9BB0',
+  textFaint: '#5B6A7F',
   /** Up, buy — a price that rose, a buy button. */
   positive: '#16C784',
   /**
    * Money made: a position in profit, a take-profit line. Blue, so a figure
-   * that is up reads as "up" rather than as "a buy" — the web terminal's
-   * `--color-terminal-profit`.
+   * that is up reads as "up" rather than as "a buy".
    */
   profit: '#38BDF8',
   /** Down, loss, sell. */
-  negative: '#EA3943',
-  warning: '#F0A70A',
-  accent: '#3B82F6',
-  /** The sides and the accent at a wash, for tiles and selected states. */
+  negative: '#F0484F',
+  /** Caution: a demo account, a stale price. Orange, apart from the signal. */
+  warning: '#FB923C',
+  /** The signal: what can be pressed, what is selected, what has the focus. */
+  accent: '#FFB84D',
+  /** The sides and the signal at a wash, for tiles and selected states. */
   buyTint: 'rgba(22, 199, 132, 0.14)',
-  sellTint: 'rgba(234, 57, 67, 0.14)',
-  accentTint: 'rgba(59, 130, 246, 0.16)',
+  sellTint: 'rgba(240, 72, 79, 0.14)',
+  accentTint: 'rgba(255, 184, 77, 0.14)',
   profitTint: 'rgba(56, 189, 248, 0.14)',
-  warningTint: 'rgba(240, 167, 10, 0.14)',
-  /** Text and glyphs on a filled accent, buy or sell surface. */
-  onAccent: '#FFFFFF',
+  warningTint: 'rgba(251, 146, 60, 0.14)',
+  /** Text and glyphs on the signal colour. */
+  onAccent: '#1C1406',
+  /** Text and glyphs on a filled buy or sell surface. */
+  onSide: '#FFFFFF',
   /** The dimmed page behind a sheet or a dialog. */
-  scrim: 'rgba(3, 6, 12, 0.62)',
-  /** The borders of something that has the focus: a field being typed in. */
-  focus: '#3B82F6',
+  scrim: 'rgba(5, 9, 14, 0.66)',
+  /** The edge of something that has the focus: a field being typed in. */
+  focus: '#FFB84D',
   /**
    * The name's five colours, one per letter (`components/logo.tsx`). GoTrade's
-   * own set, not borrowed from another company's mark; each is bright enough
-   * to read on its background.
+   * own set, not borrowed from another company's mark.
    */
   brandBlue: '#4F8CFF',
   brandCoral: '#FF6B6B',
@@ -60,28 +65,29 @@ const dark = {
 export type Palette = { readonly [K in keyof typeof dark]: string };
 
 const light: Palette = {
-  background: '#F4F6F9',
+  background: '#EDF1F5',
   surface: '#FFFFFF',
-  surfaceRaised: '#EEF1F5',
-  surfaceSunken: '#F7F8FA',
-  border: '#E1E5EB',
-  borderStrong: '#C9D0DA',
-  text: '#0B1220',
-  textMuted: '#4F5B6E',
-  textFaint: '#8B95A7',
+  surfaceRaised: '#F2F5F8',
+  surfaceSunken: '#F6F8FA',
+  border: '#D8DFE7',
+  borderStrong: '#BCC7D4',
+  text: '#0E1622',
+  textMuted: '#4A586B',
+  textFaint: '#8492A6',
   positive: '#0B9B68',
   profit: '#0284C7',
   negative: '#D92D3A',
-  warning: '#B7791F',
-  accent: '#2563EB',
+  warning: '#C2410C',
+  accent: '#B45309',
   buyTint: 'rgba(11, 155, 104, 0.10)',
   sellTint: 'rgba(217, 45, 58, 0.09)',
-  accentTint: 'rgba(37, 99, 235, 0.10)',
+  accentTint: 'rgba(180, 83, 9, 0.10)',
   profitTint: 'rgba(2, 132, 199, 0.10)',
-  warningTint: 'rgba(183, 121, 31, 0.12)',
+  warningTint: 'rgba(194, 65, 12, 0.10)',
   onAccent: '#FFFFFF',
+  onSide: '#FFFFFF',
   scrim: 'rgba(15, 23, 42, 0.38)',
-  focus: '#2563EB',
+  focus: '#B45309',
   brandBlue: '#2563EB',
   brandCoral: '#E5484D',
   brandAmber: '#D97706',
@@ -119,6 +125,28 @@ const colors = new Proxy({} as Palette, {
  * changes. A drop-in for `StyleSheet.create`, which runs once when the module
  * loads and would keep the first palette's colours forever.
  */
+const FIGURE_FACES = new Set<string>([
+  'BarlowSemiCondensed_500Medium',
+  'BarlowSemiCondensed_600SemiBold',
+  'BarlowSemiCondensed_700Bold',
+]);
+
+/**
+ * Every style set in a figure face gets tabular digits. Barlow's figures are
+ * proportional by default; a price set in them would jiggle as it ticks. Done
+ * here, once, so no screen can forget it.
+ */
+function withTabularFigures<T>(styles: T): T {
+  for (const style of Object.values(styles as Record<string, unknown>)) {
+    if (style === null || typeof style !== 'object') continue;
+    const record = style as { fontFamily?: unknown; fontVariant?: unknown };
+    if (typeof record.fontFamily === 'string' && FIGURE_FACES.has(record.fontFamily)) {
+      record.fontVariant ??= ['tabular-nums'];
+    }
+  }
+  return styles;
+}
+
 export function themedStyles<T extends StyleSheet.NamedStyles<T>>(factory: () => T): T {
   let built: T | null = null;
   let builtFor = -1;
@@ -128,7 +156,7 @@ export function themedStyles<T extends StyleSheet.NamedStyles<T>>(factory: () =>
         // `StyleSheet.create` returns its argument unchanged in this React
         // Native; calling the factory is the whole of it, and keeps this
         // module loadable where React Native is not (unit tests).
-        built = factory();
+        built = withTabularFigures(factory());
         builtFor = version;
       }
       return built[key as keyof T];
@@ -143,7 +171,8 @@ export const theme = {
    * in the app lands on 4, 8, 12, 16, 24… whatever fraction a screen asked for.
    */
   spacing: (units: number) => Math.max(0, Math.round((units * 8) / 4) * 4),
-  radius: { xs: 6, sm: 8, md: 12, lg: 16, pill: 999 },
+  /** Tight corners: an instrument panel, not a toy. */
+  radius: { xs: 4, sm: 6, md: 8, lg: 10, pill: 999 },
   /** The type scale. Seven sizes; no screen picks its own. */
   type: {
     caption: 11,
@@ -162,15 +191,19 @@ export const theme = {
    * weight (see `lib/fonts.ts`).
    */
   font: {
-    regular: 'Vazirmatn_400Regular',
-    medium: 'Vazirmatn_500Medium',
-    semibold: 'Vazirmatn_600SemiBold',
-    bold: 'Vazirmatn_700Bold',
-    heavy: 'Vazirmatn_800ExtraBold',
-    /** Prices and P&L. Tabular figures stop the numbers dancing as they tick. */
-    mono: 'JetBrainsMono_500Medium',
-    monoBold: 'JetBrainsMono_700Bold',
-    monoHeavy: 'JetBrainsMono_800ExtraBold',
+    regular: 'Barlow_400Regular',
+    medium: 'Barlow_500Medium',
+    semibold: 'Barlow_600SemiBold',
+    bold: 'Barlow_700Bold',
+    heavy: 'Barlow_800ExtraBold',
+    /**
+     * Figures: Barlow Semi Condensed, set with tabular digits (see
+     * `themedStyles`), so a ticking price never shuffles sideways and more of
+     * a long number fits a narrow column.
+     */
+    mono: 'BarlowSemiCondensed_500Medium',
+    monoBold: 'BarlowSemiCondensed_600SemiBold',
+    monoHeavy: 'BarlowSemiCondensed_700Bold',
   },
 };
 

@@ -393,7 +393,14 @@ export function Button({
           : variant === 'outline'
             ? 'transparent'
             : theme.colors.surfaceRaised;
-  const ink = filled ? theme.colors.onAccent : theme.colors.text;
+  const ink =
+    disabled && filled
+      ? theme.colors.textFaint
+      : variant === 'primary'
+        ? theme.colors.onAccent
+        : filled
+          ? theme.colors.onSide
+          : theme.colors.text;
 
   return (
     <Pressable
@@ -404,10 +411,12 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         size === 'sm' ? styles.buttonSm : null,
-        filled ? null : styles.buttonEdge,
+        filled && !disabled ? null : styles.buttonEdge,
         {
-          backgroundColor: background,
-          opacity: disabled || busy ? 0.45 : pressed ? 0.86 : 1,
+          // A filled button that cannot be pressed goes neutral rather than
+          // faded: a dimmed amber or green reads as a colour, not as "off".
+          backgroundColor: disabled && filled ? theme.colors.surfaceRaised : background,
+          opacity: busy ? 0.6 : disabled && !filled ? 0.45 : pressed ? 0.86 : 1,
           transform: [{ scale: pressed && !disabled && !busy ? 0.98 : 1 }],
         },
       ]}

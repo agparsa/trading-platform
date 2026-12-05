@@ -46,7 +46,11 @@ export default function TabsLayout(): React.ReactElement {
         headerStyle: { backgroundColor: theme.colors.background },
         headerTintColor: theme.colors.text,
         headerShadowVisible: false,
-        headerTitleStyle: { fontFamily: theme.font.heavy, fontSize: theme.type.heading },
+        headerTitleStyle: {
+          fontFamily: theme.font.bold,
+          fontSize: theme.type.heading + 2,
+          letterSpacing: -0.2,
+        },
         headerTitleAlign: 'left',
         tabBarStyle: {
           backgroundColor: theme.colors.surface,
@@ -56,7 +60,7 @@ export default function TabsLayout(): React.ReactElement {
           // Tall enough for the pill and its label: at 60 the label's
           // descenders were cut off ("Quotes", "History").
           height: 66 + insets.bottom,
-          paddingTop: 6,
+          paddingTop: 0,
           paddingBottom: Math.max(insets.bottom, 8),
         },
         tabBarActiveTintColor: theme.colors.accent,
@@ -78,19 +82,19 @@ export default function TabsLayout(): React.ReactElement {
           name={tab.name}
           options={{
             title: t(tab.title),
-            // The active tab sits on a pill of the accent, so where you are is
-            // a shape, not only a colour.
+            // The active tab is lit like a selected instrument: a bar of the
+            // signal colour along its top edge, and the icon in that colour.
             tabBarIcon: ({ color, focused }) => (
-              <View
-                style={{
-                  width: 52,
-                  height: 30,
-                  borderRadius: 15,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: focused ? theme.colors.accentTint : 'transparent',
-                }}
-              >
+              <View style={{ alignItems: 'center' }}>
+                <View
+                  style={{
+                    width: 28,
+                    height: 3,
+                    borderRadius: 2,
+                    marginBottom: 7,
+                    backgroundColor: focused ? theme.colors.accent : 'transparent',
+                  }}
+                />
                 <Icon name={tab.icon} color={String(color)} />
               </View>
             ),
