@@ -4,7 +4,7 @@ import { heldFor } from '../../lib/history-view';
 import { showPrice, usePrecisions } from '../../lib/precisions';
 import { groupDigits } from '../../lib/format';
 import { pointsBetween } from '../../lib/price';
-import { boxTitle, raised } from '../../lib/surfaces';
+import { boxTitle, listRow, listRowFirst, listRowLast, raised } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -603,21 +603,13 @@ function movePoints(position: Position, precision: number | undefined): string |
 
 const styles = themedStyles(() => ({
   row: {
-    backgroundColor: theme.colors.surface,
-    borderColor: theme.colors.border,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderBottomWidth: 1,
+    ...listRow(),
     paddingLeft: theme.spacing(1.5),
     paddingRight: theme.spacing(0.5),
     paddingVertical: theme.spacing(1.25),
   },
-  rowFirst: {
-    borderTopWidth: 1,
-    borderTopLeftRadius: theme.radius.lg,
-    borderTopRightRadius: theme.radius.lg,
-  },
-  rowLast: { borderBottomLeftRadius: theme.radius.lg, borderBottomRightRadius: theme.radius.lg },
+  rowFirst: listRowFirst(),
+  rowLast: listRowLast(),
   rowOpen: { backgroundColor: theme.colors.surfaceRaised },
   rowMain: { flexDirection: 'row', alignItems: 'center' },
   rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1.25) },

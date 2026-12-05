@@ -4,7 +4,7 @@ import { showPrice, usePrecisions } from '../../lib/precisions';
 import { clockTime, dayHeading, groupDigits, shortMoment } from '../../lib/format';
 import { AccountPicker } from '../../components/account-picker';
 import { useLiveBook } from '../../lib/live';
-import { box, sunken } from '../../lib/surfaces';
+import { box, listRow, listRowFirst, listRowLast, sunken } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSession } from '../../lib/session';
@@ -150,7 +150,7 @@ export default function History(): React.ReactElement {
             <Empty icon="history" message={t('history.none')} hint={t('history.noneHint')} />
           )
         }
-        renderItem={({ item }) => {
+        renderItem={({ item, index, section }) => {
           const up = !item.netPnl.startsWith('-');
           const px = (value: string) => showPrice(value, precisions[item.symbol]);
           return (
@@ -158,7 +158,14 @@ export default function History(): React.ReactElement {
               accessibilityRole="button"
               accessibilityState={{ expanded: open === item.id }}
               onPress={() => setOpen(open === item.id ? null : item.id)}
-              style={({ pressed }) => [styles.row, pressed ? { opacity: 0.8 } : null]}
+              style={({ pressed }) => [
+                styles.row,
+                // A day's trades in one box, row under row, as positions are.
+                index === 0 ? styles.rowFirst : null,
+                index === section.data.length - 1 ? styles.rowLast : null,
+                open === item.id ? styles.rowOpen : null,
+                pressed ? { opacity: 0.8 } : null,
+              ]}
             >
               {/* The trade's result, at a glance, down its edge. */}
               <View
@@ -450,12 +457,10 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.body,
   },
   summaryValue: { fontFamily: theme.font.mono, fontSize: theme.type.body },
-  row: {
-    ...box(),
-    flexDirection: 'row',
-    padding: theme.spacing(1.5),
-    marginBottom: theme.spacing(1),
-  },
+  row: { ...listRow(), flexDirection: 'row', padding: theme.spacing(1.5) },
+  rowFirst: listRowFirst(),
+  rowLast: listRowLast(),
+  rowOpen: { backgroundColor: theme.colors.surfaceRaised },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(0.75), flex: 1 },
   symbol: { fontFamily: theme.font.heavy, color: theme.colors.text, fontSize: theme.type.body },

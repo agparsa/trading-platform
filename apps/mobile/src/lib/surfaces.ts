@@ -37,6 +37,34 @@ export const raised = () =>
     borderColor: theme.colors.borderStrong,
   }) as const;
 
+/**
+ * A row of a list drawn as one box: positions, orders, a day's trades,
+ * notices. The first row carries the top edge and corners, the last the
+ * bottom corners; rows between share their rules.
+ */
+export const listRow = () =>
+  ({
+    backgroundColor: theme.colors.surface,
+    borderColor: theme.colors.border,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+  }) as const;
+
+export const listRowFirst = () =>
+  ({
+    borderTopWidth: 1,
+    borderTopLeftRadius: theme.radius.lg,
+    borderTopRightRadius: theme.radius.lg,
+  }) as const;
+
+export const listRowLast = () =>
+  ({
+    borderBottomLeftRadius: theme.radius.lg,
+    borderBottomRightRadius: theme.radius.lg,
+    marginBottom: theme.spacing(1),
+  }) as const;
+
 /** A box's heading: Margin, Account details. Sentence case, quiet, not shouted. */
 export const boxTitle = () =>
   ({

@@ -1,7 +1,7 @@
 import { shortMoment } from '../../lib/format';
 import { useAccounts } from '../../lib/accounts';
 import { useLiveBook } from '../../lib/live';
-import { box } from '../../lib/surfaces';
+import { listRow, listRowFirst, listRowLast } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   FlatList,
@@ -155,8 +155,14 @@ export default function Orders(): React.ReactElement {
             <Empty icon="trade" message={t('orders.none')} hint={t('orders.noneHint')} />
           )
         }
-        renderItem={({ item }) => (
-          <View style={styles.row}>
+        renderItem={({ item, index }) => (
+          <View
+            style={[
+              styles.row,
+              index === 0 ? styles.rowFirst : null,
+              index === (orders ?? []).length - 1 ? styles.rowLast : null,
+            ]}
+          >
             <View style={styles.top}>
               <Text style={styles.symbol}>{item.symbol}</Text>
               <Text
@@ -318,11 +324,9 @@ function Field({
 }
 
 const styles = themedStyles(() => ({
-  row: {
-    ...box(),
-    padding: theme.spacing(1.5),
-    marginBottom: theme.spacing(1),
-  },
+  row: { ...listRow(), padding: theme.spacing(1.5) },
+  rowFirst: listRowFirst(),
+  rowLast: listRowLast(),
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   symbol: { fontFamily: theme.font.semibold, color: theme.colors.text, fontSize: theme.type.body },
   side: { fontFamily: theme.font.mono, fontSize: theme.type.small },

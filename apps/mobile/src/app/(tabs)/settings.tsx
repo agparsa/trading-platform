@@ -188,7 +188,10 @@ function Row({
         onValueChange={onChange}
         disabled={disabled}
         accessibilityLabel={label}
-        trackColor={{ true: theme.colors.accent, false: theme.colors.border }}
+        trackColor={{ true: theme.colors.accent, false: theme.colors.borderStrong }}
+        // One thumb colour on and off: the track says which, not a second hue.
+        thumbColor={theme.colors.onSide}
+        ios_backgroundColor={theme.colors.borderStrong}
       />
     </View>
   );

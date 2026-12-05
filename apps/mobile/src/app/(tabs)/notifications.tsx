@@ -1,5 +1,5 @@
 import { shortMoment } from '../../lib/format';
-import { box } from '../../lib/surfaces';
+import { listRow, listRowFirst, listRowLast } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useSession } from '../../lib/session';
@@ -82,14 +82,19 @@ export default function NotificationCentre(): React.ReactElement {
             <Empty icon="bell" message={t('notices.none')} hint={t('notices.noneHint')} />
           )
         }
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${item.title}. ${item.body}`}
             onPress={() => {
               if (item.readAt === null) void markRead(item.id);
             }}
-            style={[styles.row, item.readAt === null ? styles.unread : null]}
+            style={[
+              styles.row,
+              index === 0 ? styles.rowFirst : null,
+              index === (notices ?? []).length - 1 ? styles.rowLast : null,
+              item.readAt === null ? styles.unread : null,
+            ]}
           >
             <View style={[styles.stripe, { backgroundColor: severityColor(item.severity) }]} />
             <View style={styles.content}>
@@ -105,10 +110,11 @@ export default function NotificationCentre(): React.ReactElement {
 }
 
 const styles = themedStyles(() => ({
+  rowFirst: listRowFirst(),
+  rowLast: listRowLast(),
   row: {
-    ...box(),
+    ...listRow(),
     flexDirection: 'row',
-    marginBottom: theme.spacing(1),
     overflow: 'hidden',
     minHeight: theme.control.md,
   },

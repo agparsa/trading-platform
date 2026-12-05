@@ -519,6 +519,12 @@ taken from the logo, and numbers as the hero.
   replace the coloured washes.
 - **Chart.** The bid line is drawn in the profit blue, since the signal colour
   is reserved for the chrome.
+- **1.9.1: every list is one box.** `listRow`, `listRowFirst` and
+  `listRowLast` (`lib/surfaces.ts`) draw a list as a single box, row under row
+  with shared rules. Open positions, pending orders, notifications and each
+  day of history use them, so no list is a stack of loose cards any more.
+  Switches use the signal colour for their track and one white thumb, whether
+  on or off.
 
 ## Positions as TradeLocker lists them (1.8.1)
 
