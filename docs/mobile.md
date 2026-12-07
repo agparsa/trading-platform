@@ -480,6 +480,50 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   price ticker here: quotes need a session, and the screen does not invent
   them.
 
+## Sign-in as a brand stage; the Trade tab completed (1.10.0)
+
+**Sign-in, redesigned again.** The owner chose a full-screen brand. The dial
+from 1.9.2 is gone.
+
+- `BrandStage` (`components/auth.tsx`) fills the top 42 % of the screen with
+  five soft lights in the name's colours. Each light is an SVG radial
+  gradient that fades to nothing, drifting and breathing on its own loop
+  (8–12.5 s, sine easing, native driver), so they blend like light on glass
+  and the picture never repeats exactly. The mark (88) springs in on a raised
+  tile, with the wordmark at 34 and the line under it.
+- The form is a sheet (`RiseSheet`): rounded top corners, a grabber, and a
+  spring rise from below as the screen opens. It overlaps the stage's lower
+  edge. The fields, the sliding switch, the action button and the shake are
+  unchanged from 1.9.2. On the web, the browser's own focus outline is now
+  fully off (`outlineStyle: 'none'`).
+
+**The Trade tab, completed** (the owner picked all four):
+
+- **Account readout, always in full.** Equity, floating P&L and free margin
+  on top; balance, margin and margin level under them. A thin bar shows the
+  margin level with the account's own margin-call and stop-out marks
+  (`marginGauge`, levels from `/accounts/:id/settings`). It no longer
+  collapses.
+- **Close options.** "Close all (n)" first asks which: all, the profitable
+  ones or the losing ones, each with its count. Then the usual question in
+  words, then one `close-all` command with the chosen ids. Which positions
+  count is decided by `pickBook` (`lib/book-view.ts`, tested) on the figures
+  on screen. Flat and unpriced positions are in neither group. A ticked
+  selection still closes directly as "Close (n)".
+- **Partial close.** A row's actions now include Partial. Type the lots to
+  close (less than the position, since the × closes all of it), then press
+  "Close n lots". This sends `POST /positions/:id/close` with `{ volume }`. The
+  lot grid is the server's to check.
+- **Today.** A third segment lists the trades closed today, with the day's
+  net, from the same `/trades` and the same `groupByDay` as History (so the
+  two agree), and a link to all history.
+- **Sort and filter.** One button steps through newest, P&L high to low, P&L
+  low to high and symbol (`sortBook`; an unpriced position sorts last). When
+  the book holds more than one symbol, chips narrow it to one.
+
+**Dock fix.** On a screen reached from More, More is lit. Pressing it used to
+do nothing because it counted as "already there". It now goes back to More.
+
 ## Compact positions and the dock (1.9.3)
 
 - **Position rows are compact.** Each row is two lines, about half the old

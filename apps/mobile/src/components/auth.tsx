@@ -10,137 +10,167 @@ import {
   View,
   type LayoutChangeEvent,
 } from 'react-native';
-import Svg, { Circle, G, Line } from 'react-native-svg';
+import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { Icon, type IconName } from './icons';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 import { theme, themedStyles } from '../lib/theme';
 
 /**
- * The sign-in screen's own pieces: the dial around the mark, the sliding
+ * The sign-in screen's own pieces: the moving lights behind the mark, the sliding
  * Sign in / Create account switch, a field whose label rises out of the way,
  * the primary action, and a shake for a refused attempt.
  *
- * Motion here either happens once (the dial drawing itself as the screen
- * opens) or answers the person (the switch sliding, a label rising, a field
+ * Motion here is either ambient and slow (the lights behind the mark), once
+ * (the form rising as the screen opens) or answers the person (the switch sliding, a label rising, a field
  * shaking when the server says no). With reduce-motion on, everything is
  * simply in place.
  */
 
 const native = Platform.OS !== 'web';
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 /**
- * An instrument's bezel around the mark: sixty ticks, every fifth longer, and
- * an arc of the signal colour that sweeps round as the screen opens. A slow
- * scan line turns inside it afterwards. Decoration only — it shows no figure.
+ * The brand's stage at the top of the sign-in screen: soft lights in the
+ * name's five colours drifting slowly behind the mark, like light moving
+ * across glass. Each light is a radial gradient that fades to nothing at its
+ * edge, so they blend instead of showing circles. Decoration only.
+ *
+ * The lights move on loops of different lengths, so the picture never
+ * repeats exactly; with reduce-motion on they stay where they are.
  */
-export function InstrumentDial({
-  size = 220,
+export function BrandStage({
+  height,
   children,
 }: {
-  size?: number;
+  height: number;
+  children: React.ReactNode;
+}): React.ReactElement {
+  const lights = [
+    { colour: theme.colors.brandBlue, size: 320, x: -60, y: -40, dx: 60, dy: 40, period: 9000 },
+    { colour: theme.colors.brandViolet, size: 280, x: 150, y: -70, dx: -50, dy: 50, period: 11000 },
+    { colour: theme.colors.brandCoral, size: 240, x: 210, y: 120, dx: -70, dy: -30, period: 10000 },
+    { colour: theme.colors.brandTeal, size: 260, x: -40, y: 150, dx: 70, dy: -40, period: 12500 },
+    { colour: theme.colors.brandAmber, size: 180, x: 90, y: 60, dx: 40, dy: 40, period: 8000 },
+  ];
+  return (
+    <View style={[styles.stage, { height }]}>
+      {lights.map((light, index) => (
+        <Light key={index} {...light} />
+      ))}
+      {children}
+    </View>
+  );
+}
+
+function Light({
+  colour,
+  size,
+  x,
+  y,
+  dx,
+  dy,
+  period,
+}: {
+  colour: string;
+  size: number;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  period: number;
+}): React.ReactElement {
+  const still = useReducedMotion();
+  const phase = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (still) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(phase, {
+          toValue: 1,
+          duration: period,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: native,
+        }),
+        Animated.timing(phase, {
+          toValue: 0,
+          duration: period,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: native,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [phase, period, still]);
+  const id = `light-${colour.replace('#', '')}`;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: x,
+        top: y,
+        width: size,
+        height: size,
+        transform: [
+          { translateX: phase.interpolate({ inputRange: [0, 1], outputRange: [0, dx] }) },
+          { translateY: phase.interpolate({ inputRange: [0, 1], outputRange: [0, dy] }) },
+          { scale: phase.interpolate({ inputRange: [0, 1], outputRange: [1, 1.15] }) },
+        ],
+      }}
+    >
+      <Svg width={size} height={size}>
+        <Defs>
+          <RadialGradient id={id} cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor={colour} stopOpacity={0.55} />
+            <Stop offset="0.55" stopColor={colour} stopOpacity={0.18} />
+            <Stop offset="1" stopColor={colour} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Circle cx={size / 2} cy={size / 2} r={size / 2} fill={`url(#${id})`} />
+      </Svg>
+    </Animated.View>
+  );
+}
+
+/**
+ * Rises into place from below once, as a sheet does: the form arriving after
+ * the brand. With reduce-motion on it is simply there.
+ */
+export function RiseSheet({
+  delay = 0,
+  style,
+  children,
+}: {
+  delay?: number;
+  style?: React.ComponentProps<typeof View>['style'];
   children: React.ReactNode;
 }): React.ReactElement {
   const still = useReducedMotion();
-  const sweep = useRef(new Animated.Value(still ? 1 : 0)).current;
-  const turn = useRef(new Animated.Value(0)).current;
-  const centre = size / 2;
-  const arcRadius = centre - 6;
-  const circumference = 2 * Math.PI * arcRadius;
-  // Three quarters of the way round: an instrument's scale, not a full ring.
-  const arcLength = circumference * 0.75;
-
+  const rise = useRef(new Animated.Value(still ? 1 : 0)).current;
   useEffect(() => {
     if (still) return;
-    Animated.timing(sweep, {
+    Animated.spring(rise, {
       toValue: 1,
-      duration: 1400,
-      delay: 150,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
+      delay,
+      friction: 9,
+      tension: 50,
+      useNativeDriver: native,
     }).start();
-    const spin = Animated.loop(
-      Animated.timing(turn, {
-        toValue: 1,
-        duration: 9000,
-        easing: Easing.linear,
-        useNativeDriver: native,
-      }),
-    );
-    spin.start();
-    return () => spin.stop();
-  }, [sweep, turn, still]);
-
-  const ticks = Array.from({ length: 60 }, (_, index) => {
-    const angle = (index / 60) * 2 * Math.PI;
-    const major = index % 5 === 0;
-    const outer = centre - 14;
-    const inner = outer - (major ? 10 : 5);
-    return (
-      <Line
-        key={index}
-        x1={centre + Math.cos(angle) * inner}
-        y1={centre + Math.sin(angle) * inner}
-        x2={centre + Math.cos(angle) * outer}
-        y2={centre + Math.sin(angle) * outer}
-        stroke={major ? theme.colors.borderStrong : theme.colors.border}
-        strokeWidth={major ? 2 : 1}
-        strokeLinecap="round"
-      />
-    );
-  });
-
+  }, [rise, delay, still]);
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={size} height={size} style={{ position: 'absolute' }}>
-        <G>{ticks}</G>
-        {/* The scale's track, then the signal arc drawn along it. */}
-        <Circle
-          cx={centre}
-          cy={centre}
-          r={arcRadius}
-          stroke={theme.colors.border}
-          strokeWidth={3}
-          fill="none"
-          strokeDasharray={`${arcLength} ${circumference}`}
-          strokeLinecap="round"
-          rotation={135}
-          origin={`${centre}, ${centre}`}
-        />
-        <AnimatedCircle
-          cx={centre}
-          cy={centre}
-          r={arcRadius}
-          stroke={theme.colors.accent}
-          strokeWidth={3}
-          fill="none"
-          strokeDasharray={`${arcLength} ${circumference}`}
-          strokeDashoffset={sweep.interpolate({
-            inputRange: [0, 1],
-            outputRange: [arcLength, arcLength * 0.28],
-          })}
-          strokeLinecap="round"
-          rotation={135}
-          origin={`${centre}, ${centre}`}
-        />
-      </Svg>
-      {still ? null : (
-        <Animated.View
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            width: size - 52,
-            height: size - 52,
-            transform: [
-              { rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) },
-            ],
-          }}
-        >
-          <View style={styles.scan} />
-        </Animated.View>
-      )}
+    <Animated.View
+      style={[
+        style,
+        {
+          opacity: rise.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1] }),
+          transform: [
+            { translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [220, 0] }) },
+          ],
+        },
+      ]}
+    >
       {children}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -392,17 +422,7 @@ export function Shake({
 }
 
 const styles = themedStyles(() => ({
-  scan: {
-    position: 'absolute',
-    top: 0,
-    left: '50%',
-    width: 2,
-    height: '22%',
-    marginLeft: -1,
-    borderRadius: 1,
-    backgroundColor: theme.colors.accent,
-    opacity: 0.55,
-  },
+  stage: { width: '100%', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   tabs: {
     flexDirection: 'row',
     backgroundColor: theme.colors.surfaceSunken,
@@ -454,7 +474,7 @@ const styles = themedStyles(() => ({
   },
   fieldInput: {
     // The box draws the focus; the browser's own outline would draw a second.
-    ...(Platform.OS === 'web' ? ({ outlineWidth: 0 } as object) : {}),
+    ...(Platform.OS === 'web' ? ({ outlineWidth: 0, outlineStyle: 'none' } as object) : {}),
     fontFamily: theme.font.medium,
     color: theme.colors.text,
     fontSize: theme.type.body,

@@ -4,7 +4,15 @@ import { heldFor } from '../../lib/history-view';
 import { showPrice, usePrecisions } from '../../lib/precisions';
 import { groupDigits } from '../../lib/format';
 import { pointsBetween } from '../../lib/price';
-import { boxTitle, listRow, listRowFirst, listRowLast, raised } from '../../lib/surfaces';
+import {
+  bookSymbols,
+  filterBook,
+  nextSort,
+  pickBook,
+  sortBook,
+  type BookSort,
+} from '../../lib/book-view';
+import { boxTitle, listRow, listRowFirst, listRowLast, raised, sunken } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -19,7 +27,15 @@ import { useSession } from '../../lib/session';
 import { useAccounts } from '../../lib/accounts';
 import { useLiveBook } from '../../lib/live';
 import { applyPnl } from '../../lib/live-book';
-import { Button, Empty, ErrorNote, InstrumentBadge, Screen, SideTag } from '../../components/ui';
+import {
+  Button,
+  Empty,
+  ErrorNote,
+  Input,
+  InstrumentBadge,
+  Screen,
+  SideTag,
+} from '../../components/ui';
 import { describePatch, protectionLine, protectivePatch } from '../../lib/protective-levels';
 import {
   closeAllBody,
@@ -101,11 +117,35 @@ export default function Positions(): React.ReactElement {
     count: number;
     /** The ticked positions this question is about; `null` is the whole book. */
     positionIds: string[] | null;
+    /** Why these: ticked by hand, or picked as the profitable or the losing ones. */
+    kind: 'all' | 'selected' | 'profit' | 'loss';
   } | null>(null);
   const [allReport, setAllReport] = useState<CloseAllReport | null>(null);
+  /** The close choices (all / profitable / losing) while they are on screen. */
+  const [closeMenu, setCloseMenu] = useState(false);
+  const [sort, setSort] = useState<BookSort>('newest');
+  const [symbolFilter, setSymbolFilter] = useState<string | null>(null);
+  /** A partial close being typed: which position, and how much of it. */
+  const [partial, setPartial] = useState<{ id: string; volume: string } | null>(null);
   /** "Close (n)": ticked rows, counted only while they are still open. */
   const [ticked, setTicked] = useState<string[]>([]);
   const selected = stillSelected(ticked, positions ?? []);
+  /** What the list shows: narrowed to one symbol if chosen, in the chosen order. */
+  const symbols = bookSymbols(positions ?? []);
+  const shownSymbol = symbolFilter !== null && symbols.includes(symbolFilter) ? symbolFilter : null;
+  const view = sortBook(filterBook(positions ?? [], shownSymbol), sort);
+  /** Asks before closing a group: the whole book, or its profitable or losing part. */
+  const askClose = (kind: 'all' | 'profit' | 'loss') => {
+    const ids = kind === 'all' ? null : pickBook(positions ?? [], kind);
+    setCloseMenu(false);
+    setAllReport(null);
+    setClosingAll({
+      key: closeAllKey(account?.id ?? 'none', Date.now(), Math.random().toString(36).slice(2)),
+      count: ids === null ? (positions ?? []).length : ids.length,
+      positionIds: ids,
+      kind,
+    });
+  };
 
   /**
    * The open book of the selected account.
@@ -151,6 +191,25 @@ export default function Positions(): React.ReactElement {
         { idempotencyKey: `close:${position.id}` },
       );
       setClosing(null);
+      await load();
+    } catch (caught) {
+      setError(refusalText(caught, 'positions.closeFailed', t));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Closes part of a position: the volume typed, the rest stays open. */
+  const closePart = async (position: Position, volume: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(
+        `/positions/${position.id}/close`,
+        { volume },
+        { idempotencyKey: `close-part:${position.id}:${volume}:${Date.now()}` },
+      );
+      setPartial(null);
       await load();
     } catch (caught) {
       setError(refusalText(caught, 'positions.closeFailed', t));
@@ -245,6 +304,35 @@ export default function Positions(): React.ReactElement {
           })}
         </Pressable>
       )}
+      {closeMenu && closingAll === null ? (
+        <View style={styles.confirm}>
+          <Text style={styles.confirmText}>{t('positions.closeWhich')}</Text>
+          <Button
+            label={t('positions.closeAllConfirm', { n: (positions ?? []).length })}
+            variant="danger"
+            onPress={() => askClose('all')}
+          />
+          <Button
+            label={t('positions.closeProfitable', {
+              n: pickBook(positions ?? [], 'profit').length,
+            })}
+            variant="secondary"
+            disabled={pickBook(positions ?? [], 'profit').length === 0}
+            onPress={() => askClose('profit')}
+          />
+          <Button
+            label={t('positions.closeLosing', { n: pickBook(positions ?? [], 'loss').length })}
+            variant="secondary"
+            disabled={pickBook(positions ?? [], 'loss').length === 0}
+            onPress={() => askClose('loss')}
+          />
+          <Button
+            label={t('common.cancel')}
+            variant="outline"
+            onPress={() => setCloseMenu(false)}
+          />
+        </View>
+      ) : null}
       {(positions ?? []).length < 2 ? null : closingAll === null ? (
         <View style={styles.bookBar}>
           <Text style={styles.detail}>
@@ -272,7 +360,14 @@ export default function Positions(): React.ReactElement {
       ) : (
         <View style={styles.confirm}>
           <Text style={styles.confirmText}>
-            {closeAllQuestion(closingAll.count, closingAll.positionIds !== null, t)}
+            {closingAll.kind === 'profit' || closingAll.kind === 'loss'
+              ? `${t(
+                  closingAll.kind === 'profit'
+                    ? 'positions.questionProfit'
+                    : 'positions.questionLoss',
+                  { n: closingAll.count },
+                )} ${t('closeAll.detail')}`
+              : closeAllQuestion(closingAll.count, closingAll.positionIds !== null, t)}
           </Text>
           <Button
             label={
@@ -291,8 +386,40 @@ export default function Positions(): React.ReactElement {
           />
         </View>
       )}
+      {(positions ?? []).length < 2 ? null : (
+        <View style={styles.tools}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('positions.sortLabel', { s: t(`positions.sort.${sort}`) })}
+            onPress={() => setSort(nextSort(sort))}
+            style={({ pressed }) => [styles.tool, pressed ? { opacity: 0.7 } : null]}
+          >
+            <Text style={styles.toolText}>
+              {t('positions.sortLabel', { s: t(`positions.sort.${sort}`) })}
+            </Text>
+          </Pressable>
+          {symbols.length < 2
+            ? null
+            : [null, ...symbols].map((symbol) => {
+                const on = shownSymbol === symbol;
+                return (
+                  <Pressable
+                    key={symbol ?? 'all'}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => setSymbolFilter(symbol)}
+                    style={[styles.tool, on ? styles.toolOn : null]}
+                  >
+                    <Text style={[styles.toolText, on ? styles.toolTextOn : null]}>
+                      {symbol ?? t('positions.filterAll')}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+        </View>
+      )}
       <FlatList
-        data={positions ?? []}
+        data={view}
         contentContainerStyle={{ paddingBottom: 72 }}
         keyExtractor={(item) => item.id}
         refreshControl={
@@ -329,7 +456,7 @@ export default function Positions(): React.ReactElement {
             style={[
               styles.row,
               index === 0 ? styles.rowFirst : null,
-              index === (positions ?? []).length - 1 ? styles.rowLast : null,
+              index === view.length - 1 ? styles.rowLast : null,
               open === item.id ? styles.rowOpen : null,
             ]}
           >
@@ -434,6 +561,35 @@ export default function Positions(): React.ReactElement {
                   onPress={() => setClosing(null)}
                 />
               </View>
+            ) : partial !== null && partial.id === item.id ? (
+              <View style={styles.confirm}>
+                <Input
+                  label={t('positions.partialVolume', { v: item.volume })}
+                  value={partial.volume}
+                  onChange={(volume) => setPartial({ id: item.id, volume })}
+                  keyboard="decimal-pad"
+                  hint={
+                    partialProblem(partial.volume, item.volume) === 'tooMuch'
+                      ? t('positions.partialTooMuch', { v: item.volume })
+                      : undefined
+                  }
+                  hintTone="loss"
+                />
+                <Button
+                  label={t('positions.partialConfirm', {
+                    v: partial.volume.trim() === '' ? '…' : partial.volume.trim(),
+                  })}
+                  variant="danger"
+                  busy={busy}
+                  disabled={partialProblem(partial.volume, item.volume) !== null}
+                  onPress={() => void closePart(item, partial.volume.trim())}
+                />
+                <Button
+                  label={t('common.cancel')}
+                  variant="quiet"
+                  onPress={() => setPartial(null)}
+                />
+              </View>
             ) : editing === item.id ? (
               <View style={styles.confirm}>
                 <LevelField
@@ -502,25 +658,39 @@ export default function Positions(): React.ReactElement {
                 >
                   <Text style={styles.closeLabel}>{t('positions.levels')}</Text>
                 </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Close part of ${item.symbol} position`}
+                  onPress={() => setPartial({ id: item.id, volume: '' })}
+                  style={styles.closeAffordance}
+                >
+                  <Text style={styles.closeLabel}>{t('positions.partial')}</Text>
+                </Pressable>
               </View>
             )}
           </View>
         )}
       />
-      {(positions ?? []).length < 2 || closingAll !== null ? null : (
+      {(positions ?? []).length < 2 || closingAll !== null || closeMenu ? null : (
         <Pressable
           accessibilityRole="button"
           style={styles.closeAllFloat}
           onPress={() => {
             setAllReport(null);
+            if (selected.length === 0) {
+              // All, the profitable or the losing: chosen first, then asked.
+              setCloseMenu(true);
+              return;
+            }
             setClosingAll({
               key: closeAllKey(
                 account?.id ?? 'none',
                 Date.now(),
                 Math.random().toString(36).slice(2),
               ),
-              count: selected.length === 0 ? (positions ?? []).length : selected.length,
-              positionIds: selected.length === 0 ? null : selected,
+              count: selected.length,
+              positionIds: selected,
+              kind: 'selected',
             });
           }}
         >
@@ -572,6 +742,18 @@ function LevelField({
       />
     </View>
   );
+}
+
+/**
+ * Why a partial close cannot be sent yet: nothing typed, not a number, or not
+ * less than the position (closing all of it is the × beside it). The lot grid
+ * is the server's to check.
+ */
+function partialProblem(typed: string, volume: string): 'empty' | 'bad' | 'tooMuch' | null {
+  const value = typed.trim();
+  if (value === '') return 'empty';
+  if (!/^\d+(\.\d+)?$/.test(value) || toDecimal(value).lessThanOrEqualTo(0)) return 'bad';
+  return toDecimal(value).greaterThanOrEqualTo(toDecimal(volume)) ? 'tooMuch' : null;
 }
 
 /** Blue in profit, red in loss, muted with no price: the row's one colour. */
@@ -712,6 +894,27 @@ const styles = themedStyles(() => ({
     color: theme.colors.text,
     fontSize: theme.type.body,
   },
+  tools: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing(0.75),
+    paddingHorizontal: theme.spacing(0.5),
+    paddingBottom: theme.spacing(1),
+  },
+  tool: {
+    ...sunken(),
+    borderRadius: theme.radius.pill,
+    paddingHorizontal: theme.spacing(1.25),
+    minHeight: 30,
+    justifyContent: 'center',
+  },
+  toolOn: { borderColor: theme.colors.accent, backgroundColor: theme.colors.accentTint },
+  toolText: {
+    fontFamily: theme.font.semibold,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.label,
+  },
+  toolTextOn: { color: theme.colors.accent },
   bookBar: {
     flexDirection: 'row',
     alignItems: 'center',

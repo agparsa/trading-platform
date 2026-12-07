@@ -96,7 +96,11 @@ export function Dock({
                   target: route.key,
                   canPreventDefault: true,
                 });
-                if (!active && !event.defaultPrevented) navigation.navigate(route.name);
+                // Lit is not the same as shown: on a screen reached from More, More
+                // is lit and pressing it must still go back to More itself.
+                if (route.name !== focusedName && !event.defaultPrevented) {
+                  navigation.navigate(route.name);
+                }
               }}
               style={styles.tab}
             >

@@ -1,4 +1,4 @@
-import { box, sunken } from '../lib/surfaces';
+import { sunken } from '../lib/surfaces';
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -7,12 +7,20 @@ import {
   ScrollView,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../components/icons';
-import { ActionButton, AuthField, InstrumentDial, Shake, SlideTabs } from '../components/auth';
+import {
+  ActionButton,
+  AuthField,
+  BrandStage,
+  RiseSheet,
+  Shake,
+  SlideTabs,
+} from '../components/auth';
 import { passwordStrength } from '../lib/password-strength';
 import { Button, ErrorNote } from '../components/ui';
 import { useT } from '../lib/i18n';
@@ -22,7 +30,6 @@ import { brandName, useBranding } from '../lib/branding';
 import { useSession } from '../lib/session';
 import { signInErrorText } from '../lib/sign-in-error';
 import { Logo, Wordmark } from '../components/logo';
-import { LinearGradient } from 'expo-linear-gradient';
 import { apiBaseUrl } from '../lib/api';
 import { theme, themedStyles } from '../lib/theme';
 
@@ -41,6 +48,7 @@ export default function Login(): React.ReactElement {
   const branding = useBranding(api);
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
 
   const [mode, setMode] = useState<'signIn' | 'register' | 'forgot'>('signIn');
   const [name, setName] = useState('');
@@ -117,36 +125,32 @@ export default function Login(): React.ReactElement {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={{ flex: 1, backgroundColor: theme.colors.background }}
     >
-      {/* A faint fall of light from the top: decoration only. */}
-      <LinearGradient
-        pointerEvents="none"
-        colors={[theme.colors.surface, theme.colors.background]}
-        locations={[0, 1]}
-        style={styles.backdrop}
-      />
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + theme.spacing(2) }]}
+        contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        bounces={false}
       >
-        {/* One orchestrated opening: the dial's arc sweeps round, the mark
-            springs in at its centre, then the name and the form follow. */}
-        <View style={styles.brand}>
-          <InstrumentDial size={208}>
-            <PopIn delay={350}>
+        {/* The brand fills the top of the screen: the name's colours as light
+            moving slowly behind the mark. The form rises over its lower edge
+            as a sheet. */}
+        <BrandStage height={Math.max(300, Math.round(height * 0.42))}>
+          <View style={{ alignItems: 'center', paddingTop: insets.top }}>
+            <PopIn delay={150}>
               <View style={styles.logoRing}>
-                <Logo size={72} />
+                <Logo size={88} />
               </View>
             </PopIn>
-          </InstrumentDial>
-          <Entrance delay={550}>
-            <Wordmark name={brandName(branding, t('app.name'))} size={30} />
-          </Entrance>
-          <Entrance delay={650}>
-            <Text style={styles.subtitle}>{t('login.welcome')}</Text>
-          </Entrance>
-        </View>
+            <Entrance delay={300}>
+              <Wordmark name={brandName(branding, t('app.name'))} size={34} />
+            </Entrance>
+            <Entrance delay={400}>
+              <Text style={styles.subtitle}>{t('login.welcome')}</Text>
+            </Entrance>
+          </View>
+        </BrandStage>
 
-        <Entrance delay={750} distance={28}>
+        <RiseSheet delay={350} style={styles.sheet}>
+          <View style={styles.grabber} />
           {/* Keyed by mode: switching sign-in, register and reset fades the
               form in again rather than snapping. */}
           <Entrance key={challengeToken === null ? mode : 'twoFactor'} distance={8}>
@@ -356,23 +360,22 @@ export default function Login(): React.ReactElement {
               </View>
             )}
           </Entrance>
-        </Entrance>
-        {branding?.supportEmail === null || branding?.supportEmail === undefined ? null : (
-          <Text style={styles.support}>{t('login.help', { email: branding.supportEmail })}</Text>
-        )}
-        <Entrance delay={480} style={styles.footer}>
-          <Text style={styles.version}>
-            {brandName(branding, t('app.name'))} · v{Constants.expoConfig?.version ?? ''}
-          </Text>
-        </Entrance>
+          {branding?.supportEmail === null || branding?.supportEmail === undefined ? null : (
+            <Text style={styles.support}>{t('login.help', { email: branding.supportEmail })}</Text>
+          )}
+          <View style={[styles.footer, { paddingBottom: insets.bottom }]}>
+            <Text style={styles.version}>
+              {brandName(branding, t('app.name'))} · v{Constants.expoConfig?.version ?? ''}
+            </Text>
+          </View>
+        </RiseSheet>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = themedStyles(() => ({
-  content: { padding: theme.spacing(2.5), paddingBottom: theme.spacing(6) },
-  brand: { alignItems: 'center', marginTop: theme.spacing(1), marginBottom: theme.spacing(3) },
+  content: { flexGrow: 1 },
   forgot: { alignSelf: 'flex-end', marginTop: -theme.spacing(0.5), marginBottom: theme.spacing(1) },
   back: { alignSelf: 'center', marginTop: theme.spacing(2) },
   forgotText: {
@@ -418,13 +421,38 @@ const styles = themedStyles(() => ({
     marginLeft: 6,
     minWidth: 64,
   },
-  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, height: 460 },
-  logoRing: {
-    padding: 6,
-    borderRadius: 26,
-    backgroundColor: theme.colors.surfaceRaised,
+  sheet: {
+    flexGrow: 1,
+    marginTop: -28,
+    backgroundColor: theme.colors.surface,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     borderWidth: 1,
+    borderBottomWidth: 0,
     borderColor: theme.colors.border,
+    paddingHorizontal: theme.spacing(2.5),
+    paddingTop: theme.spacing(1.5),
+  },
+  grabber: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: theme.colors.borderStrong,
+    marginBottom: theme.spacing(2),
+  },
+  logoRing: {
+    padding: 8,
+    borderRadius: 30,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.borderStrong,
+    marginBottom: theme.spacing(2),
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 10,
   },
   logo: {
     width: 72,
@@ -447,15 +475,8 @@ const styles = themedStyles(() => ({
     marginTop: theme.spacing(0.75),
     textAlign: 'center',
   },
-  card: {
-    ...box(),
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 6,
-    padding: theme.spacing(2),
-  },
+  // The sheet is the box; the form inside it draws none of its own.
+  card: {},
   heading: {
     fontFamily: theme.font.bold,
     color: theme.colors.text,
@@ -496,7 +517,7 @@ const styles = themedStyles(() => ({
     color: theme.colors.positive,
     fontSize: theme.type.body,
   },
-  footer: { alignItems: 'center', marginTop: theme.spacing(3), gap: theme.spacing(1) },
+  footer: { alignItems: 'center', marginTop: theme.spacing(3), marginBottom: theme.spacing(2) },
   version: {
     fontFamily: theme.font.mono,
     color: theme.colors.textFaint,

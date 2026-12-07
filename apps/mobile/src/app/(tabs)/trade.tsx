@@ -1,7 +1,7 @@
 import { box } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import { groupDigits } from '../../lib/format';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { AccountPicker } from '../../components/account-picker';
 import { Segmented } from '../../components/ui';
 import { PnlText } from '../../components/pnl-text';
@@ -12,6 +12,8 @@ import { useLiveBook } from '../../lib/live';
 import { applyAccount } from '../../lib/live-book';
 import { useSession } from '../../lib/session';
 import { theme, themedStyles } from '../../lib/theme';
+import { TodayTrades } from '../../components/today-trades';
+import { marginGauge } from '../../lib/margin-gauge';
 import Orders from './orders';
 import Positions from './positions';
 
@@ -41,8 +43,26 @@ export default function Trade(): React.ReactElement {
   const { selected } = useAccounts();
   const live = useLiveBook();
   const [snapshot, setSnapshot] = useState<AccountState | undefined>(undefined);
-  const [view, setView] = useState<'positions' | 'orders'>('positions');
-  const [details, setDetails] = useState(false);
+  const [view, setView] = useState<'positions' | 'orders' | 'today'>('positions');
+  /** The account's own margin-call and stop-out levels, for the bar. */
+  const [levels, setLevels] = useState<{ call: string; stopOut: string } | null>(null);
+
+  useEffect(() => {
+    if (selected === null) return;
+    let cancelled = false;
+    void api
+      .get<{ marginCallLevelPercent: string; stopOutLevelPercent: string }>(
+        `/accounts/${selected.id}/settings`,
+      )
+      .then((row) => {
+        if (!cancelled)
+          setLevels({ call: row.marginCallLevelPercent, stopOut: row.stopOutLevelPercent });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [api, selected]);
 
   const load = useCallback(async () => {
     if (selected === null) return;
@@ -62,66 +82,74 @@ export default function Trade(): React.ReactElement {
     selected === null ? undefined : live.accounts[selected.id],
   );
 
+  const gauge =
+    levels === null ? null : marginGauge(state?.marginLevel ?? null, levels.call, levels.stopOut);
+
   return (
     <View style={styles.screen}>
       <AccountPicker />
-      {/* The account as a readout strip: the three figures a trader watches
-          while positions are open, side by side. Pressed, it opens to the
-          four that say how much room is left. Positions keep the screen. */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: details }}
-        accessibilityLabel={t('trade.accountFigures')}
-        onPress={() => setDetails((open) => !open)}
-        style={styles.card}
-      >
+      {/* The account as an instrument readout, always in full: what it is
+          worth, what is floating and what is free on top; balance, margin and
+          margin level under them, with the level on a bar that marks the
+          account's own margin-call and stop-out points. */}
+      <View style={styles.card} accessibilityLabel={t('trade.accountFigures')}>
         <View style={styles.readout}>
-          <View style={styles.readoutCell}>
-            <Text style={styles.label}>{t('account.equity')}</Text>
-            <Text
-              style={[styles.equity, { writingDirection: NUMERIC_DIRECTION }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {state === undefined ? '—' : groupDigits(state.equity)}
-            </Text>
-          </View>
+          <Readout label={t('account.equity')} value={state?.equity} strong />
           <View style={styles.readoutRule} />
           <View style={styles.readoutCell}>
             <Text style={styles.label}>{t('account.floating')}</Text>
             <PnlText value={state?.floatingPnl ?? null} style={styles.floating} />
           </View>
           <View style={styles.readoutRule} />
-          <View style={styles.readoutCell}>
-            <Text style={styles.label}>{t('account.freeMargin')}</Text>
-            <Text
-              style={[styles.equity, { writingDirection: NUMERIC_DIRECTION }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {state === undefined ? '—' : groupDigits(state.freeMargin)}
-            </Text>
-          </View>
-          <Text style={styles.caret}>{details ? '⌃' : '⌄'}</Text>
+          <Readout label={t('account.freeMargin')} value={state?.freeMargin} strong />
         </View>
-        {details ? (
-          <View style={styles.grid}>
-            <Cell label={t('account.balance')} value={state?.balance ?? selected?.balance} />
-            <Cell label={t('account.margin')} value={state?.usedMargin} />
-            <Cell
-              label={t('account.marginLevel')}
-              value={
-                state === undefined
-                  ? undefined
-                  : state.marginLevel === null
-                    ? '—'
-                    : `${state.marginLevel}%`
-              }
+        <View style={styles.readoutLower}>
+          <Readout label={t('account.balance')} value={state?.balance ?? selected?.balance} />
+          <View style={styles.readoutRule} />
+          <Readout label={t('account.margin')} value={state?.usedMargin} />
+          <View style={styles.readoutRule} />
+          <Readout
+            label={t('account.marginLevel')}
+            value={
+              state === undefined
+                ? undefined
+                : state.marginLevel === null
+                  ? '—'
+                  : `${state.marginLevel}%`
+            }
+          />
+        </View>
+        {gauge === null ? null : (
+          <View style={styles.track} accessibilityElementsHidden>
+            <View
+              style={[
+                styles.fill,
+                {
+                  width: `${gauge.fill * 100}%`,
+                  backgroundColor:
+                    gauge.zone === 'stopOut'
+                      ? theme.colors.negative
+                      : gauge.zone === 'call'
+                        ? theme.colors.warning
+                        : theme.colors.positive,
+                },
+              ]}
             />
-            <Cell label={t('account.currency')} value={selected?.currency} />
+            <View
+              style={[
+                styles.mark,
+                { left: `${gauge.stopOutAt * 100}%`, backgroundColor: theme.colors.negative },
+              ]}
+            />
+            <View
+              style={[
+                styles.mark,
+                { left: `${gauge.callAt * 100}%`, backgroundColor: theme.colors.warning },
+              ]}
+            />
           </View>
-        ) : null}
-      </Pressable>
+        )}
+      </View>
       <View style={styles.switch}>
         <Segmented
           value={view}
@@ -129,22 +157,33 @@ export default function Trade(): React.ReactElement {
           options={[
             { value: 'positions', label: t('screen.positions') },
             { value: 'orders', label: t('screen.orders') },
+            { value: 'today', label: t('trade.today') },
           ]}
         />
       </View>
-      <View style={{ flex: 1 }}>{view === 'positions' ? <Positions /> : <Orders />}</View>
+      <View style={{ flex: 1 }}>
+        {view === 'positions' ? <Positions /> : view === 'orders' ? <Orders /> : <TodayTrades />}
+      </View>
     </View>
   );
 }
 
-function Cell({ label, value }: { label: string; value: string | undefined }): React.ReactElement {
+function Readout({
+  label,
+  value,
+  strong = false,
+}: {
+  label: string;
+  value: string | undefined;
+  strong?: boolean;
+}): React.ReactElement {
   return (
-    <View style={styles.cell}>
+    <View style={styles.readoutCell}>
       <Text style={styles.label} numberOfLines={1}>
         {label}
       </Text>
       <Text
-        style={[styles.value, { writingDirection: NUMERIC_DIRECTION }]}
+        style={[strong ? styles.equity : styles.value, { writingDirection: NUMERIC_DIRECTION }]}
         numberOfLines={1}
         adjustsFontSizeToFit
       >
@@ -164,18 +203,29 @@ const styles = themedStyles(() => ({
     paddingVertical: theme.spacing(1.25),
   },
   readout: { flexDirection: 'row', alignItems: 'center' },
+  readoutLower: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: theme.spacing(1),
+    paddingTop: theme.spacing(1),
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: theme.colors.border,
+  },
+  track: {
+    height: 4,
+    borderRadius: 2,
+    marginTop: theme.spacing(1),
+    backgroundColor: theme.colors.surfaceSunken,
+    overflow: 'hidden',
+  },
+  fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 2 },
+  mark: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1 },
   readoutCell: { flex: 1, minWidth: 0 },
   readoutRule: {
     width: 1,
     alignSelf: 'stretch',
     backgroundColor: theme.colors.border,
     marginHorizontal: theme.spacing(1.25),
-  },
-  caret: {
-    fontFamily: theme.font.bold,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.title,
-    marginLeft: theme.spacing(1),
   },
   equity: {
     fontFamily: theme.font.monoBold,
@@ -189,15 +239,6 @@ const styles = themedStyles(() => ({
     marginTop: 2,
     alignSelf: 'flex-start',
   },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginTop: theme.spacing(1.25),
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: theme.colors.border,
-    paddingTop: theme.spacing(0.5),
-  },
-  cell: { width: '50%', paddingVertical: theme.spacing(0.75), paddingRight: theme.spacing(1) },
   label: {
     fontFamily: theme.font.medium,
     color: theme.colors.textMuted,
