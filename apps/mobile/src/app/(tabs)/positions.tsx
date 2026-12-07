@@ -345,7 +345,7 @@ export default function Positions(): React.ReactElement {
                 onPress={() => setOpen(open === item.id ? null : item.id)}
                 style={({ pressed }) => [styles.rowBody, pressed ? { opacity: 0.75 } : null]}
               >
-                <InstrumentBadge code={item.symbol} size={30} />
+                <InstrumentBadge code={item.symbol} size={24} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={styles.rowTop}>
                     <Text style={styles.symbol} numberOfLines={1}>
@@ -355,6 +355,9 @@ export default function Positions(): React.ReactElement {
                       side={item.side}
                       label={`${t(item.side === 'BUY' ? 'common.BUY' : 'common.SELL')} ${item.volume}`}
                     />
+                    <Text style={styles.held}>
+                      {heldFor(item.openedAt, new Date(now).toISOString())}
+                    </Text>
                   </View>
                   <Text style={styles.detail} numberOfLines={1}>
                     {showPrice(item.entryPrice, precisions[item.symbol])}
@@ -364,34 +367,20 @@ export default function Positions(): React.ReactElement {
                         ? '—'
                         : showPrice(item.currentPrice, precisions[item.symbol])}
                     </Text>
+                    {/* Levels only when set: a dash per missing level was noise. */}
+                    {item.stopLoss === null ? null : (
+                      <Text style={styles.levelSlText}>
+                        {'  SL '}
+                        {showPrice(item.stopLoss, precisions[item.symbol])}
+                      </Text>
+                    )}
+                    {item.takeProfit === null ? null : (
+                      <Text style={styles.levelTpText}>
+                        {'  TP '}
+                        {showPrice(item.takeProfit, precisions[item.symbol])}
+                      </Text>
+                    )}
                   </Text>
-                  <View style={styles.levelLine}>
-                    <Text
-                      style={[
-                        styles.levelChip,
-                        item.stopLoss === null ? styles.levelOff : styles.levelSl,
-                      ]}
-                    >
-                      SL{' '}
-                      {item.stopLoss === null
-                        ? '—'
-                        : showPrice(item.stopLoss, precisions[item.symbol])}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.levelChip,
-                        item.takeProfit === null ? styles.levelOff : styles.levelTp,
-                      ]}
-                    >
-                      TP{' '}
-                      {item.takeProfit === null
-                        ? '—'
-                        : showPrice(item.takeProfit, precisions[item.symbol])}
-                    </Text>
-                    <Text style={styles.held}>
-                      {heldFor(item.openedAt, new Date(now).toISOString())}
-                    </Text>
-                  </View>
                 </View>
                 <View style={styles.result}>
                   {/* An em-dash, not a zero: a missing price is not a flat. */}
@@ -604,35 +593,38 @@ function movePoints(position: Position, precision: number | undefined): string |
 const styles = themedStyles(() => ({
   row: {
     ...listRow(),
-    paddingLeft: theme.spacing(1.5),
+    paddingLeft: theme.spacing(1.25),
     paddingRight: theme.spacing(0.5),
-    paddingVertical: theme.spacing(1.25),
+    paddingVertical: theme.spacing(1),
   },
+
   rowFirst: listRowFirst(),
   rowLast: listRowLast(),
   rowOpen: { backgroundColor: theme.colors.surfaceRaised },
   rowMain: { flexDirection: 'row', alignItems: 'center' },
-  rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1.25) },
-  result: { alignItems: 'flex-end', gap: 2 },
+  rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
+  result: { alignItems: 'flex-end', gap: 1 },
   points: { fontFamily: theme.font.mono, fontSize: theme.type.caption },
   arrow: { color: theme.colors.textFaint },
   cross: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    marginLeft: theme.spacing(1),
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    marginLeft: theme.spacing(0.75),
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: theme.colors.surfaceSunken,
     borderWidth: 1,
     borderColor: theme.colors.border,
   },
+
   crossGlyph: {
     fontFamily: theme.font.bold,
     color: theme.colors.textMuted,
-    fontSize: theme.type.title,
-    lineHeight: 20,
+    fontSize: theme.type.body,
+    lineHeight: 17,
   },
+
   columns: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -646,7 +638,7 @@ const styles = themedStyles(() => ({
     color: theme.colors.textFaint,
   },
 
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(0.75) },
   bookPnl: { fontFamily: theme.font.monoBold, fontSize: theme.type.small },
   held: {
     fontFamily: theme.font.mono,
@@ -678,6 +670,8 @@ const styles = themedStyles(() => ({
   levelOff: { color: theme.colors.textFaint, backgroundColor: theme.colors.surfaceRaised },
   levelSl: { color: theme.colors.negative, backgroundColor: theme.colors.sellTint },
   levelTp: { color: theme.colors.profit, backgroundColor: theme.colors.profitTint },
+  levelSlText: { color: theme.colors.negative },
+  levelTpText: { color: theme.colors.profit },
   levelLine: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -690,15 +684,17 @@ const styles = themedStyles(() => ({
     gap: 6,
     marginTop: theme.spacing(1),
   },
-  symbol: { fontFamily: theme.font.heavy, color: theme.colors.text, fontSize: theme.type.body },
+  symbol: { fontFamily: theme.font.bold, color: theme.colors.text, fontSize: theme.type.small },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(0.75) },
   side: { fontFamily: theme.font.mono, fontSize: theme.type.body },
   detail: {
     fontFamily: theme.font.mono,
     color: theme.colors.textMuted,
-    fontSize: theme.type.small,
+    fontSize: theme.type.label,
+    marginTop: 3,
   },
-  pnl: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.title },
+
+  pnl: { fontFamily: theme.font.monoBold, fontSize: theme.type.body },
   protection: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,

@@ -1,9 +1,8 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccountHeaderChip } from '../../components/account-type';
-import { Icon, type IconName } from '../../components/icons';
+import { Dock } from '../../components/dock';
+import type { IconName } from '../../components/icons';
 import { BackButton } from '../../components/ui';
 import { useT } from '../../lib/i18n';
 import type { MessageKey } from '../../lib/messages';
@@ -38,10 +37,12 @@ const HIDDEN: ReadonlyArray<{ name: string; title: MessageKey }> = [
 
 export default function TabsLayout(): React.ReactElement {
   const t = useT();
-  const insets = useSafeAreaInsets();
   return (
     <Tabs
       initialRouteName="market"
+      tabBar={(props) => (
+        <Dock {...props} tabs={VISIBLE.map((tab) => ({ ...tab, label: t(tab.title) }))} />
+      )}
       screenOptions={{
         headerStyle: { backgroundColor: theme.colors.background },
         headerTintColor: theme.colors.text,
@@ -52,25 +53,6 @@ export default function TabsLayout(): React.ReactElement {
           letterSpacing: -0.2,
         },
         headerTitleAlign: 'left',
-        tabBarStyle: {
-          backgroundColor: theme.colors.surface,
-          borderTopColor: theme.colors.border,
-          // Above the phone's own navigation bar, not under it: the app draws
-          // edge to edge, so the bar adds the system inset itself.
-          // Tall enough for the pill and its label: at 60 the label's
-          // descenders were cut off ("Quotes", "History").
-          height: 66 + insets.bottom,
-          paddingTop: 0,
-          paddingBottom: Math.max(insets.bottom, 8),
-        },
-        tabBarActiveTintColor: theme.colors.accent,
-        tabBarInactiveTintColor: theme.colors.textFaint,
-        tabBarLabelStyle: {
-          fontFamily: theme.font.semibold,
-          fontSize: theme.type.caption,
-          lineHeight: 15,
-          marginTop: 2,
-        },
         sceneStyle: { backgroundColor: theme.colors.background },
         // Demo or live, and which account, on every tab.
         headerRight: () => <AccountHeaderChip />,
@@ -82,22 +64,6 @@ export default function TabsLayout(): React.ReactElement {
           name={tab.name}
           options={{
             title: t(tab.title),
-            // The active tab is lit like a selected instrument: a bar of the
-            // signal colour along its top edge, and the icon in that colour.
-            tabBarIcon: ({ color, focused }) => (
-              <View style={{ alignItems: 'center' }}>
-                <View
-                  style={{
-                    width: 28,
-                    height: 3,
-                    borderRadius: 2,
-                    marginBottom: 7,
-                    backgroundColor: focused ? theme.colors.accent : 'transparent',
-                  }}
-                />
-                <Icon name={tab.icon} color={String(color)} />
-              </View>
-            ),
           }}
         />
       ))}

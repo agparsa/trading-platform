@@ -480,6 +480,27 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   price ticker here: quotes need a session, and the screen does not invent
   them.
 
+## Compact positions and the dock (1.9.3)
+
+- **Position rows are compact.** Each row is two lines, about half the old
+  height:
+  - the badge (24), the symbol, the side-with-size tag and the time held;
+  - then open → now, followed by SL and TP in their colours, only when set.
+    The dash chips for missing levels are gone.
+
+  On the right is the P&L at body size, with the points under it, and a 26-point
+  round ×. Rows still sit in one box (`listRow`), and the expanded actions are
+  unchanged.
+
+- **The bottom bar is a dock** (`components/dock.tsx`, passed as `tabBar`). It
+  is an inset panel with rounded corners and a soft shadow, lifted off the
+  page's edge. A lit block of the signal colour's tint, with a short signal bar
+  along its top, springs across to the pressed tab, and the chosen tab's icon
+  and label turn the signal colour. Only the five tabs are drawn. A screen
+  reached from More keeps More lit. Pressing a tab emits React Navigation's
+  `tabPress` event before navigating, as the stock bar does. With
+  reduce-motion on, the block moves without travelling.
+
 ## The sign-in screen, redrawn (1.9.2)
 
 The owner found the sign-in screen too plain and asked for newer buttons and
