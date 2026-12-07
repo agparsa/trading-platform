@@ -480,6 +480,39 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   price ticker here: quotes need a session, and the screen does not invent
   them.
 
+## The sign-in screen, redrawn (1.9.2)
+
+The owner found the sign-in screen too plain and asked for newer buttons and
+fields, a new design, and animation. Its pieces are in
+`components/auth.tsx`:
+
+- **`InstrumentDial`.** An instrument's bezel around the mark: sixty ticks,
+  every fifth longer, a three-quarter scale, and an arc of the signal colour
+  that sweeps round once as the screen opens (1.4 s). A thin scan line then
+  turns slowly inside the dial. It is decoration and shows no figure. No
+  invented price appears anywhere on this screen.
+- **One orchestrated opening.** The arc sweeps, the mark springs in at the
+  dial's centre (350 ms), then the name, the line under it and the form follow
+  (550 / 650 / 750 ms). The candle drawing and the feature pills are gone.
+- **`SlideTabs`.** Sign in / Create account, with a lit block that springs
+  across to the chosen side and a bar of the signal colour along its foot.
+- **`AuthField`.** The label sits in the field while it is empty and rises
+  to its top edge (scaled to 78 %) once it is focused or filled, so a filled
+  field still names itself. The edge and the icon take the signal colour
+  while focused. On the web the browser's own outline is suppressed, since the
+  box draws the focus.
+- **`ActionButton`.** Full width in the signal colour. While the request
+  runs, a bar travels along its foot. While it cannot be pressed, it is
+  neutral rather than a faded amber.
+- **`Shake`.** A refused sign-in shakes the message once, so the eye goes to
+  it.
+- **Forgot password?** is a text link under the password field, and "Back to
+  sign in" is a link under the reset form. Neither is a second full-width
+  button any more.
+
+Everything respects reduce-motion. With it on, the dial is drawn, nothing
+turns, and every piece is simply in place.
+
 ## Instrument panel: the 1.9.0 design
 
 The owner asked for a new design across the whole app, in the "instrument
