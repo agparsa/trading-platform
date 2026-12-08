@@ -591,7 +591,7 @@ taken from the logo, and numbers as the hero.
   used for exactly three things: what can be pressed (the primary button), what
   is selected (the active tab, the chosen lot size, the active timeframe) and
   what has the focus (a field being typed in). Trading colours keep their
-  meanings and stay out of the chrome: green buy, red sell (`#F0484F`), blue
+  meanings and stay out of the chrome: green buy, red sell (`#FF6369`, lifted from `#F0484F` so it clears 4.5:1 on the dark surfaces), blue
   money made. Warning moved to orange (`#FB923C`), so a demo badge is not
   mistaken for the signal.
 - **Ink tokens.** `onAccent` (dark ink on amber in the dark theme, white on
@@ -1077,3 +1077,12 @@ editing, the order ticket, resting orders with modification and cancellation,
 trade history, profile with verification status, sessions and devices, the
 notification centre and settings all exist and read real endpoints — and the
 account, positions, orders and history follow the socket.
+
+## Colour tweaks shared with the web (next version)
+
+The web adopted this palette, and its accessibility checks (axe, in
+`pnpm smoke:web`) measured every pairing. Four values moved so both apps pass
+the same bar: dark sell/negative `#FF6369`; light warning `#9A3A06`; and the
+light theme's brand letters darkened to blue `#1D4ED8`, coral `#C2272E`, amber
+`#9A4A06`, teal `#0B6F66`, violet `#6D28D9`. They are in `lib/theme.ts` and
+reach the phone with the next build.

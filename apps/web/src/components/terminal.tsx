@@ -21,6 +21,7 @@ import { ShortcutAction, isTradingAction } from '@/lib/shortcuts';
 import { useTradingPreferences } from '@/lib/use-trading-preferences';
 import { useTradingShortcuts } from '@/lib/use-trading-shortcuts';
 import { AccountHeader } from './account-header';
+import { Logo, Wordmark } from './brand';
 import { ChartPanel } from './chart-panel';
 import { QuickTradeBox } from './quick-trade-box';
 import { ConnectionBadge } from './connection-badge';
@@ -284,8 +285,9 @@ export function Terminal() {
     <div className="flex h-screen flex-col overflow-hidden bg-terminal-bg">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-y-2 border-b border-terminal-border px-4 py-2">
         <div className="flex items-center gap-3">
-          <span className="text-sm font-semibold tracking-tight text-terminal-text">
-            {brandName}
+          <span className="flex items-center gap-2">
+            <Logo size={24} />
+            <Wordmark name={brandName} className="text-base" />
           </span>
           <ConnectionBadge />
           {/*
@@ -451,6 +453,7 @@ export function Terminal() {
                     labelKey: 'tab.pending',
                     count: pending.length,
                   },
+                  { id: 'today', label: 'Today', labelKey: 'tab.today' },
                   { id: 'trades', label: 'Trades', labelKey: 'tab.trades' },
                   { id: 'closed', label: 'Closed', labelKey: 'tab.closed' },
                   { id: 'orders', label: 'Orders', labelKey: 'tab.orders' },

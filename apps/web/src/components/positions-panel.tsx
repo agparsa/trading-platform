@@ -25,6 +25,7 @@ import {
 } from '@/lib/queries';
 import { useRealtime } from '@/lib/realtime-store';
 import { OPEN_POSITION_COLUMNS, filterPositions, openPositionRow } from '@/lib/positions-view';
+import { BOOK_SORTS, pickBook, sortBook, type BookSort } from '@/lib/book-view';
 import { ShortcutAction, needsConfirmation } from '@/lib/shortcuts';
 import type { TradingPreferences } from '@/lib/trading-preferences';
 import { ExportBar } from './export-bar';
@@ -239,6 +240,36 @@ export function PositionsPanel({
    */
   const [filter, setFilter] = useState('');
   const shown = useMemo(() => filterPositions(positions, filter, refs), [positions, filter, refs]);
+  /** The book's own figures, the frame's over the snapshot's, per position. */
+  const pnlOf = (id: string): string | null =>
+    livePnl[id]?.floatingPnl ?? snapshotPnl[id]?.floatingPnl ?? null;
+  const [sort, setSort] = useState<BookSort>('newest');
+  /** The filtered rows in the chosen order: newest, P&L either way, or by symbol. */
+  const ordered = useMemo(() => {
+    const byId = new Map(shown.map((position) => [position.id, position]));
+    return sortBook(
+      shown.map((position) => ({
+        id: position.id,
+        symbol: position.symbol,
+        floatingPnl: pnlOf(position.id),
+        openedAt: position.openedAt,
+      })),
+      sort,
+    ).flatMap((row) => {
+      const position = byId.get(row.id);
+      return position === undefined ? [] : [position];
+    });
+    // pnlOf reads livePnl and snapshotPnl, both listed.
+  }, [shown, sort, livePnl, snapshotPnl]);
+  /** What "close the profitable / losing ones" would close, on the figures on screen. */
+  const book = positions.map((position) => ({
+    id: position.id,
+    symbol: position.symbol,
+    floatingPnl: pnlOf(position.id),
+    openedAt: position.openedAt,
+  }));
+  const profitable = pickBook(book, 'profit');
+  const losing = pickBook(book, 'loss');
   const exportRows = useMemo(
     () =>
       shown.map((position) => {
@@ -295,6 +326,58 @@ export function PositionsPanel({
           }}
         />
       </ExportBar>
+      {/* The book's own actions: order it, and close all of it, or the part in
+          profit, or the part at a loss — each asked before it is sent. */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-terminal-border px-3 py-1.5">
+        <label className="flex items-center gap-1.5 text-caption text-terminal-muted">
+          {t('pos.sort')}
+          <select
+            className="rounded border border-terminal-border bg-terminal-bg px-1.5 py-0.5 text-caption text-terminal-text"
+            value={sort}
+            onChange={(event) => setSort(event.target.value as BookSort)}
+          >
+            {BOOK_SORTS.map((one) => (
+              <option key={one} value={one}>
+                {t(`pos.sort.${one}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="flex-1" />
+        <Button
+          variant="ghost"
+          className="px-2 py-0.5"
+          disabled={closeAll.isPending || profitable.length === 0}
+          onClick={() => {
+            setNotice(null);
+            setPrompt({ kind: 'SOME', positionIds: profitable });
+          }}
+        >
+          {t('pos.closeProfitable', { count: profitable.length })}
+        </Button>
+        <Button
+          variant="ghost"
+          className="px-2 py-0.5"
+          disabled={closeAll.isPending || losing.length === 0}
+          onClick={() => {
+            setNotice(null);
+            setPrompt({ kind: 'SOME', positionIds: losing });
+          }}
+        >
+          {t('pos.closeLosing', { count: losing.length })}
+        </Button>
+        <Button
+          variant="danger"
+          className="px-2 py-0.5"
+          disabled={closeAll.isPending}
+          onClick={() => {
+            setNotice(null);
+            setPrompt({ kind: 'ALL', count: positions.length });
+          }}
+        >
+          {t('pos.closeAllCount', { count: positions.length })}
+        </Button>
+      </div>
       {selected.length === 0 ? null : (
         <div
           className="flex items-center gap-3 border-b border-terminal-border bg-terminal-raised/40 px-3 py-1.5"
@@ -371,7 +454,7 @@ export function PositionsPanel({
                 </td>
               </tr>
             ) : null}
-            {shown.map((position) => {
+            {ordered.map((position) => {
               const spec = specs[position.symbol];
               const precision = spec?.pricePrecision ?? 2;
               const live = livePnl[position.id];

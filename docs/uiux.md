@@ -15,7 +15,7 @@ Three columns on a wide screen — watchlist, chart over the activity panel,
 order ticket — collapsing to one scrolling column below `lg`. The account strip
 sits under the header; toasts and the shortcut card float.
 
-The activity panel's tabs today are **Positions (n) · Pending (n) · Trades ·
+The activity panel's tabs today are **Positions (n) · Pending (n) · Today · Trades ·
 Closed · Orders · Alerts · Finance · Logs**. `scripts/uiux-doc.test.ts` reads this line against
 the tabs `terminal.tsx` renders; it had stopped at Orders for as long as the
 Alerts tab had existed.
@@ -468,6 +468,31 @@ ones on the pages that are not the terminal. That is the scale, now listed in
 or an arbitrary `p-[13px]`, fails there, so a new gap is a decision made in
 that file rather than a value typed into a component. Type has the same
 arrangement (`--text-*`, above).
+
+## 4b. The web as GoTrade.io (same design as the phone)
+
+- **One palette.** `globals.css` carries the phone's slate surfaces, the amber
+  signal colour and the five brand colours as `--color-terminal-*` tokens, in
+  dark and light. Type is Barlow, with Barlow Semi Condensed for figures
+  (`@fontsource`, self-hosted, no font CDN).
+- **Brand.** `components/brand.tsx`: `Logo` (the phone's mark), `Wordmark`
+  (GoTrade.io letter by letter in the brand colours; a firm's own name from
+  Branding is set plainly) and `BrandStage` (slow radial lights; still under
+  reduced motion). Used in the shell, the terminal header and admin.
+- **Signed-out pages.** `AuthFrame` in `auth-card.tsx`: the brand stage on one
+  side (the top, on a phone), the form rising as a sheet beside it. Sign-in
+  has sliding Sign in / Create account tabs, floating-label fields, an amber
+  action button with a running bar while busy, and a shake on a refused
+  attempt. Submit logic is unchanged.
+- **DEMO / LIVE.** `AccountTypeBadge` under the account number in the header,
+  on the dashboard and on the account page.
+- **Terminal at parity with the phone app.** Positions: sort (newest, P&L
+  high/low, symbol) and Close profitable (n) / Close losing (n) / Close all (n),
+  each asked before it is sent and sent as one server command with the
+  position ids (`pickBook`, `sortBook` in `lib/book-view.ts`, shared logic with
+  the phone). A Today tab lists the trades closed today with their net. The
+  phone layout of the web terminal has the same sort, Today and close options.
+  Partial close and the SL/TP outcome estimate were already there.
 
 ## 5. What Phase 6 does not deliver
 

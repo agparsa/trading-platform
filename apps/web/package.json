@@ -10,6 +10,8 @@
     "clean": "rimraf .next *.tsbuildinfo"
   },
   "dependencies": {
+    "@fontsource/barlow": "5.2.5",
+    "@fontsource/barlow-semi-condensed": "5.2.5",
     "@tanstack/react-query": "catalog:",
     "@tp/api-client": "workspace:*",
     "@tp/chart-core": "workspace:*",

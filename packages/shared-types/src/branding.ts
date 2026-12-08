@@ -21,7 +21,7 @@ export interface Branding {
 }
 
 /** The page backgrounds each accent is drawn on — `globals.css`, both themes. */
-export const BRAND_BACKGROUND = { dark: '#0b0e13', light: '#f4f6f9' } as const;
+export const BRAND_BACKGROUND = { dark: '#0f151d', light: '#edf1f5' } as const;
 
 /** WCAG's minimum for text, which the accent is. */
 export const BRAND_MIN_CONTRAST = 4.5;

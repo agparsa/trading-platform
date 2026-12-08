@@ -955,7 +955,7 @@ async function main(): Promise<void> {
       await visitor.goto(`${WEB}/login`, { waitUntil: 'domcontentloaded' });
       await visitor.locator('input[type="email"]').waitFor({ state: 'visible', timeout: 20_000 });
       await visitor.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
-      await visitor.getByRole('button', { name: /need an account/i }).click();
+      await visitor.getByRole('tab', { name: /create account/i }).click();
       const invite = await visitor.getByLabel(/invitation code/i).count();
       ok(invite === 1, 'the register form offers an invitation code field', `${invite} found`);
       await visitor.getByLabel(/display name/i).fill('Smoke Registrant');
@@ -1070,12 +1070,20 @@ async function main(): Promise<void> {
       await stranger.locator('input[type="password"]').nth(0).fill(PASSWORD);
       await stranger.locator('input[type="password"]').nth(1).fill(PASSWORD);
       await stranger.getByRole('button', { name: /^change password$/i }).click();
+      // The page's own alert, not Next's empty route announcer beside it.
       const refusedReset = await stranger
         .getByRole('alert')
+        .filter({ hasText: /invalid|expired/i })
         .waitFor({ timeout: 15_000 })
         .then(() => true)
         .catch(() => false);
-      ok(refusedReset, 'the reset page shows the server refusing a bad link');
+      ok(
+        refusedReset,
+        'the reset page shows the server refusing a bad link',
+        refusedReset
+          ? undefined
+          : (await stranger.getByRole('alert').allInnerTexts()).join(' | ') || 'no alert',
+      );
       await lost.close();
     }
 
@@ -1592,7 +1600,7 @@ async function main(): Promise<void> {
         'getComputedStyle(document.body).backgroundColor',
       );
       ok(
-        applied === 'light' && afterReload === 'light' && background === 'rgb(244, 246, 249)',
+        applied === 'light' && afterReload === 'light' && background === 'rgb(237, 241, 245)',
         'the light theme is chosen in settings, survives a reload, and repaints the page',
         `${applied} → ${afterReload}, body ${background}`,
       );
@@ -3133,6 +3141,10 @@ async function main(): Promise<void> {
       const accent = await visitorPage.evaluate(
         "getComputedStyle(document.documentElement).getPropertyValue('--color-terminal-accent').trim()",
       );
+      // The name reaches the tab once the branding has loaded, after the heading.
+      await visitorPage
+        .waitForFunction("document.title === 'Smoke Markets'", null, { timeout: 5_000 })
+        .catch(() => undefined);
       const title = await visitorPage.title();
       ok(
         named &&

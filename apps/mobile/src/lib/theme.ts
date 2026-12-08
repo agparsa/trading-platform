@@ -32,14 +32,14 @@ const dark = {
    */
   profit: '#38BDF8',
   /** Down, loss, sell. */
-  negative: '#F0484F',
+  negative: '#FF6369',
   /** Caution: a demo account, a stale price. Orange, apart from the signal. */
   warning: '#FB923C',
   /** The signal: what can be pressed, what is selected, what has the focus. */
   accent: '#FFB84D',
   /** The sides and the signal at a wash, for tiles and selected states. */
   buyTint: 'rgba(22, 199, 132, 0.14)',
-  sellTint: 'rgba(240, 72, 79, 0.14)',
+  sellTint: 'rgba(255, 99, 105, 0.14)',
   accentTint: 'rgba(255, 184, 77, 0.14)',
   profitTint: 'rgba(56, 189, 248, 0.14)',
   warningTint: 'rgba(251, 146, 60, 0.14)',
@@ -77,7 +77,7 @@ const light: Palette = {
   positive: '#0B9B68',
   profit: '#0284C7',
   negative: '#D92D3A',
-  warning: '#C2410C',
+  warning: '#9A3A06',
   accent: '#B45309',
   buyTint: 'rgba(11, 155, 104, 0.10)',
   sellTint: 'rgba(217, 45, 58, 0.09)',
@@ -88,11 +88,11 @@ const light: Palette = {
   onSide: '#FFFFFF',
   scrim: 'rgba(15, 23, 42, 0.38)',
   focus: '#B45309',
-  brandBlue: '#2563EB',
-  brandCoral: '#E5484D',
-  brandAmber: '#D97706',
-  brandTeal: '#0D9488',
-  brandViolet: '#7C3AED',
+  brandBlue: '#1D4ED8',
+  brandCoral: '#C2272E',
+  brandAmber: '#9A4A06',
+  brandTeal: '#0B6F66',
+  brandViolet: '#6D28D9',
 };
 
 export type Scheme = 'dark' | 'light';

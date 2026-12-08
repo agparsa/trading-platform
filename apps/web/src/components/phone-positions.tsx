@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { cn } from '@tp/ui';
 import { DomainError } from '@tp/shared-types';
 import {
@@ -24,12 +24,16 @@ import {
 import { useRealtime } from '@/lib/realtime-store';
 import type { TradingPreferences } from '@/lib/trading-preferences';
 import { useT } from '@/lib/use-locale';
+import { BOOK_SORTS, pickBook, sortBook, type BookSort } from '@/lib/book-view';
 import { HistoryPanel } from './history-panel';
 import { PendingPanel } from './pending-panel';
 import { PositionEditor } from './positions-panel';
 import { Button, EmptyState, SideBadge } from './primitives';
 
-type Section = 'open' | 'pending' | 'closed';
+type Section = 'open' | 'pending' | 'today' | 'closed';
+
+/** What the close prompt would close: everything, or these positions. */
+type Ask = { ids: readonly string[] | null; count: number };
 
 /**
  * The phone's Trades tab: what the account holds, as cards.
@@ -60,13 +64,37 @@ export function PhonePositions({
 }) {
   const t = useT();
   const [section, setSection] = useState<Section>('open');
-  const [askAll, setAskAll] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [sort, setSort] = useState<BookSort>('newest');
+  const livePnl = useRealtime((one) => one.pnl);
+  /** The figure the card shows: the frame's, else the snapshot's. */
+  const pnlOf = (id: string): string | null =>
+    livePnl[id]?.floatingPnl ??
+    state?.positions?.find((one) => one.positionId === id)?.floatingPnl ??
+    null;
+  const book = positions.map((position) => ({
+    id: position.id,
+    symbol: position.symbol,
+    floatingPnl: pnlOf(position.id),
+    openedAt: position.openedAt,
+  }));
+  const profitable = pickBook(book, 'profit');
+  const losing = pickBook(book, 'loss');
+  const ordered = useMemo(() => {
+    const byId = new Map(positions.map((position) => [position.id, position]));
+    return sortBook(book, sort).flatMap((row) => {
+      const position = byId.get(row.id);
+      return position === undefined ? [] : [position];
+    });
+    // book is rebuilt from these each render.
+  }, [positions, sort, livePnl, state?.positions]);
   const [notice, setNotice] = useState<string | null>(null);
   const closeAll = useCloseAllPositions(accountId);
 
   const sections: ReadonlyArray<{ id: Section; label: string; count?: number }> = [
     { id: 'open', label: t('tab.positions'), count: positions.length },
     { id: 'pending', label: t('tab.pending'), count: pending.length },
+    { id: 'today', label: t('tab.today') },
     { id: 'closed', label: t('tab.closed') },
   ];
 
@@ -110,6 +138,8 @@ export function PhonePositions({
       <div className="min-h-0 flex-1 overflow-y-auto" data-testid="phone-positions">
         {section === 'pending' ? (
           <PendingPanel orders={pending} symbols={symbols} accountId={accountId} />
+        ) : section === 'today' ? (
+          <HistoryPanel tab="today" accountId={accountId} symbols={symbols} currency={currency} />
         ) : section === 'closed' ? (
           <HistoryPanel tab="closed" accountId={accountId} symbols={symbols} currency={currency} />
         ) : positions.length === 0 ? (
@@ -121,7 +151,23 @@ export function PhonePositions({
                 {notice}
               </p>
             )}
-            {positions.map((position) => (
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 text-caption text-terminal-muted">
+                {t('pos.sort')}
+                <select
+                  className="rounded border border-terminal-border bg-terminal-bg px-1.5 py-1 text-caption text-terminal-text"
+                  value={sort}
+                  onChange={(event) => setSort(event.target.value as BookSort)}
+                >
+                  {BOOK_SORTS.map((one) => (
+                    <option key={one} value={one}>
+                      {t(`pos.sort.${one}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {ordered.map((position) => (
               <PositionCard
                 key={position.id}
                 position={position}
@@ -133,24 +179,33 @@ export function PhonePositions({
                 fallback={state?.positions?.find((one) => one.positionId === position.id)}
               />
             ))}
-            <div className="flex justify-center pt-2">
-              {askAll ? (
+            <div className="pt-2">
+              {ask !== null ? (
                 <div className="flex w-full items-center gap-2 rounded border border-terminal-warning/50 bg-terminal-warning/10 p-2">
                   <span className="flex-1 text-caption text-terminal-text">
-                    {t(positions.length === 1 ? 'pos.confirm.allOne' : 'pos.confirm.allMany', {
-                      count: positions.length,
-                    })}
+                    {ask.ids === null
+                      ? t(ask.count === 1 ? 'pos.confirm.allOne' : 'pos.confirm.allMany', {
+                          count: ask.count,
+                        })
+                      : t(ask.count === 1 ? 'pos.confirm.someOne' : 'pos.confirm.someMany', {
+                          count: ask.count,
+                        })}
                   </span>
                   <Button
                     variant="danger"
                     className="px-2 py-1"
                     disabled={closeAll.isPending || accountId === null}
                     onClick={() => {
-                      setAskAll(false);
+                      const asked = ask;
+                      setAsk(null);
                       setNotice(null);
                       if (accountId === null) return;
                       void closeAll
-                        .mutateAsync({ accountId })
+                        .mutateAsync(
+                          asked.ids === null
+                            ? { accountId }
+                            : { accountId, positionIds: asked.ids },
+                        )
                         .then((result) => {
                           if (result.refused.length > 0) {
                             setNotice(
@@ -166,14 +221,37 @@ export function PhonePositions({
                   >
                     {t('pos.close')}
                   </Button>
-                  <Button variant="ghost" className="px-2 py-1" onClick={() => setAskAll(false)}>
+                  <Button variant="ghost" className="px-2 py-1" onClick={() => setAsk(null)}>
                     {t('wallet.cancel')}
                   </Button>
                 </div>
               ) : (
-                <Button variant="neutral" className="px-4 py-2" onClick={() => setAskAll(true)}>
-                  {t('trade.closeAll')}
-                </Button>
+                <div className="grid grid-cols-3 gap-2">
+                  <Button
+                    variant="neutral"
+                    className="px-2 py-2"
+                    disabled={closeAll.isPending || profitable.length === 0}
+                    onClick={() => setAsk({ ids: profitable, count: profitable.length })}
+                  >
+                    {t('pos.closeProfitable', { count: profitable.length })}
+                  </Button>
+                  <Button
+                    variant="neutral"
+                    className="px-2 py-2"
+                    disabled={closeAll.isPending || losing.length === 0}
+                    onClick={() => setAsk({ ids: losing, count: losing.length })}
+                  >
+                    {t('pos.closeLosing', { count: losing.length })}
+                  </Button>
+                  <Button
+                    variant="danger"
+                    className="px-2 py-2"
+                    disabled={closeAll.isPending}
+                    onClick={() => setAsk({ ids: null, count: positions.length })}
+                  >
+                    {t('pos.closeAllCount', { count: positions.length })}
+                  </Button>
+                </div>
               )}
             </div>
           </div>
