@@ -1078,11 +1078,11 @@ trade history, profile with verification status, sessions and devices, the
 notification centre and settings all exist and read real endpoints — and the
 account, positions, orders and history follow the socket.
 
-## Colour tweaks shared with the web (next version)
+## Colour tweaks shared with the web (1.10.1)
 
 The web adopted this palette, and its accessibility checks (axe, in
 `pnpm smoke:web`) measured every pairing. Four values moved so both apps pass
 the same bar: dark sell/negative `#FF6369`; light warning `#9A3A06`; and the
 light theme's brand letters darkened to blue `#1D4ED8`, coral `#C2272E`, amber
 `#9A4A06`, teal `#0B6F66`, violet `#6D28D9`. They are in `lib/theme.ts` and
-reach the phone with the next build.
+reach the phone in 1.10.1.
