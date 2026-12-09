@@ -3065,6 +3065,16 @@ async function main(): Promise<void> {
       where: { id: adminRow.id },
       data: { role: 'PLATFORM_SUPER_ADMIN' },
     });
+    /**
+     * The API reads a session's role from the database through a cache held
+     * for three seconds (`AUTH_USER_TTL_MS` in bearer-auth.guard.ts). A role
+     * changed through the admin API clears it at once; this one is written
+     * straight to the database, which nothing announces, so the old role is
+     * served until the entry expires. On a fast machine the walk reached the
+     * brokers page inside that window and was refused as an ADMIN, every time.
+     * Waiting the window out is what an out-of-band write costs by design.
+     */
+    await adminPage.waitForTimeout(3_500);
     await auditAccessibility(adminPage, 'the brokers screen');
     // The role travels in the token: end the session and sign in again.
     await prisma.refreshToken.updateMany({
