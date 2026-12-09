@@ -70,7 +70,7 @@ export function PendingPanel({
       <div className="overflow-x-auto">
         <table className="w-full min-w-[52rem] border-collapse text-xs">
           <thead className="sticky top-0 z-10 bg-terminal-surface">
-            <tr className="text-start text-label uppercase tracking-wider text-terminal-muted">
+            <tr className="text-start text-label text-terminal-muted">
               <th className="px-3 py-1.5 font-medium" title={t('pend.refTitle')}>
                 {t('pos.ref')}
               </th>
@@ -335,9 +335,7 @@ function Labelled({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-label uppercase tracking-wider text-terminal-muted">
-        {label}
-      </span>
+      <span className="mb-1 block text-label text-terminal-muted">{label}</span>
       <input
         className={cn(inputClass, 'w-32')}
         placeholder="—"

@@ -125,7 +125,7 @@ export function ChartPanel({
   const simulated = useMemo(() => showsSimulatedBars(bars as Array<{ source?: string }>), [bars]);
   const simulatedBadge = simulated ? (
     <span
-      className="shrink-0 rounded bg-terminal-warning/15 px-1 text-micro uppercase tracking-wider text-terminal-warning"
+      className="shrink-0 rounded bg-terminal-warning/15 px-1 text-micro text-terminal-warning"
       title={t('chart.simulatedTitle')}
       data-testid="chart-simulated"
     >
@@ -165,9 +165,7 @@ export function ChartPanel({
             )}
             <span className="text-sm font-medium text-terminal-text">{symbol?.code ?? '—'}</span>
             {symbol === undefined ? null : (
-              <span className="text-label uppercase tracking-wider text-terminal-muted">
-                {markFor(symbol.code).label}
-              </span>
+              <span className="text-label text-terminal-muted">{markFor(symbol.code).label}</span>
             )}
             <span className="numeric text-xs text-terminal-muted">
               {quote === undefined || symbol === undefined
@@ -177,7 +175,7 @@ export function ChartPanel({
             {simulatedBadge}
             {stale ? (
               <span
-                className="rounded bg-terminal-warning/15 px-1 text-micro uppercase tracking-wider text-terminal-warning"
+                className="rounded bg-terminal-warning/15 px-1 text-micro text-terminal-warning"
                 title={t('quote.staleTitle')}
                 data-testid="quote-stale"
               >

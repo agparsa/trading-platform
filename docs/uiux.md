@@ -494,6 +494,30 @@ arrangement (`--text-*`, above).
   phone layout of the web terminal has the same sort, Today and close options.
   Partial close and the SL/TP outcome estimate were already there.
 
+## 4c. The terminal as a trading platform (TradeLocker-style layout)
+
+- **Icon rail** (`shell/terminal-rail.tsx`) down the left edge replaces the row
+  of section links: the same `TRADER_GROUPS` as the menu beside every other
+  page, each icon named by its label, the current one lit amber with a bar on
+  its leading edge. Administration (for staff), shortcuts and sign-out sit at
+  its foot. It is still `<nav aria-label="Sections">`, so the smoke check that
+  every section is reachable from the terminal reads it unchanged.
+- **Top bar**: the wordmark, the account (number and DEMO/LIVE, a selector when
+  there are several), the connection state, then notifications, trading input,
+  account security and build status.
+- **Flush panes**: watchlist, chart, activity and ticket sit edge to edge,
+  separated by hairline seams (`gap-px` over the border colour) instead of
+  floating rounded cards.
+- **Account strip** (`account-strip.tsx`) along the foot, in place of the
+  twelve-figure header: balance, equity, floating, realised today, used and free
+  margin, positions and orders, from the same valuation as before
+  (`accountView`). Margin level is a **meter**: its fill runs from 0 to three
+  times the margin-call level, with the account's own stop-out (red) and
+  margin-call (orange) levels marked as ticks, and the fill takes the colour of
+  the zone it is in. No margin in use is an empty meter, not a warning.
+- Labels across the terminal are sentence case; the tracked all-caps labels are
+  gone.
+
 ## 5. What Phase 6 does not deliver
 
 Stated rather than stubbed. None of this is built:

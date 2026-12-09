@@ -567,7 +567,7 @@ export function OrderTicket({
         frame, not this browser's subtraction: the number a trader uses to judge
         cost should be the number the server would quote them.
       */}
-      <div className="flex items-baseline justify-between rounded border border-terminal-border/60 bg-terminal-raised/30 px-2 py-1 text-label uppercase tracking-wider text-terminal-muted">
+      <div className="flex items-baseline justify-between rounded border border-terminal-border/60 bg-terminal-raised/30 px-2 py-1 text-label text-terminal-muted">
         <span>
           {t('col.bid')}{' '}
           <span className="numeric normal-case tracking-normal text-terminal-text">
@@ -1022,9 +1022,7 @@ function CommandLog({ commands }: { commands: readonly OrderCommand[] }) {
 
   return (
     <div className="rounded border border-terminal-border bg-terminal-bg px-2.5 py-2">
-      <p className="mb-1 text-label uppercase tracking-wider text-terminal-muted">
-        {t('ticket.sent')}
-      </p>
+      <p className="mb-1 text-label text-terminal-muted">{t('ticket.sent')}</p>
       <ul className="space-y-1">
         {commands.slice(0, 4).map((command) => (
           <li key={command.commandId} className="flex items-baseline justify-between gap-2">
@@ -1085,7 +1083,7 @@ function SideButton({
     >
       <span
         className={cn(
-          'block text-label uppercase tracking-wider',
+          'block text-label',
           side === 'BUY' ? 'text-terminal-long' : 'text-terminal-short',
         )}
       >

@@ -71,9 +71,7 @@ export function AccountHeader({
         only the first until this existed.
       */}
         <div className="min-w-0">
-          <p className="text-label uppercase tracking-wider text-terminal-muted">
-            {t('account.account')}
-          </p>
+          <p className="text-label text-terminal-muted">{t('account.account')}</p>
           {accounts.length > 1 ? (
             <select
               className="numeric mt-0.5 w-full truncate bg-transparent text-sm text-terminal-text outline-none"

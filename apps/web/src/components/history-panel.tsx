@@ -448,7 +448,7 @@ function Table({ head, children }: { head: readonly string[]; children: React.Re
   return (
     <table className="w-full border-collapse text-xs">
       <thead className="sticky top-0 z-10 bg-terminal-surface">
-        <tr className="text-start text-label uppercase tracking-wider text-terminal-muted">
+        <tr className="text-start text-label text-terminal-muted">
           {head.map((label, index) => (
             <th
               key={label}

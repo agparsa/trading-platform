@@ -15,6 +15,10 @@ import { directionOf, type Locale } from './locale';
  */
 export const en = {
   'nav.sections': 'Sections',
+  'strip.label': 'Account figures',
+  'strip.marginMeter': 'Margin level {level}. Margin call at {call}%, stop-out at {stopOut}%.',
+  'strip.noMargin': 'No margin in use',
+  'rail.more': 'Menu',
   'nav.terminal': 'Terminal',
   'nav.account': 'Account',
   'nav.wallet': 'Wallet',
@@ -988,6 +992,10 @@ export type Messages = Record<MessageKey, string>;
 
 export const fa: Messages = {
   'nav.sections': 'بخش‌ها',
+  'strip.label': 'ارقام حساب',
+  'strip.marginMeter': 'سطح مارجین {level}. مارجین‌کال در {call}٪ و استاپ‌اوت در {stopOut}٪.',
+  'strip.noMargin': 'مارجینی درگیر نیست',
+  'rail.more': 'منو',
   'nav.terminal': 'ترمینال',
   'nav.account': 'حساب',
   'nav.wallet': 'کیف پول',

@@ -1323,7 +1323,7 @@ async function main(): Promise<void> {
      */
     await page.getByRole('tab', { name: /^Alerts$/ }).click();
     const alertLevel = '99999999.5';
-    await page.getByLabel('Level').fill(alertLevel);
+    await page.getByLabel('Level', { exact: true }).fill(alertLevel);
     await page.getByRole('button', { name: /Set alert/i }).click();
 
     let alertRow: { price: unknown; symbol: string; status: string } | null = null;

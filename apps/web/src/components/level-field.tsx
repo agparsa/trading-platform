@@ -67,9 +67,7 @@ export function LevelField({
     <div className="flex flex-col gap-1">
       <div className="flex items-end gap-1">
         <label className="block">
-          <span className="mb-1 block text-label uppercase tracking-wider text-terminal-muted">
-            {label}
-          </span>
+          <span className="mb-1 block text-label text-terminal-muted">{label}</span>
           <input
             className={cn(inputClass, 'w-32', incomplete ? 'border-terminal-short' : '')}
             placeholder="—"

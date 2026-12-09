@@ -405,7 +405,7 @@ export function PositionsPanel({
       <div className="overflow-x-auto">
         <table className="w-full min-w-[52rem] border-collapse text-xs">
           <thead className="sticky top-0 z-10 bg-terminal-surface">
-            <tr className="text-start text-label uppercase tracking-wider text-terminal-muted">
+            <tr className="text-start text-label text-terminal-muted">
               <th className="px-2 py-1.5 font-medium">
                 <input
                   type="checkbox"
@@ -509,7 +509,7 @@ export function PositionsPanel({
                       {position.stopLoss === null ? '—' : formatPrice(position.stopLoss, precision)}
                       {position.trailingStopDistance === null ? null : (
                         <span
-                          className="ms-1 text-micro uppercase text-terminal-warning"
+                          className="ms-1 text-micro text-terminal-warning"
                           title={t('pos.trailing')}
                         >
                           {t('pos.trl')}
@@ -885,9 +885,7 @@ function LabelledInput({
 }) {
   return (
     <label className="block" title={title}>
-      <span className="mb-1 block text-label uppercase tracking-wider text-terminal-muted">
-        {label}
-      </span>
+      <span className="mb-1 block text-label text-terminal-muted">{label}</span>
       <input
         className={cn(inputClass, 'w-32')}
         placeholder="—"
