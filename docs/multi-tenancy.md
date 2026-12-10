@@ -531,6 +531,47 @@ a check on the kind of tenant in scope that no permissions edit can change.
 `TenantContext` carries the kind when the resolver set it. [brokers.md](./brokers.md)
 has the whole of it.
 
+## 8b. The owner is not a superuser
+
+The `postgres` image makes `POSTGRES_USER` a superuser, and that is the role
+`DATABASE_URL` names: migrations, backups and `withoutTenantScope` work run on
+it. None of that needs superuser. A superuser connection, though, can do far
+more than read and write the platform's tables — `COPY … TO PROGRAM` runs a
+shell command on the database host — so a mistake on that path would cost
+far more than it needs to.
+
+`scripts/demote-db-owner.sh` (dry run by default, `--apply` to act) takes the
+attribute away:
+
+1. a break-glass superuser `tp_admin` with **no password**, usable only from
+   inside the container over the local socket. The script checks that no
+   non-loopback network rule trusts without a password before it creates it.
+2. `GRANT trading_app TO <owner> WITH ADMIN OPTION, INHERIT FALSE, SET FALSE`.
+   PostgreSQL 16 lets a `CREATEROLE` role alter only roles it holds ADMIN OPTION
+   on, and a role created by a superuser grants none back — without this,
+   `db:roles` is refused. The owner can manage the role but not act as it.
+3. `pg_monitor`, so statistics views stay readable.
+4. `ALTER ROLE <owner> NOSUPERUSER NOBYPASSRLS CREATEDB CREATEROLE`.
+
+Proved on 10 Dec 2026 against a database whose owner was never a superuser:
+
+- every migration applies;
+- `db:roles` creates the tenant role and runs again cleanly;
+- the full test suite passes, 4027 tests;
+- `pg_dump` and the restore rehearsal agree row for row;
+- the API boots with tenant isolation reported as enforced.
+
+The same sequence, run on an owner that _was_ a superuser and had created
+`trading_app`, leaves `db:roles` and `migrate deploy` working, and refuses
+`COPY … TO PROGRAM`.
+
+`db:roles` used to write `NOSUPERUSER NOBYPASSRLS …` unconditionally on every
+run, which only a superuser may do even when nothing changes. It now removes
+only the attributes the role actually holds.
+
+Undo: `psql -U tp_admin -c 'ALTER ROLE <owner> SUPERUSER'` from inside the
+postgres container.
+
 ## 9. What is not done
 
 Recorded here rather than implied to be finished.
