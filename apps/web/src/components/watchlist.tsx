@@ -211,7 +211,7 @@ export function Watchlist({
 
       <div className="min-h-0 flex-1 overflow-auto" data-testid="watchlist-rows">
         {rows.length === 0 ? (
-          <EmptyState>{emptyMessage}</EmptyState>
+          <EmptyState art="search">{emptyMessage}</EmptyState>
         ) : (
           <table className="w-full border-collapse text-xs">
             <thead className="sticky top-0 z-10 bg-terminal-surface">

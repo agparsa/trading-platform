@@ -75,7 +75,9 @@ export function HistoryPanel({
     // with the day's net summed as decimals.
     const rows = tab === 'today' ? closedToday(trades.data ?? [], new Date()) : (trades.data ?? []);
     if (rows.length === 0) {
-      return <EmptyState>{t(tab === 'today' ? 'empty.today' : 'empty.trades')}</EmptyState>;
+      return (
+        <EmptyState art="history">{t(tab === 'today' ? 'empty.today' : 'empty.trades')}</EmptyState>
+      );
     }
     const net = rows
       .reduce((sum, trade) => sum.plus(toDecimal(trade.netPnl)), toDecimal(0))
@@ -148,7 +150,7 @@ export function HistoryPanel({
     const unknown = notYetKnown(closed, t);
     if (unknown !== null) return unknown;
     const rows = (closed.data ?? []).filter((position) => position.closedAt !== null);
-    if (rows.length === 0) return <EmptyState>{t('empty.closed')}</EmptyState>;
+    if (rows.length === 0) return <EmptyState art="history">{t('empty.closed')}</EmptyState>;
     return (
       <>
         <ExportBar
@@ -202,7 +204,7 @@ export function HistoryPanel({
   const unknown = notYetKnown(orders, t);
   if (unknown !== null) return unknown;
   const rows = orders.data ?? [];
-  if (rows.length === 0) return <EmptyState>{t('empty.orders')}</EmptyState>;
+  if (rows.length === 0) return <EmptyState art="orders">{t('empty.orders')}</EmptyState>;
   return (
     <>
       <ExportBar

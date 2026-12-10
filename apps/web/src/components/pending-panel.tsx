@@ -59,7 +59,7 @@ export function PendingPanel({
   };
 
   if (orders.length === 0) {
-    return <EmptyState>{t('empty.pending')}</EmptyState>;
+    return <EmptyState art="orders">{t('empty.pending')}</EmptyState>;
   }
 
   return (

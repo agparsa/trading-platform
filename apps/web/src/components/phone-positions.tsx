@@ -143,7 +143,7 @@ export function PhonePositions({
         ) : section === 'closed' ? (
           <HistoryPanel tab="closed" accountId={accountId} symbols={symbols} currency={currency} />
         ) : positions.length === 0 ? (
-          <EmptyState>{t('empty.positions')}</EmptyState>
+          <EmptyState art="positions">{t('empty.positions')}</EmptyState>
         ) : (
           <div className="space-y-2 p-3">
             {notice === null ? null : (

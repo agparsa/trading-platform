@@ -93,7 +93,7 @@ export function Sidebar({
                       )}
                     >
                       <span className={active ? 'text-terminal-accent' : undefined}>
-                        <NavIcon name={item.icon} />
+                        <NavIcon name={item.icon} active={active} />
                       </span>
                       {item.key === undefined ? item.label : t(item.key)}
                     </Link>

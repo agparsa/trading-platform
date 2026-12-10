@@ -54,9 +54,15 @@
    * No line heights: the arbitrary sizes these replace set none, so every
    * element keeps the line height it had.
    */
-  --text-micro: 9px; /* a badge inside a cell */
-  --text-label: 10px; /* column headers, field labels, units */
-  --text-caption: 11px; /* secondary lines, hints, small controls */
+  /*
+   * Raised on 10 Dec 2026 by one step each: 9, 10 and 11 px read as fine print
+   * on a laptop panel at arm's length, and these carry column headers, field
+   * labels and every secondary line in the terminal. 10px is the floor: a
+   * badge inside a cell, never running text.
+   */
+  --text-micro: 10px; /* a badge inside a cell */
+  --text-label: 11px; /* column headers, field labels, units */
+  --text-caption: 12px; /* secondary lines, hints, small controls */
   --text-body: 13px; /* between xs and sm, for the few places that need it */
 }
 
@@ -362,5 +368,42 @@ summary {
   .tp-shake,
   .tp-run {
     animation: none;
+  }
+}
+
+/*
+ * An empty panel's drawing draws itself in, once, when the panel appears:
+ * each stroke runs from its start over 0.7s, staggered by the component. The
+ * one motion an empty panel has, and it answers the panel opening.
+ */
+.tp-draw path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: tp-draw 700ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes tp-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/*
+ * A tab row's underline slides to the chosen tab rather than jumping, so the
+ * eye follows the switch. Positioned by the component; this is only the ease.
+ */
+.tp-slide {
+  transition:
+    transform 220ms cubic-bezier(0.4, 0, 0.2, 1),
+    width 220ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-draw path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .tp-slide {
+    transition: none;
   }
 }

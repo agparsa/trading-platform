@@ -69,7 +69,7 @@ export function TerminalRail({
                       className="absolute -start-2 inset-y-2 w-0.5 rounded-full bg-terminal-accent"
                     />
                   ) : null}
-                  <NavIcon name={item.icon} />
+                  <NavIcon name={item.icon} active={active} />
                 </Link>
               );
             })}

@@ -288,7 +288,7 @@ export function PositionsPanel({
     return (
       <>
         {notice === null ? null : <Notice text={notice} onDismiss={() => setNotice(null)} />}
-        <EmptyState>{t('empty.positions')}</EmptyState>
+        <EmptyState art="positions">{t('empty.positions')}</EmptyState>
       </>
     );
   }

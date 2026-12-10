@@ -108,7 +108,7 @@ export function PerformanceView({ accountId }: { accountId: string | null }) {
       ) : data === undefined ? (
         <EmptyState>{t('perf.loading')}</EmptyState>
       ) : data.trades.total === 0 ? (
-        <EmptyState>{t('perf.empty')}</EmptyState>
+        <EmptyState art="positions">{t('perf.empty')}</EmptyState>
       ) : (
         <>
           <Panel className="grid grid-cols-2 gap-4 p-4 md:grid-cols-4">

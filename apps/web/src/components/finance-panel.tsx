@@ -33,7 +33,7 @@ export function FinancePanel({ accountId }: { accountId: string | null }) {
     return <EmptyState>{t('finance.error')}</EmptyState>;
   }
   if (ledger.isLoading) return <EmptyState>{t('finance.loading')}</EmptyState>;
-  if (rows.length === 0) return <EmptyState>{t('finance.empty')}</EmptyState>;
+  if (rows.length === 0) return <EmptyState art="history">{t('finance.empty')}</EmptyState>;
 
   return (
     <>

@@ -1,8 +1,10 @@
 'use client';
 
+import { useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@tp/ui';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/use-locale';
+import { EmptyArtwork, type EmptyArt } from './empty-art';
 
 /** A bordered surface with an optional header strip. */
 export function Panel({
@@ -58,8 +60,32 @@ export function Tabs<T extends string>({
   onChange: (id: T) => void;
 }) {
   const t = useT();
+  /**
+   * The chosen tab is marked by a bar in the signal colour under it, and the
+   * bar slides from the old tab to the new one (`.tp-slide`), so the eye
+   * follows the switch instead of hunting for it. Measured from the buttons
+   * themselves, so a label that changes length — a count going from 9 to 10,
+   * a translation — moves the bar with it.
+   */
+  const row = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const button = row.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+    if (button === null || button === undefined) {
+      setBar((current) => (current === null ? current : null));
+      return;
+    }
+    const left = button.offsetLeft;
+    const width = button.offsetWidth;
+    // Only when it moved: a new object every render would re-render forever.
+    setBar((current) =>
+      current !== null && current.left === left && current.width === width
+        ? current
+        : { left, width },
+    );
+  });
   return (
-    <div role="tablist" className="flex items-center gap-1">
+    <div ref={row} role="tablist" className="relative flex items-center gap-1">
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -70,18 +96,32 @@ export function Tabs<T extends string>({
           className={cn(
             'rounded px-2.5 py-1 text-xs transition-colors',
             tab.id === active
-              ? 'bg-terminal-raised text-terminal-text'
-              : 'text-terminal-muted hover:text-terminal-text',
+              ? 'font-semibold text-terminal-text'
+              : 'text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text',
           )}
         >
           {tab.labelKey === undefined ? tab.label : t(tab.labelKey)}
           {tab.count === undefined ? null : (
-            <span className="ms-1.5 text-label text-terminal-muted">
+            <span
+              className={cn(
+                'ms-1.5 rounded px-1 text-label',
+                tab.id === active && tab.count > 0
+                  ? 'bg-terminal-accent/15 text-terminal-accent'
+                  : 'text-terminal-muted',
+              )}
+            >
               <span className="numeric">{tab.count}</span>
             </span>
           )}
         </button>
       ))}
+      {bar === null ? null : (
+        <span
+          aria-hidden
+          className="tp-slide pointer-events-none absolute -bottom-0.5 left-0 h-0.5 rounded-full bg-terminal-accent"
+          style={{ width: bar.width - 12, transform: `translateX(${bar.left + 6}px)` }}
+        />
+      )}
     </div>
   );
 }
@@ -183,9 +223,14 @@ export function Stat({
   );
 }
 
-export function EmptyState({ children }: { children: React.ReactNode }) {
+/**
+ * An empty panel: a sentence, and — where the panel knows what it is empty
+ * of — a small drawing of what would be there (`EmptyArtwork`).
+ */
+export function EmptyState({ children, art }: { children: React.ReactNode; art?: EmptyArt }) {
   return (
-    <div className="flex h-full min-h-24 items-center justify-center p-6 text-center text-xs text-terminal-muted">
+    <div className="flex h-full min-h-24 flex-col items-center justify-center p-6 text-center text-xs text-terminal-muted">
+      {art === undefined ? null : <EmptyArtwork art={art} />}
       {children}
     </div>
   );

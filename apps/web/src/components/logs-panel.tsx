@@ -44,7 +44,7 @@ export function LogsPanel({ accountId }: { accountId: string | null }) {
   if (accountId === null) return <EmptyState>{t('empty.noAccount')}</EmptyState>;
   if (log.isError) return <EmptyState>{t('logs.error')}</EmptyState>;
   if (log.isLoading) return <EmptyState>{t('logs.loading')}</EmptyState>;
-  if (lines.length === 0) return <EmptyState>{t('logs.empty')}</EmptyState>;
+  if (lines.length === 0) return <EmptyState art="history">{t('logs.empty')}</EmptyState>;
 
   return (
     <>
