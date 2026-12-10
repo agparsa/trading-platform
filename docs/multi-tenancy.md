@@ -572,6 +572,21 @@ only the attributes the role actually holds.
 Undo: `psql -U tp_admin -c 'ALTER ROLE <owner> SUPERUSER'` from inside the
 postgres container.
 
+**On a stock deployment this cannot finish.** The postgres image makes
+`POSTGRES_USER` the bootstrap role (OID 10), and PostgreSQL refuses to take
+SUPERUSER from it ("The bootstrap user must have the SUPERUSER attribute").
+That is the case on devopss.ir: on 10 Dec 2026 steps 1–3 ran (`tp_admin` exists,
+the owner holds ADMIN OPTION on `trading_app` and `pg_monitor`) and step 4 was
+refused, leaving the owner a superuser and the site unaffected. The script now
+checks the OID first and stops before changing anything.
+
+The way through is a separate owner role: create one without SUPERUSER, move
+the public schema's objects to it with `ALTER … OWNER TO` (`REASSIGN OWNED` will
+not move objects from the bootstrap role), run `db:roles` as it so the tenant
+role's default privileges follow, then point `DATABASE_URL` and the backup's
+`PGUSER` at it and restart the API, worker and backup containers. That is a
+configuration change with restarts and needs its own approved window.
+
 ## 9. What is not done
 
 Recorded here rather than implied to be finished.

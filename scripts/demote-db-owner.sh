@@ -75,6 +75,19 @@ if [ "$owner_super" = "f" ]; then
   exit 0
 fi
 
+# The role initdb created (OID 10) cannot lose SUPERUSER: PostgreSQL refuses
+# with "The bootstrap user must have the SUPERUSER attribute". The postgres
+# image makes POSTGRES_USER that role, so on a stock deployment the owner can
+# only stop being a superuser by the platform moving to a different owner role
+# — a configuration change (new DATABASE_URL, ownership moved, containers
+# restarted), not something this script does. Found on devopss.ir on 10 Dec
+# 2026, where steps 1–3 had run before step 4 was refused; this check now stops
+# before anything is changed.
+owner_oid=$(q "$OWNER" "SELECT oid FROM pg_roles WHERE rolname = '$OWNER'")
+if [ "$owner_oid" = "10" ]; then
+  die "$OWNER is the bootstrap superuser (OID 10), which PostgreSQL will not demote. Moving the platform to a separate owner role is a planned change; see docs/multi-tenancy.md §8b."
+fi
+
 # Local-socket trust is what makes a password-less break-glass role usable from
 # inside the container and unusable from outside it. Checked, not assumed.
 hba_local=$(q "$OWNER" "SELECT count(*) FROM pg_hba_file_rules WHERE type = 'local' AND auth_method = 'trust'")
