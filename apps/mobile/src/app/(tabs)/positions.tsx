@@ -436,7 +436,7 @@ export default function Positions(): React.ReactElement {
             <Empty message={t('common.loading')} />
           ) : (
             <Empty
-              icon="trade"
+              art="positions"
               message={t('positions.none')}
               hint={t('positions.noneHint')}
               action={{ label: t('empty.toQuotes'), onPress: () => router.push('/(tabs)/market') }}

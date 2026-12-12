@@ -152,7 +152,7 @@ export default function Orders(): React.ReactElement {
           orders === null ? (
             <Empty message={t('common.loading')} />
           ) : (
-            <Empty icon="trade" message={t('orders.none')} hint={t('orders.noneHint')} />
+            <Empty art="orders" message={t('orders.none')} hint={t('orders.noneHint')} />
           )
         }
         renderItem={({ item, index }) => (

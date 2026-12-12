@@ -79,7 +79,7 @@ export default function NotificationCentre(): React.ReactElement {
           notices === null ? (
             <Empty message={t('common.loading')} />
           ) : (
-            <Empty icon="bell" message={t('notices.none')} hint={t('notices.noneHint')} />
+            <Empty art="inbox" message={t('notices.none')} hint={t('notices.noneHint')} />
           )
         }
         renderItem={({ item, index }) => (

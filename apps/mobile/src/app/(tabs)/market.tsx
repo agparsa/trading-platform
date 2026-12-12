@@ -227,7 +227,11 @@ export default function Market(): React.ReactElement {
           />
         }
         ListEmptyComponent={
-          <Empty message={instruments === null ? t('common.loading') : t('quotes.none')} />
+          instruments === null ? (
+            <Empty message={t('common.loading')} />
+          ) : (
+            <Empty art="search" message={t('quotes.none')} />
+          )
         }
         ListHeaderComponent={
           view === 'table' ? (

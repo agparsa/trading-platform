@@ -175,7 +175,9 @@ export const theme = {
   radius: { xs: 4, sm: 6, md: 8, lg: 10, pill: 999 },
   /** The type scale. Seven sizes; no screen picks its own. */
   type: {
-    caption: 11,
+    // 12, not 11, since 1.11: the web raised its floor to 12 for secondary
+    // lines on the same day, and an 11 on a phone at arm's length is fine print.
+    caption: 12,
     label: 12,
     small: 13,
     body: 15,

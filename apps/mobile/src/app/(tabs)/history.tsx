@@ -147,7 +147,7 @@ export default function History(): React.ReactElement {
           trades === null ? (
             <Empty message={t('common.loading')} />
           ) : (
-            <Empty icon="history" message={t('history.none')} hint={t('history.noneHint')} />
+            <Empty art="history" message={t('history.none')} hint={t('history.noneHint')} />
           )
         }
         renderItem={({ item, index, section }) => {

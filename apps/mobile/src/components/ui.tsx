@@ -9,12 +9,13 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { EmptyArtwork, type EmptyArt } from './empty-art';
+import { InstrumentArt } from './instrument-art';
 import { Icon, type IconName } from './icons';
 import { useLocale } from '../lib/i18n';
 import { NUMERIC_DIRECTION } from '../lib/direction';
 import { moved, theme, themedStyles } from '../lib/theme';
 import { useReducedMotion } from '../lib/use-reduced-motion';
-import { instrumentMark } from '../lib/instrument-mark';
 import { PnlText } from './pnl-text';
 import { splitPips } from '../lib/price';
 import { groupDigits } from '../lib/format';
@@ -66,57 +67,14 @@ export function InstrumentBadge({
   code: string;
   size?: number;
 }): React.ReactElement {
-  const mark = instrumentMark(code);
-  if (mark.flags !== undefined) {
-    // A pair: the base's flag, and the quote's tucked under its corner.
-    const big = Math.round(size * 0.7);
-    const small = Math.round(size * 0.54);
-    return (
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={{ width: size, height: size }}
-      >
-        {/* The quote's flag first, so the base's sits over it, in front. */}
-        <View
-          style={[
-            styles.flag,
-            styles.flagQuote,
-            { width: small, height: small, borderRadius: small / 2 },
-          ]}
-        >
-          <Text style={{ fontSize: small * 0.82, lineHeight: small }}>{mark.flags[1]}</Text>
-        </View>
-        <View style={[styles.flag, { width: big, height: big, borderRadius: big / 2 }]}>
-          <Text style={{ fontSize: big * 0.82, lineHeight: big }}>{mark.flags[0]}</Text>
-        </View>
-      </View>
-    );
-  }
+  // Drawn flags and struck coins, the same as the web's; see instrument-art.tsx.
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        backgroundColor: `${mark.color}26`,
-        borderWidth: 1,
-        borderColor: `${mark.color}66`,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
+      style={{ width: size, height: size }}
     >
-      <Text
-        style={{
-          fontFamily: theme.font.heavy,
-          color: mark.color,
-          fontSize: mark.glyph.length > 1 ? size * 0.34 : size * 0.44,
-        }}
-      >
-        {mark.glyph}
-      </Text>
+      <InstrumentArt code={code} size={size} />
     </View>
   );
 }
@@ -503,12 +461,15 @@ export function Input({
 export function Empty({
   message,
   icon,
+  art,
   hint,
   action,
 }: {
   message: string;
   /** A glyph above the message, for an empty list that is a state rather than a wait. */
   icon?: IconName;
+  /** A drawing of what would be here, in place of the glyph (`EmptyArtwork`). */
+  art?: EmptyArt;
   /** A sentence under it: what would fill this. */
   hint?: string;
   /** The step that would fill it. */
@@ -516,12 +477,21 @@ export function Empty({
 }): React.ReactElement {
   return (
     <View style={styles.empty}>
-      {icon === undefined ? null : (
+      {art !== undefined ? (
+        <View style={{ marginBottom: theme.spacing(1) }}>
+          <EmptyArtwork art={art} />
+        </View>
+      ) : icon === undefined ? null : (
         <View style={styles.emptyIcon}>
           <Icon name={icon} size={26} color={theme.colors.textMuted} />
         </View>
       )}
-      <Text style={[styles.emptyText, icon === undefined ? null : styles.emptyTitle]}>
+      <Text
+        style={[
+          styles.emptyText,
+          icon === undefined && art === undefined ? null : styles.emptyTitle,
+        ]}
+      >
         {message}
       </Text>
       {hint === undefined ? null : <Text style={styles.emptyHint}>{hint}</Text>}
@@ -693,18 +663,6 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.label,
     marginTop: theme.spacing(0.5),
   },
-  flag: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.colors.surfaceRaised,
-    borderWidth: 1.5,
-    borderColor: theme.colors.surface,
-  },
-  flagQuote: { top: undefined, left: undefined, right: 0, bottom: 0 },
   tile: {
     flex: 1,
     overflow: 'hidden',

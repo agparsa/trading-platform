@@ -1086,3 +1086,28 @@ the same bar: dark sell/negative `#FF6369`; light warning `#9A3A06`; and the
 light theme's brand letters darkened to blue `#1D4ED8`, coral `#C2272E`, amber
 `#9A4A06`, teal `#0B6F66`, violet `#6D28D9`. They are in `lib/theme.ts` and
 reach the phone in 1.10.1.
+
+## Drawn instrument marks, empty-state drawings, larger captions (1.11.0)
+
+- **Instrument marks** (`components/instrument-art.tsx`) are drawn with
+  `react-native-svg`, the same drawings as the web's:
+  - a currency pair is two simplified national flags in discs on the
+    diagonal, cut apart by a thin ring;
+  - a metal or a coin is a struck disc with a sheen and its symbol.
+
+  They replace emoji flags, which every phone maker draws differently, and
+  which some Android builds show as two letters. `InstrumentBadge` keeps its
+  name and size, so no screen changed.
+
+- **Empty lists** take `art` on `Empty` (`components/empty-art.tsx`):
+  positions, orders, history, alerts, search, inbox. Each is a line drawing
+  with one stroke in the signal colour. The strokes draw in once, staggered,
+  and appear at once with reduce motion on. Loading states keep plain text.
+  Used on:
+  - Trade (no positions);
+  - Orders;
+  - History;
+  - Today;
+  - Notifications;
+  - a Quotes search with no match.
+- **Type**: `caption` is 12 (was 11), the same floor as the web's.

@@ -93,7 +93,7 @@ export function TodayTrades(): React.ReactElement {
             <Empty message={t('common.loading')} />
           ) : (
             <Empty
-              icon="history"
+              art="history"
               message={t('today.none')}
               hint={t('today.noneHint')}
               action={{
