@@ -194,6 +194,22 @@ export function Terminal() {
     setShortcut({ action, at: Date.now() });
   }, []);
   useTradingShortcuts(preferences, onShortcut);
+  /**
+   * A keystroke nobody took expires after a frame.
+   *
+   * Panels take a shortcut in their effects, which run before this one, so by
+   * the next frame every panel that wanted it has had it. One that nobody
+   * wanted used to wait for whatever came next: an Escape pressed with nothing
+   * open stayed pending, and dismissed the next close confirmation the moment
+   * it appeared — a question answered before it was asked.
+   */
+  useEffect(() => {
+    if (shortcut === null) return;
+    const frame = requestAnimationFrame(() =>
+      setShortcut((current) => (current?.at === shortcut.at ? null : current)),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [shortcut]);
   // Stable, so the ticket's effect does not re-run on every terminal render.
   const clearStaged = useCallback(() => setStaged(null), []);
 

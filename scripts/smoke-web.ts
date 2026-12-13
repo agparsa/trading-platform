@@ -2157,6 +2157,42 @@ async function main(): Promise<void> {
      * disagrees with the book.
      */
     {
+      /**
+       * The stop-and-target box at a desktop width: it opens beside the chip
+       * that was clicked — inside the chart, its right edge at the chip's —
+       * and Escape puts it away without sending anything.
+       */
+      const deskChip = page.getByTestId('position-chip').first();
+      if ((await deskChip.count()) > 0) {
+        await deskChip.getByTestId('position-chip-toggle').click();
+        const box = page.getByTestId('sltp-editor');
+        await box.waitFor({ timeout: 5_000 });
+        await page.waitForTimeout(300);
+        await screenshot(page, 'terminal-sltp-editor-desk');
+        const chipBox = await deskChip.boundingBox();
+        const editorBox = await box.boundingBox();
+        const chartBox = await page.getByTestId('position-chips').boundingBox();
+        const beside =
+          chipBox !== null &&
+          editorBox !== null &&
+          chartBox !== null &&
+          Math.abs(chipBox.x + chipBox.width - (editorBox.x + editorBox.width)) < 2 &&
+          editorBox.y >= chartBox.y - 1 &&
+          editorBox.y + editorBox.height <= chartBox.y + chartBox.height + 1 &&
+          editorBox.width <= 260;
+        await box.getByTestId('sltp-sl').focus();
+        await page.keyboard.press('Escape');
+        const dismissed = await box
+          .waitFor({ state: 'detached', timeout: 3_000 })
+          .then(() => true)
+          .catch(() => false);
+        ok(
+          beside && dismissed,
+          'the stop-and-target box opens beside its chip, inside the chart, and Escape closes it',
+          `chip ${JSON.stringify(chipBox)} box ${JSON.stringify(editorBox)} dismissed ${String(dismissed)}`,
+        );
+      }
+
       await page.setViewportSize({ width: 390, height: 844 });
       const phone = page.getByTestId('phone');
       const shown = await phone
@@ -2256,6 +2292,8 @@ async function main(): Promise<void> {
           .waitFor({ timeout: 5_000 })
           .then(() => true)
           .catch(() => false);
+        await page.waitForTimeout(300);
+        await screenshot(page, 'terminal-sltp-editor');
         const row = () => prisma.position.findUniqueOrThrow({ where: { id: positionId } });
         const before = await row();
         const kind = before.stopLoss === null ? 'sl' : before.takeProfit === null ? 'tp' : null;

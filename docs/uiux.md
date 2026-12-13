@@ -518,6 +518,36 @@ arrangement (`--text-*`, above).
 - Labels across the terminal are sentence case; the tracked all-caps labels are
   gone.
 
+## 4d. The stop-and-target box on the chart
+
+Clicking a position's chip on the chart opens its stop-and-target box **beside
+the chip**. It opens below the chip, or above it when there is no room, and
+stays inside the chart. It used to open in the chart's lower corner, far from
+the line that was clicked. It is 240px wide and is drawn above the one-click
+panel. It holds:
+
+- **A header:** side and volume as a tag, the entry price, live P&L, and ×.
+- **One row per level:** a tag in the line's own colour (red SL, blue TP), the
+  price between − and +, and × to remove the level (or + to add one). The − and
+  - buttons move the price one tick. The arrow keys do the same in the field.
+    Steps use exact decimal arithmetic and snap to the tick grid
+    (`lib/price-step.ts`, tested).
+- **One result line:** what the position makes or loses at the stop and at the
+  target, and the R:R.
+- **A footer:** close half and close on the left, Save on the right. Enter
+  saves and Escape closes.
+
+It opens with a 140ms pop from the chip's corner, which does not play under
+reduced motion. The smoke walk checks at 1440px that the box is beside its chip
+and inside the chart, and that Escape closes it.
+
+**A bug found on the way.** The shortcut listener and React both listen on the
+document, so an Escape typed into the box also reached the shortcut system.
+With nothing waiting for it, that Escape stayed pending and dismissed the
+**next** close confirmation the moment it appeared. A trader could hit this
+too: an Escape pressed with nothing open, then the next "Close?" vanished.
+`terminal.tsx` now expires a shortcut that no panel takes after one frame.
+
 ## 5. What Phase 6 does not deliver
 
 Stated rather than stubbed. None of this is built:

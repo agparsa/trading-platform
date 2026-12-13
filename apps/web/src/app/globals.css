@@ -407,3 +407,30 @@ summary {
     transition: none;
   }
 }
+
+/*
+ * The stop-and-target box opens from the chip it belongs to: a short scale
+ * from its upper right, where the chip is. It answers the click; nothing else
+ * in the terminal pops.
+ */
+@keyframes tp-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.tp-pop-in {
+  transform-origin: top right;
+  animation: tp-pop-in 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-pop-in {
+    animation: none;
+  }
+}

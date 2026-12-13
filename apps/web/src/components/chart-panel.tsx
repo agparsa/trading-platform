@@ -1,7 +1,15 @@
 'use client';
 
 import { PnlValue } from './pnl-value';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   CandlestickSeries,
   createChart,
@@ -57,8 +65,9 @@ import {
   useModifyPosition,
 } from '@/lib/queries';
 import { barKey, useRealtime } from '@/lib/realtime-store';
-import { EmptyState, inputClass } from './primitives';
+import { EmptyState } from './primitives';
 import { useT } from '@/lib/use-locale';
+import { stepPrice } from '@/lib/price-step';
 import { useExplain } from '@/lib/error-words';
 import { useStale } from '@/lib/use-stale';
 import { useToasts } from '@/lib/toasts';
@@ -437,6 +446,8 @@ function Candles({
    * position.
    */
   const [editing, setEditing] = useState<{ positionId: string; edit: LevelEdit } | null>(null);
+  /** Where the edited position's chip is on screen; the editor opens beside it. */
+  const [anchor, setAnchor] = useState<ChipAnchor | null>(null);
   const editedPosition = editing === null ? undefined : byId[editing.positionId];
   // A position that has gone takes its editor with it.
   const edit = editedPosition === undefined ? null : (editing?.edit ?? null);
@@ -929,6 +940,7 @@ function Candles({
         revision={bars}
         editingId={editedPosition?.id ?? null}
         onOpen={openEditor}
+        onAnchor={setAnchor}
       />
       {editedPosition === undefined || edit === null ? null : (
         <LevelEditor
@@ -940,6 +952,7 @@ function Candles({
           reference={quote?.bid ?? editedPosition.currentPrice}
           accountId={accountId}
           currency={currency}
+          anchor={anchor}
           onChange={(next) => setEditing({ positionId: editedPosition.id, edit: next })}
           onDone={() => setEditing(null)}
         />
@@ -955,6 +968,12 @@ function Candles({
       )}
     </div>
   );
+}
+
+/** A position chip's place on the chart: its centre line, and its gap from the right edge. */
+interface ChipAnchor {
+  y: number;
+  right: number;
 }
 
 interface DragState {
@@ -1158,7 +1177,10 @@ function PositionChips({
   revision,
   editingId,
   onOpen,
+  onAnchor,
 }: {
+  /** Where the edited position's chip sits, for the editor to open beside it. */
+  onAnchor: (anchor: ChipAnchor | null) => void;
   /** Changes when the bars do, so the chips follow the rescaled axis. */
   revision: unknown;
   chartRef: React.RefObject<IChartApi | null>;
@@ -1212,6 +1234,11 @@ function PositionChips({
       chart.unsubscribeCrosshairMove(place);
     };
   }, [chartRef, seriesRef, positions, revision]);
+
+  const editingY = editingId === null ? null : (places[editingId] ?? null);
+  useEffect(() => {
+    onAnchor(editingY === null ? null : { y: editingY, right: scale + 8 });
+  }, [editingY, scale, onAnchor]);
 
   return (
     <div
@@ -1361,18 +1388,23 @@ function useCloser(accountId: string | null, t: ReturnType<typeof useT>) {
 }
 
 /**
- * A position's stop and target, in a small box at the chart's lower corner —
- * where the oldest bars are, not the newest, and away from the toasts,
- * which on a phone arrive at the top.
+ * A position's stop and target, in a compact box that opens beside the
+ * position's chip on the chart — where the trader clicked, not in a corner
+ * across the screen. It sits below the chip, or above it when there is no
+ * room, and never leaves the chart.
  *
- * Side, size and entry; a field each for SL and TP with what the position
- * would make or lose there; Save and Cancel; and closing, whole or half. The
- * fields and the chart's lines are one value: typing moves the line, dragging
- * the line fills the field. Nothing is sent until Save, which sends both in
- * one request and closes the box only when the server has answered and the
- * position list holds the new values; a refusal keeps the box open with the
- * server's reason. A value the engine would refuse is caught before sending,
- * by the engine's own rule.
+ * One row per level, as trading platforms draw them: a tag in the line's own
+ * colour (red stop, blue target), the price with − and + that move it one tick
+ * (and the arrow keys, in the field), and × to remove it or + to add one. Under
+ * the rows, one line says what the position would make or lose at each and the
+ * reward-to-risk; then closing, whole or half, and Save. Enter saves, Escape
+ * closes.
+ *
+ * The fields and the chart's lines are one value: typing moves the line,
+ * dragging the line fills the field. Nothing is sent until Save, which sends
+ * both in one request and closes the box only when the server has answered; a
+ * refusal keeps the box open with the server's reason. A value the engine
+ * would refuse is caught before sending, by the engine's own rule.
  */
 function LevelEditor({
   position,
@@ -1382,6 +1414,7 @@ function LevelEditor({
   reference,
   accountId,
   currency,
+  anchor,
   onChange,
   onDone,
 }: {
@@ -1392,6 +1425,8 @@ function LevelEditor({
   reference: string | null;
   accountId: string | null;
   currency: string;
+  /** The chip it belongs to; null when the chip is off the visible range. */
+  anchor: ChipAnchor | null;
   onChange: (edit: LevelEdit) => void;
   onDone: () => void;
 }) {
@@ -1399,6 +1434,7 @@ function LevelEditor({
   const modify = useModifyPosition(accountId);
   const explain = useExplain();
   const closer = useCloser(accountId, t);
+  const pnl = useRealtime((state) => state.pnl[position.id]?.floatingPnl ?? null);
   const [serverError, setServerError] = useState<string | null>(null);
   const errors = editErrors(spec, position, edit, reference);
   const invalid = errors.stopLoss !== null || errors.takeProfit !== null;
@@ -1415,6 +1451,28 @@ function LevelEditor({
         )
       : null;
 
+  /**
+   * Placed beside the chip once its own height is known: below the chip when
+   * it fits, otherwise above, and clamped inside the chart either way.
+   */
+  const box = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const element = box.current;
+    const frame = element?.offsetParent as HTMLElement | null | undefined;
+    if (element === null || frame === null || frame === undefined || anchor === null) {
+      setTop((now) => (now === null ? now : null));
+      return;
+    }
+    const height = element.offsetHeight;
+    const room = frame.clientHeight;
+    const below = anchor.y + 18;
+    const above = anchor.y - 18 - height;
+    const wanted = below + height <= room - 8 ? below : above;
+    const next = Math.max(8, Math.min(wanted, room - height - 8));
+    setTop((now) => (now === next ? now : next));
+  });
+
   const save = () => {
     if (!dirty || invalid || saving) return;
     setServerError(null);
@@ -1427,7 +1485,12 @@ function LevelEditor({
       });
   };
 
-  const field = (kind: 'stopLoss' | 'takeProfit') => {
+  const outcomeOf = (kind: 'stopLoss' | 'takeProfit'): string | null => {
+    const text = edit[kind].trim();
+    return text === '' || errors[kind] !== null ? null : outcomeAt(position, spec, text, currency);
+  };
+
+  const row = (kind: 'stopLoss' | 'takeProfit') => {
     const label = kind === 'stopLoss' ? 'SL' : 'TP';
     const text = edit[kind];
     const raw = errors[kind];
@@ -1439,38 +1502,80 @@ function LevelEditor({
         : raw?.startsWith('Must be a multiple') === true
           ? t('chart.offGrid', { tick: spec.tickSize })
           : raw;
-    const outcome =
-      text.trim() === '' || raw !== null ? null : outcomeAt(position, spec, text.trim(), currency);
     const id = `edit-${kind}-${position.id}`;
+    const empty = text.trim() === '';
+    const step = (direction: 1 | -1) => {
+      const next = stepPrice(text, spec.tickSize, direction);
+      if (next === null) return;
+      setServerError(null);
+      onChange({ ...edit, [kind]: next });
+    };
+    const stepButton =
+      'flex w-6 shrink-0 items-center justify-center text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text disabled:opacity-30';
     return (
       <div>
-        <div className="flex items-center gap-1">
-          <label htmlFor={id} className="w-7 shrink-0 text-label text-terminal-muted">
+        <div className="flex items-center gap-1.5">
+          <label
+            htmlFor={id}
+            className={cn(
+              'w-7 shrink-0 rounded py-0.5 text-center text-label font-semibold',
+              kind === 'stopLoss'
+                ? 'bg-terminal-short/15 text-terminal-short'
+                : 'bg-terminal-profit/15 text-terminal-profit',
+            )}
+          >
             {label}
           </label>
-          <input
-            id={id}
+          <div
             className={cn(
-              inputClass,
-              'numeric min-w-0 flex-1 px-1.5 py-1 text-caption',
-              error !== null && 'border-terminal-short',
+              'flex h-7 min-w-0 flex-1 items-stretch overflow-hidden rounded border bg-terminal-bg focus-within:border-terminal-accent',
+              error !== null ? 'border-terminal-short' : 'border-terminal-border',
             )}
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="—"
-            value={text}
-            disabled={saving}
-            aria-invalid={error !== null}
-            onChange={(event) => {
-              setServerError(null);
-              onChange({ ...edit, [kind]: event.target.value });
-            }}
-            data-testid={`sltp-${label.toLowerCase()}`}
-          />
-          {text.trim() === '' ? (
+          >
             <button
               type="button"
-              className="min-h-7 min-w-7 rounded border border-dashed border-terminal-border text-terminal-text"
+              className={cn(stepButton, 'border-e border-terminal-border')}
+              aria-label={t('chart.tickDown', { label })}
+              disabled={saving || empty}
+              onClick={() => step(-1)}
+            >
+              −
+            </button>
+            <input
+              id={id}
+              className="numeric min-w-0 flex-1 bg-transparent px-1.5 text-center text-caption text-terminal-text outline-none"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="—"
+              value={text}
+              disabled={saving}
+              aria-invalid={error !== null}
+              onChange={(event) => {
+                setServerError(null);
+                onChange({ ...edit, [kind]: event.target.value });
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  step(event.key === 'ArrowUp' ? 1 : -1);
+                }
+              }}
+              data-testid={`sltp-${label.toLowerCase()}`}
+            />
+            <button
+              type="button"
+              className={cn(stepButton, 'border-s border-terminal-border')}
+              aria-label={t('chart.tickUp', { label })}
+              disabled={saving || empty}
+              onClick={() => step(1)}
+            >
+              +
+            </button>
+          </div>
+          {empty ? (
+            <button
+              type="button"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-dashed border-terminal-border text-terminal-text transition-colors hover:border-terminal-accent hover:text-terminal-accent"
               aria-label={t('chart.addLevel', { label })}
               disabled={saving}
               onClick={() => {
@@ -1489,7 +1594,7 @@ function LevelEditor({
           ) : (
             <button
               type="button"
-              className="min-h-7 min-w-7 rounded border border-terminal-border text-terminal-muted"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-short"
               aria-label={t('chart.removeLevel', { label })}
               disabled={saving}
               onClick={() => onChange({ ...edit, [kind]: '' })}
@@ -1498,85 +1603,105 @@ function LevelEditor({
             </button>
           )}
         </div>
-        {error !== null ? (
+        {error === null ? null : (
           <p className="ms-8 mt-0.5 text-micro text-terminal-short">{error}</p>
-        ) : outcome !== null ? (
-          <p className={cn('numeric ms-8 mt-0.5 text-micro', toneClass[toneOf(outcome)])}>
-            {signedMoney(outcome, currency)}
-          </p>
-        ) : null}
+        )}
       </div>
     );
   };
 
+  const atStop = outcomeOf('stopLoss');
+  const atTarget = outcomeOf('takeProfit');
+  const placed = anchor !== null && top !== null;
+
   return (
     <div
+      ref={box}
       role="dialog"
       aria-label={t('chart.editLevels', { symbol: position.symbol })}
-      className="absolute bottom-2 start-2 z-20 w-56 rounded-md border border-terminal-border bg-terminal-surface/95 p-2 text-caption shadow-lg shadow-black/40 backdrop-blur-sm"
+      className={cn(
+        'tp-pop-in absolute z-30 w-60 rounded-lg border border-terminal-border bg-terminal-surface text-caption shadow-xl shadow-black/40',
+        placed ? null : 'bottom-2 start-2',
+      )}
+      style={placed ? { top, right: anchor.right } : undefined}
       data-testid="sltp-editor"
       onPointerDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          onDone();
+        } else if (event.key === 'Enter') {
+          event.preventDefault();
+          save();
+        }
+      }}
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="numeric">
-          <span
-            className={cn(
-              'font-medium',
-              position.side === 'BUY' ? 'text-terminal-long' : 'text-terminal-short',
-            )}
-          >
-            {t(position.side === 'BUY' ? 'ticket.side.BUY' : 'ticket.side.SELL')} {position.volume}
-          </span>
-          <span className="text-terminal-muted"> @ {position.entryPrice}</span>
+      <div className="flex items-center gap-2 border-b border-terminal-border px-2.5 py-1.5">
+        <span
+          className={cn(
+            'numeric rounded px-1.5 py-0.5 text-label font-semibold',
+            position.side === 'BUY'
+              ? 'bg-terminal-long/15 text-terminal-long'
+              : 'bg-terminal-short/15 text-terminal-short',
+          )}
+        >
+          {t(position.side === 'BUY' ? 'ticket.side.BUY' : 'ticket.side.SELL')} {position.volume}
         </span>
+        <span className="numeric min-w-0 flex-1 truncate text-terminal-muted">
+          @ {position.entryPrice}
+        </span>
+        <PnlValue value={pnl} currency={currency} className="font-medium" />
         <button
           type="button"
-          className="min-h-7 min-w-7 text-terminal-muted hover:text-terminal-text"
+          className="-me-1 flex h-6 w-6 items-center justify-center rounded text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
           aria-label={t('wallet.cancel')}
           onClick={onDone}
+          data-testid="sltp-cancel"
         >
           ×
         </button>
       </div>
-      <div className="space-y-1.5">
-        {field('stopLoss')}
-        {field('takeProfit')}
+
+      <div className="space-y-1.5 px-2.5 pt-2">
+        {row('stopLoss')}
+        {row('takeProfit')}
       </div>
-      {shape === null ? null : (
-        <p className="numeric mt-1 text-micro text-terminal-muted">R:R {shape.ratio}</p>
+
+      {atStop === null && atTarget === null ? null : (
+        <div className="numeric mx-2.5 mt-2 flex items-center justify-between gap-2 rounded bg-terminal-bg px-2 py-1 text-label">
+          {atStop === null ? (
+            <span />
+          ) : (
+            <span title={t('chart.atStop')} className={toneClass[toneOf(atStop)]}>
+              {signedMoney(atStop, currency)}
+            </span>
+          )}
+          {shape === null ? null : <span className="text-terminal-muted">R:R {shape.ratio}</span>}
+          {atTarget === null ? (
+            <span />
+          ) : (
+            <span title={t('chart.atTarget')} className={toneClass[toneOf(atTarget)]}>
+              {signedMoney(atTarget, currency)}
+            </span>
+          )}
+        </div>
       )}
+
       {serverError === null ? null : (
-        <p className="mt-1 text-micro text-terminal-short" role="alert" data-testid="sltp-error">
+        <p
+          className="mx-2.5 mt-1.5 text-micro text-terminal-short"
+          role="alert"
+          data-testid="sltp-error"
+        >
           {serverError}
         </p>
       )}
-      <div className="mt-2 grid grid-cols-2 gap-1">
-        <button
-          type="button"
-          className="min-h-8 rounded border border-terminal-border text-terminal-text"
-          onClick={onDone}
-          disabled={saving}
-          data-testid="sltp-cancel"
-        >
-          {t('wallet.cancel')}
-        </button>
-        <button
-          type="button"
-          className="min-h-8 rounded bg-terminal-accent font-medium text-terminal-bg disabled:opacity-40"
-          onClick={save}
-          disabled={!dirty || invalid || saving}
-          data-testid="sltp-save"
-        >
-          {saving ? t('chart.saving') : t('chart.save')}
-        </button>
-      </div>
-      <div className="mt-1 grid grid-cols-2 gap-1 border-t border-terminal-border pt-1">
-        {half === null ? (
-          <span />
-        ) : (
+
+      <div className="mt-2 flex items-center gap-1 border-t border-terminal-border px-1.5 py-1.5">
+        {half === null ? null : (
           <button
             type="button"
-            className="min-h-8 rounded text-terminal-text disabled:opacity-40"
+            className="rounded px-2 py-1 text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text disabled:opacity-40"
             disabled={closer.closing.has(position.id)}
             onClick={() => closer.close(position, half)}
             data-testid="position-chip-half"
@@ -1586,12 +1711,22 @@ function LevelEditor({
         )}
         <button
           type="button"
-          className="min-h-8 rounded text-terminal-short disabled:opacity-40"
+          className="rounded px-2 py-1 text-terminal-short transition-colors hover:bg-terminal-short/10 disabled:opacity-40"
           disabled={closer.closing.has(position.id)}
           onClick={() => closer.close(position, null)}
           data-testid="position-chip-close"
         >
           {closer.closing.has(position.id) ? t('chart.closing') : t('pos.close')}
+        </button>
+        <span className="flex-1" />
+        <button
+          type="button"
+          className="rounded px-3 py-1 font-semibold transition-colors enabled:bg-terminal-accent enabled:text-terminal-bg enabled:hover:opacity-90 disabled:bg-terminal-raised disabled:text-terminal-muted"
+          onClick={save}
+          disabled={!dirty || invalid || saving}
+          data-testid="sltp-save"
+        >
+          {saving ? t('chart.saving') : t('chart.save')}
         </button>
       </div>
     </div>
