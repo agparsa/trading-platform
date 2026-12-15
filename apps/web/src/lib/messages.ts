@@ -366,6 +366,9 @@ export const en = {
   'pos.margin': 'Margin',
   'pos.commTitle': 'Opening commission already charged',
   'pos.comm': 'Comm.',
+  'pos.pts': 'Pts',
+  'pos.ptsTitle':
+    'Points the price has moved for this position since entry; negative is against it',
   'pos.pnl': 'P&L',
   'pos.netPnl': 'Net P&L',
   'pos.noMatch': 'Nothing matches “{filter}”. Esc clears the filter.',
@@ -1355,6 +1358,8 @@ export const fa: Messages = {
   'pos.margin': 'مارجین',
   'pos.commTitle': 'کارمزد بازکردن که دریافت شده است',
   'pos.comm': 'کارمزد',
+  'pos.pts': 'پوینت',
+  'pos.ptsTitle': 'چند پوینت قیمت از ورود به نفع این پوزیشن حرکت کرده؛ منفی یعنی خلاف آن',
   'pos.pnl': 'سود/زیان',
   'pos.netPnl': 'سود/زیان خالص',
   'pos.noMatch': 'چیزی با «{filter}» جور نیست. Esc فیلتر را پاک می‌کند.',

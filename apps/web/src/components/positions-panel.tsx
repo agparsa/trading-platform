@@ -24,6 +24,7 @@ import {
   type SymbolRow,
 } from '@/lib/queries';
 import { useRealtime } from '@/lib/realtime-store';
+import { pointsInFavour } from '@/lib/points';
 import { OPEN_POSITION_COLUMNS, filterPositions, openPositionRow } from '@/lib/positions-view';
 import { BOOK_SORTS, pickBook, sortBook, type BookSort } from '@/lib/book-view';
 import { ShortcutAction, needsConfirmation } from '@/lib/shortcuts';
@@ -431,6 +432,9 @@ export function PositionsPanel({
               <th className="px-2 py-1.5 text-end font-medium">{t('col.volume')}</th>
               <th className="px-2 py-1.5 text-end font-medium">{t('col.entry')}</th>
               <th className="px-2 py-1.5 text-end font-medium">{t('col.current')}</th>
+              <th className="px-2 py-1.5 text-end font-medium" title={t('pos.ptsTitle')}>
+                {t('pos.pts')}
+              </th>
               <th className="px-2 py-1.5 text-end font-medium">{t('col.sl')}</th>
               <th className="px-2 py-1.5 text-end font-medium">{t('col.tp')}</th>
               <th className="px-2 py-1.5 text-end font-medium" title={t('pos.marginTitle')}>
@@ -449,7 +453,7 @@ export function PositionsPanel({
           <tbody>
             {shown.length === 0 ? (
               <tr>
-                <td colSpan={16} className="px-3 py-3 text-caption text-terminal-muted">
+                <td colSpan={17} className="px-3 py-3 text-caption text-terminal-muted">
                   {t('pos.noMatch', { filter: filter.trim() })}
                 </td>
               </tr>
@@ -466,6 +470,8 @@ export function PositionsPanel({
               const netPnl = live?.netPnl ?? fallback?.netPnl ?? null;
               const current = live?.currentPrice ?? fallback?.currentPrice ?? position.currentPrice;
               const stale = live?.stale ?? fallback?.stale ?? false;
+              const points = pointsInFavour(position.side, position.entryPrice, current, precision);
+              const pointsText = points === null ? null : `${points > 0 ? '+' : ''}${points}`;
 
               return (
                 <Fragment key={position.id}>
@@ -504,6 +510,11 @@ export function PositionsPanel({
                       title={stale ? t('pos.stale') : undefined}
                     >
                       {formatPrice(current, precision)}
+                    </td>
+                    <td
+                      className={cn('numeric px-2 py-1.5 text-end', toneClass[toneOf(pointsText)])}
+                    >
+                      {pointsText ?? '—'}
                     </td>
                     <td className="numeric px-2 py-1.5 text-end text-terminal-muted">
                       {position.stopLoss === null ? '—' : formatPrice(position.stopLoss, precision)}
@@ -559,7 +570,7 @@ export function PositionsPanel({
                   </tr>
                   {editing === position.id ? (
                     <tr className="border-t border-terminal-border/60">
-                      <td colSpan={16} className="bg-terminal-bg px-3 py-3">
+                      <td colSpan={17} className="bg-terminal-bg px-3 py-3">
                         <PositionEditor
                           position={position}
                           spec={spec}

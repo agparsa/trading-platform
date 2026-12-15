@@ -568,6 +568,14 @@ not:
   chart, the bar in progress (`apps/web/src/components/bar-legend.tsx`). It does not catch
   the pointer, so dragging a level still works through it.
 
+- **Points in the positions table.** A Pts column after the current price
+  says how many points each position has moved in its own favour since entry,
+  signed and coloured (`pointsInFavour` in `apps/web/src/lib/points.ts`,
+  tested). It reads the same on every instrument and lot size, where money does
+  not.
+- **The phone layout's Sell and Buy** print the price the same way as the
+  ticket's, pips large (`apps/web/src/components/phone-terminal.tsx`).
+
 The quick-trade box's spread is in points now too, as the header's is: twelve
 points reads the same on a currency pair and on gold.
 
