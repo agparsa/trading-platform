@@ -1,20 +1,28 @@
 import type { Metadata, Viewport } from 'next';
+import '@fontsource/barlow/400.css';
+import '@fontsource/barlow/500.css';
+import '@fontsource/barlow/600.css';
+import '@fontsource/barlow/700.css';
+import '@fontsource/barlow/800.css';
+import '@fontsource/barlow-semi-condensed/500.css';
+import '@fontsource/barlow-semi-condensed/600.css';
+import '@fontsource/barlow-semi-condensed/700.css';
 import './globals.css';
 import { Providers } from './providers';
 import { THEME_BOOT_SCRIPT } from '@/lib/theme';
 import { LOCALE_BOOT_SCRIPT } from '@/lib/locale';
 
 export const metadata: Metadata = {
-  title: 'Trading Platform',
-  description: 'Professional trading terminal.',
+  title: 'GoTrade.io',
+  description: 'Trade the markets from your browser and your phone.',
 };
 
 export const viewport: Viewport = {
   // The browser's own chrome, per the system's scheme; the page's theme is
   // the trader's choice and set by the boot script below.
   themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#0b0e13' },
-    { media: '(prefers-color-scheme: light)', color: '#f4f6f9' },
+    { media: '(prefers-color-scheme: dark)', color: '#0f151d' },
+    { media: '(prefers-color-scheme: light)', color: '#edf1f5' },
   ],
   width: 'device-width',
   initialScale: 1,

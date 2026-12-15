@@ -9,6 +9,8 @@ import { RiskHierarchyService } from './risk-hierarchy.service';
 import { DevicesService } from '../devices/devices.service';
 import { RolesService } from '../permissions/roles.service';
 import { requireTenantId } from '@tp/tenancy';
+import { CacheInvalidationService } from '../common/cache/cache-invalidation.service';
+import { AUTH_USER_CACHE, authUserKey } from '../common/guards/bearer-auth.guard';
 
 /**
  * Reading and changing other people's accounts.
@@ -35,6 +37,7 @@ export class AdminService {
     private readonly roles: RolesService,
     private readonly hierarchy: RiskHierarchyService,
     private readonly devices: DevicesService,
+    private readonly cache: CacheInvalidationService,
   ) {}
 
   /**
@@ -173,6 +176,7 @@ export class AdminService {
     }
 
     await this.prisma.user.update({ where: { id: userId }, data: { isActive: active } });
+    await this.cache.invalidate(AUTH_USER_CACHE, authUserKey(requireTenantId(), userId));
     const sessionsEnded = active ? 0 : await this.sessions.revokeAll(userId);
 
     await this.audit.record({
@@ -332,6 +336,7 @@ export class AdminService {
     }
 
     await this.prisma.user.update({ where: { id: user.id }, data: { role: input.role } });
+    await this.cache.invalidate(AUTH_USER_CACHE, authUserKey(requireTenantId(), user.id));
     const sessionsEnded = await this.sessions.revokeAll(user.id);
 
     await this.audit.record({

@@ -1,5 +1,6 @@
 'use client';
 
+import { Logo, PRODUCT_NAME, Wordmark } from '@/components/brand';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { useSession } from '@/lib/session';
@@ -90,11 +91,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       <Sidebar
         brand={
           <Link href="/admin/overview" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-terminal-warning text-terminal-bg">
-              <NavIcon name="admin" className="h-[18px] w-[18px]" />
-            </span>
-            <span className="text-sm font-semibold tracking-tight text-terminal-text">
-              Administration
+            <Logo size={32} />
+            <span className="leading-tight">
+              <Wordmark name={PRODUCT_NAME} className="block text-base" />
+              <span className="block text-label font-semibold uppercase text-terminal-warning">
+                Administration
+              </span>
             </span>
           </Link>
         }

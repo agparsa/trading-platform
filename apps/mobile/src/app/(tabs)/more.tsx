@@ -1,13 +1,15 @@
+import { box, boxTitle } from '../../lib/surfaces';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
+import { AccountTypeBadge } from '../../components/account-type';
 import { Icon, type IconName } from '../../components/icons';
 import { useAccounts } from '../../lib/accounts';
 import { groupDigits } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import type { MessageKey } from '../../lib/messages';
 import { useSession } from '../../lib/session';
-import { theme } from '../../lib/theme';
+import { theme, themedStyles } from '../../lib/theme';
 
 interface Me {
   email: string;
@@ -85,27 +87,7 @@ export default function More(): React.ReactElement {
                 onPress={() => select(account.id)}
                 style={[styles.row, active ? styles.rowActive : null]}
               >
-                <View
-                  style={[
-                    styles.badge,
-                    {
-                      backgroundColor:
-                        account.type === 'LIVE' ? 'rgba(22,199,132,0.15)' : 'rgba(240,167,10,0.15)',
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.badgeText,
-                      {
-                        color:
-                          account.type === 'LIVE' ? theme.colors.positive : theme.colors.warning,
-                      },
-                    ]}
-                  >
-                    {account.type === 'LIVE' ? t('account.type.LIVE') : t('account.type.DEMO')}
-                  </Text>
-                </View>
+                <AccountTypeBadge type={account.type} small />
                 <Text style={styles.rowLabel}>
                   #{account.number} · {account.currency}
                 </Text>
@@ -140,17 +122,14 @@ export default function More(): React.ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: theme.colors.background },
   content: { padding: theme.spacing(2), gap: theme.spacing(1.5) },
   who: {
+    ...box(),
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing(1.5),
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
     padding: theme.spacing(2),
   },
   avatar: {
@@ -161,7 +140,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontFamily: theme.font.heavy, color: '#FFFFFF', fontSize: theme.type.title },
+  avatarText: {
+    fontFamily: theme.font.heavy,
+    color: theme.colors.onAccent,
+    fontSize: theme.type.title,
+  },
   name: { fontFamily: theme.font.heavy, color: theme.colors.text, fontSize: theme.type.title },
   email: {
     fontFamily: theme.font.regular,
@@ -170,10 +153,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   group: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
+    ...box(),
     overflow: 'hidden',
   },
   iconBox: {
@@ -185,14 +165,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   groupTitle: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
+    ...boxTitle(),
     paddingHorizontal: theme.spacing(2),
     paddingTop: theme.spacing(1.5),
-    paddingBottom: theme.spacing(0.5),
+    paddingBottom: theme.spacing(1),
     alignSelf: 'flex-start',
   },
+
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -212,6 +191,4 @@ const styles = StyleSheet.create({
   },
   balance: { fontFamily: theme.font.mono, color: theme.colors.text, fontSize: theme.type.body },
   check: { fontFamily: theme.font.regular, color: theme.colors.accent, fontSize: theme.type.body },
-  badge: { borderRadius: theme.radius.xs, paddingHorizontal: 8, paddingVertical: 4 },
-  badgeText: { fontFamily: theme.font.bold, fontSize: theme.type.caption },
-});
+}));

@@ -2,8 +2,9 @@ import { AccountPicker } from '../../components/account-picker';
 import { useAccounts } from '../../lib/accounts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { entrySideOf } from '@tp/financial-core';
-import { priceFromPoints, stepLots } from '../../lib/level-points';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { priceFromPoints, quickLots, stepLots } from '../../lib/level-points';
+import { fixPrice } from '../../lib/price';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import type { OrderSide } from '@tp/shared-types';
 import { useSession } from '../../lib/session';
@@ -17,8 +18,19 @@ import {
   restingSummary,
   type OrderKind,
 } from '../../lib/order-request';
-import { Button, Card, ErrorNote, Figure, Screen, Segmented } from '../../components/ui';
-import { theme } from '../../lib/theme';
+import {
+  Button,
+  Card,
+  ErrorNote,
+  Figure,
+  Input,
+  PipDigits,
+  Screen,
+  Segmented,
+} from '../../components/ui';
+import { fieldLabel, sunken } from '../../lib/surfaces';
+import { formatSigned, theme, themedStyles } from '../../lib/theme';
+import { groupDigits } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { refusalText } from '../../lib/messages';
 
@@ -37,6 +49,9 @@ interface OrderPreview {
   freeMarginBefore: string;
   freeMarginAfter: string;
   marginLevelAfter: string | null;
+  /** Price P&L if the stop / target were hit, before fees. Null when not given. */
+  atStopLoss: string | null;
+  atTakeProfit: string | null;
   wouldBeAccepted: boolean;
   violations: string[];
   warnings: string[];
@@ -87,6 +102,7 @@ export default function OrderTicket(): React.ReactElement {
   const { selected: account, error: accountError } = useAccounts();
   const [side, setSide] = useState<OrderSide>(askedSide === 'SELL' ? 'SELL' : 'BUY');
   const [volume, setVolume] = useState('0.10');
+  const [moreOpen, setMoreOpen] = useState(false);
   const [typedStopLoss, setStopLoss] = useState('');
   const [typedTakeProfit, setTakeProfit] = useState('');
   /**
@@ -118,6 +134,8 @@ export default function OrderTicket(): React.ReactElement {
   const [stopTrigger, setStopTrigger] = useState('');
   const [timeInForce, setTimeInForce] = useState<'GTC' | 'DAY'>('GTC');
   const [preview, setPreview] = useState<OrderPreview | null>(null);
+  /** The request the preview answered, so an answer to an older one is not shown as current. */
+  const [previewedFor, setPreviewedFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -164,6 +182,12 @@ export default function OrderTicket(): React.ReactElement {
     };
   }, [api, symbol]);
   const haveReference = reference !== null && decimals !== null;
+  /**
+   * Bumped when the trader goes to review: points are measured again from the
+   * price as it is then, not as it was when they were typed. Without it, a
+   * 500-point stop typed a minute earlier could sit 463 points from the fill.
+   */
+  const [anchoredAt, setAnchoredAt] = useState(0);
   useEffect(() => {
     const from = decimals === null ? null : referenceRef.current;
     const places = decimals ?? 0;
@@ -172,7 +196,7 @@ export default function OrderTicket(): React.ReactElement {
       takeProfit: priceFromPoints(takePoints, from, places, side, 'TAKE_PROFIT'),
       from,
     });
-  }, [stopPoints, takePoints, side, kind, restingPrice, haveReference, decimals]);
+  }, [stopPoints, takePoints, side, kind, restingPrice, haveReference, decimals, anchoredAt]);
   const stopLoss = levelUnit === 'points' ? (fromPoints.stopLoss ?? '') : typedStopLoss;
   const takeProfit = levelUnit === 'points' ? (fromPoints.takeProfit ?? '') : typedTakeProfit;
 
@@ -227,6 +251,21 @@ export default function OrderTicket(): React.ReactElement {
   );
   const restingProblem = restingFieldsProblem(kind, restingPrice, stopTrigger, t);
   /**
+   * What the stop and the target would make, from the server's preview of
+   * exactly this request. Market orders only: a resting order fills at its own
+   * price, not today's, so the same figure would describe a different trade.
+   */
+  const current = preview !== null && request !== null && previewedFor === JSON.stringify(request);
+  const outcome = (value: string | null | undefined): string | undefined =>
+    !current || kind !== 'MARKET' || value === null || value === undefined || preview === null
+      ? undefined
+      : t('ticket.ifHit', {
+          amount: formatSigned(groupDigits(value)),
+          currency: preview.accountCurrency,
+        });
+  const stopOutcome = outcome(preview?.atStopLoss);
+  const targetOutcome = outcome(preview?.atTakeProfit);
+  /**
    * Whether the ticket may go to review. A market order needs the preview's
    * yes; a resting one needs its prices, and a preview at all (no price means
    * the market is shut, where the server refuses it anyway) — not the
@@ -239,7 +278,9 @@ export default function OrderTicket(): React.ReactElement {
 
   const refreshPreview = useCallback(async () => {
     if (request === null) return;
+    const asked = JSON.stringify(request);
     try {
+      setPreviewedFor(asked);
       setPreview(
         await api.post<OrderPreview>('/orders/preview', request, {
           /**
@@ -345,7 +386,7 @@ export default function OrderTicket(): React.ReactElement {
                     styles.sideLabel,
                     {
                       color: chosen
-                        ? '#FFFFFF'
+                        ? theme.colors.onSide
                         : buy
                           ? theme.colors.positive
                           : theme.colors.negative,
@@ -355,11 +396,18 @@ export default function OrderTicket(): React.ReactElement {
                   {buy ? t('common.BUY') : t('common.SELL')}
                 </Text>
                 <Text
-                  style={[styles.sidePrice, { color: chosen ? '#FFFFFF' : theme.colors.text }]}
+                  style={[
+                    styles.sidePrice,
+                    { color: chosen ? theme.colors.onSide : theme.colors.text },
+                  ]}
                   numberOfLines={1}
                   adjustsFontSizeToFit
                 >
-                  {price ?? '—'}
+                  {price === null ? (
+                    '—'
+                  ) : (
+                    <PipDigits price={price} precision={decimals ?? undefined} />
+                  )}
                 </Text>
               </Pressable>
             );
@@ -404,6 +452,30 @@ export default function OrderTicket(): React.ReactElement {
               <Text style={styles.stepGlyph}>+</Text>
             </Pressable>
           </View>
+          {/* One press to a usual size, only the sizes this instrument trades. */}
+          {quickLots(step).length === 0 ? null : (
+            <View style={styles.quick}>
+              {quickLots(step).map((lots) => {
+                const on = volume.trim() !== '' && Number(volume) === Number(lots);
+                return (
+                  <Pressable
+                    key={lots}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('ticket.quickLots', { lots })}
+                    accessibilityState={{ selected: on }}
+                    onPress={() => setVolume(lots)}
+                    style={({ pressed }) => [
+                      styles.quickChip,
+                      on ? styles.quickChipOn : null,
+                      pressed ? { opacity: 0.7 } : null,
+                    ]}
+                  >
+                    <Text style={[styles.quickText, on ? styles.quickTextOn : null]}>{lots}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
           {kind === 'STOP_LIMIT' ? (
             <Field
               label={t('ticket.stopActivates')}
@@ -463,6 +535,8 @@ export default function OrderTicket(): React.ReactElement {
                 onChange={setStopLoss}
                 keyboard="decimal-pad"
                 placeholder={t('common.optional')}
+                outcome={stopOutcome}
+                tone="loss"
               />
               <Field
                 label={t('positions.takeProfit')}
@@ -470,6 +544,8 @@ export default function OrderTicket(): React.ReactElement {
                 onChange={setTakeProfit}
                 keyboard="decimal-pad"
                 placeholder={t('common.optional')}
+                outcome={targetOutcome}
+                tone="profit"
               />
             </>
           ) : (
@@ -480,7 +556,8 @@ export default function OrderTicket(): React.ReactElement {
                 onChange={setStopPoints}
                 keyboard="decimal-pad"
                 placeholder={t('common.optional')}
-                hint={pointsHint(stopPoints, fromPoints.stopLoss, fromPoints.from, t)}
+                hint={pointsHint(stopPoints, fromPoints.stopLoss, fromPoints.from, t, decimals)}
+                outcome={stopOutcome}
                 tone="loss"
               />
               <Field
@@ -489,7 +566,8 @@ export default function OrderTicket(): React.ReactElement {
                 onChange={setTakePoints}
                 keyboard="decimal-pad"
                 placeholder={t('common.optional')}
-                hint={pointsHint(takePoints, fromPoints.takeProfit, fromPoints.from, t)}
+                hint={pointsHint(takePoints, fromPoints.takeProfit, fromPoints.from, t, decimals)}
+                outcome={targetOutcome}
                 tone="profit"
               />
             </>
@@ -500,23 +578,36 @@ export default function OrderTicket(): React.ReactElement {
             position opens already trailing. Hidden when the firm switched
             trailing off; the server refuses one either way.
           */}
+          {/* The trail is the least used option: behind one press, and open
+              whenever it holds a value so a typed trail is never hidden. */}
           {trailingOffered ? (
-            <Field
-              label={t('ticket.trailing')}
-              value={trailing}
-              onChange={setTrailing}
-              keyboard="decimal-pad"
-              placeholder={t('common.optional')}
-            />
+            moreOpen || trailing.trim() !== '' ? (
+              <Field
+                label={t('ticket.trailing')}
+                value={trailing}
+                onChange={setTrailing}
+                keyboard="decimal-pad"
+                placeholder={t('common.optional')}
+              />
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setMoreOpen(true)}
+                style={({ pressed }) => [styles.more, pressed ? { opacity: 0.6 } : null]}
+              >
+                <Text style={styles.moreText}>+ {t('ticket.addTrailing')}</Text>
+              </Pressable>
+            )
           ) : null}
         </Card>
 
         {preview === null ? null : (
           <Card title={kind === 'MARKET' ? t('ticket.before') : t('ticket.atMarket')}>
-            <Figure label={t('ticket.symbol')} value={preview.symbol} />
+            <Figure label={t('ticket.symbol')} value={preview.symbol} text />
             <Figure
               label={t('ticket.side')}
               value={t(preview.side === 'BUY' ? 'common.BUY' : 'common.SELL')}
+              text
             />
             {/* The snapped volume, not what was typed. They differ whenever the
                 requested size is off the lot grid, and the ticket must show
@@ -590,7 +681,13 @@ export default function OrderTicket(): React.ReactElement {
             label={`${t('ticket.review')} · ${side === 'BUY' ? t('common.BUY') : t('common.SELL')}`}
             variant={side === 'BUY' ? 'buy' : 'danger'}
             disabled={!reviewable}
-            onPress={() => setConfirming(true)}
+            onPress={() => {
+              // The price as it is now, then the points measured from it.
+              void refreshPreview().then(() => {
+                if (levelUnit === 'points') setAnchoredAt((count) => count + 1);
+                setConfirming(true);
+              });
+            }}
           />
         )}
       </ScrollView>
@@ -604,13 +701,15 @@ function pointsHint(
   price: string | null,
   reference: string | null,
   t: ReturnType<typeof useT>,
+  decimals: number | null = null,
 ): string | undefined {
   if (points.trim() === '') return undefined;
   if (reference === null) return t('ticket.pointsNoPrice');
   if (price === null) return t('ticket.pointsBad');
-  return t('ticket.pointsAt', { price, from: reference });
+  return t('ticket.pointsAt', { price, from: fixPrice(reference, decimals ?? undefined) });
 }
 
+/** A ticket field: the app's `Input`, with the order's estimate under it. */
 function Field({
   label,
   value,
@@ -618,6 +717,7 @@ function Field({
   keyboard,
   placeholder,
   hint,
+  outcome,
   tone,
 }: {
   label: string;
@@ -627,39 +727,36 @@ function Field({
   placeholder?: string;
   /** A line under the field: what a points entry resolves to. */
   hint?: string | undefined;
+  /** What the order would make or lose at this level, from the server. */
+  outcome?: string | undefined;
   tone?: 'loss' | 'profit';
 }): React.ReactElement {
   return (
-    <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <TextInput
-        style={styles.input}
-        value={value}
-        onChangeText={onChange}
-        keyboardType={keyboard ?? 'default'}
-        accessibilityLabel={label}
-        placeholder={placeholder ?? ''}
-        placeholderTextColor={theme.colors.textMuted}
-      />
-      {hint === undefined ? null : (
-        <Text
-          style={[
-            styles.fieldHint,
-            tone === 'loss'
-              ? { color: theme.colors.negative }
-              : tone === 'profit'
-                ? { color: theme.colors.profit }
-                : null,
-          ]}
-        >
-          {hint}
-        </Text>
-      )}
-    </View>
+    <Input
+      label={label}
+      value={value}
+      onChange={onChange}
+      keyboard={keyboard ?? 'default'}
+      placeholder={placeholder ?? ''}
+      hint={hint}
+      {...(tone === undefined ? {} : { hintTone: tone })}
+      footer={
+        outcome === undefined ? null : (
+          <Text
+            style={[
+              styles.fieldOutcome,
+              { color: tone === 'loss' ? theme.colors.negative : theme.colors.profit },
+            ]}
+          >
+            {outcome}
+          </Text>
+        )
+      }
+    />
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   heading: {
     fontFamily: theme.font.bold,
     color: theme.colors.text,
@@ -681,38 +778,49 @@ const styles = StyleSheet.create({
   block: { marginBottom: theme.spacing(1.5) },
   kind: { flex: 1, marginHorizontal: theme.spacing(0.25) },
   field: { marginBottom: theme.spacing(1.25) },
-  fieldLabel: {
-    fontFamily: theme.font.semibold,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
-    marginBottom: theme.spacing(0.75),
+  fieldLabel: fieldLabel(),
+
+  quick: {
+    flexDirection: 'row',
+    gap: theme.spacing(1),
+    marginTop: theme.spacing(1),
+    marginBottom: theme.spacing(1.5),
   },
-  fieldHint: {
-    fontFamily: theme.font.regular,
+  quickChip: {
+    ...sunken(),
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: theme.control.sm,
+    borderRadius: theme.radius.pill,
+  },
+
+  quickChipOn: { borderColor: theme.colors.accent, backgroundColor: theme.colors.accentTint },
+  quickText: {
+    fontFamily: theme.font.mono,
     color: theme.colors.textMuted,
+    fontSize: theme.type.small,
+  },
+  quickTextOn: { fontFamily: theme.font.monoBold, color: theme.colors.accent },
+  more: { paddingVertical: theme.spacing(1), alignSelf: 'flex-start' },
+  moreText: {
+    fontFamily: theme.font.semibold,
+    color: theme.colors.accent,
+    fontSize: theme.type.small,
+  },
+  fieldOutcome: {
+    fontFamily: theme.font.semibold,
     fontSize: theme.type.label,
     marginTop: theme.spacing(0.5),
   },
-  input: {
-    fontFamily: theme.font.mono,
-    backgroundColor: theme.colors.surfaceSunken,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-    color: theme.colors.text,
-    fontSize: theme.type.body,
-    minHeight: theme.control.lg,
-    paddingHorizontal: theme.spacing(1.5),
-  },
+
   stepper: {
+    ...sunken(),
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.colors.surfaceSunken,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-    marginBottom: theme.spacing(1.5),
+    marginBottom: theme.spacing(1),
   },
+
   stepButton: {
     width: 56,
     minHeight: theme.control.lg,
@@ -740,4 +848,4 @@ const styles = StyleSheet.create({
     fontSize: theme.type.body,
     lineHeight: 22,
   },
-});
+}));

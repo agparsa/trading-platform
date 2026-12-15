@@ -23,6 +23,7 @@ import {
 } from '@/lib/queries';
 import { ACCOUNT_STATUS_WORDS, ACCOUNT_TYPE_WORDS } from '@/lib/server-words';
 import { useT } from '@/lib/use-locale';
+import { EmptyArtwork } from '@/components/empty-art';
 
 /** How often the dashboard re-reads the account's state; it has no socket. */
 const STATE_POLL_MS = 5_000;
@@ -394,9 +395,10 @@ function OpenPositions({
       ) : state === undefined ? (
         <p className="px-4 py-3 text-caption text-terminal-muted">{t('common.loading')}</p>
       ) : positions.length === 0 ? (
-        <p className="px-4 py-6 text-center text-caption text-terminal-muted">
-          {t('empty.positions')}
-        </p>
+        <div className="flex flex-col items-center px-4 py-6 text-center text-caption text-terminal-muted">
+          <EmptyArtwork art="positions" />
+          <p>{t('empty.positions')}</p>
+        </div>
       ) : (
         <div className="max-h-72 overflow-auto">
           <table className="w-full text-caption">
@@ -548,9 +550,10 @@ function RecentTrades({ accountId, currency }: { accountId: string | null; curre
       ) : trades.isPending && accountId !== null ? (
         <p className="px-4 py-3 text-caption text-terminal-muted">{t('common.loading')}</p>
       ) : recent.length === 0 ? (
-        <p className="px-4 py-6 text-center text-caption text-terminal-muted">
-          {t('empty.trades')}
-        </p>
+        <div className="flex flex-col items-center px-4 py-6 text-center text-caption text-terminal-muted">
+          <EmptyArtwork art="history" />
+          <p>{t('empty.trades')}</p>
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[34rem] text-caption">
@@ -605,9 +608,10 @@ function RecentNotices() {
       ) : notices.isPending ? (
         <p className="px-4 py-3 text-caption text-terminal-muted">{t('common.loading')}</p>
       ) : items.length === 0 ? (
-        <p className="px-4 py-6 text-center text-caption text-terminal-muted">
-          {t('dash.noNotices')}
-        </p>
+        <div className="flex flex-col items-center px-4 py-6 text-center text-caption text-terminal-muted">
+          <EmptyArtwork art="inbox" />
+          <p>{t('dash.noNotices')}</p>
+        </div>
       ) : (
         <ul className="divide-y divide-terminal-border/60">
           {items.map((item) => (

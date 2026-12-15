@@ -1,8 +1,8 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, type IconName } from '../../components/icons';
+import { AccountHeaderChip } from '../../components/account-type';
+import { Dock } from '../../components/dock';
+import type { IconName } from '../../components/icons';
 import { BackButton } from '../../components/ui';
 import { useT } from '../../lib/i18n';
 import type { MessageKey } from '../../lib/messages';
@@ -37,29 +37,25 @@ const HIDDEN: ReadonlyArray<{ name: string; title: MessageKey }> = [
 
 export default function TabsLayout(): React.ReactElement {
   const t = useT();
-  const insets = useSafeAreaInsets();
   return (
     <Tabs
       initialRouteName="market"
+      tabBar={(props) => (
+        <Dock {...props} tabs={VISIBLE.map((tab) => ({ ...tab, label: t(tab.title) }))} />
+      )}
       screenOptions={{
         headerStyle: { backgroundColor: theme.colors.background },
         headerTintColor: theme.colors.text,
         headerShadowVisible: false,
-        headerTitleStyle: { fontFamily: theme.font.heavy, fontSize: theme.type.heading },
-        headerTitleAlign: 'left',
-        tabBarStyle: {
-          backgroundColor: theme.colors.surface,
-          borderTopColor: theme.colors.border,
-          // Above the phone's own navigation bar, not under it: the app draws
-          // edge to edge, so the bar adds the system inset itself.
-          height: 60 + insets.bottom,
-          paddingTop: 6,
-          paddingBottom: Math.max(insets.bottom, 6),
+        headerTitleStyle: {
+          fontFamily: theme.font.bold,
+          fontSize: theme.type.heading + 2,
+          letterSpacing: -0.2,
         },
-        tabBarActiveTintColor: theme.colors.accent,
-        tabBarInactiveTintColor: theme.colors.textFaint,
-        tabBarLabelStyle: { fontFamily: theme.font.semibold, fontSize: theme.type.caption },
+        headerTitleAlign: 'left',
         sceneStyle: { backgroundColor: theme.colors.background },
+        // Demo or live, and which account, on every tab.
+        headerRight: () => <AccountHeaderChip />,
       }}
     >
       {VISIBLE.map((tab) => (
@@ -68,22 +64,6 @@ export default function TabsLayout(): React.ReactElement {
           name={tab.name}
           options={{
             title: t(tab.title),
-            // The active tab sits on a pill of the accent, so where you are is
-            // a shape, not only a colour.
-            tabBarIcon: ({ color, focused }) => (
-              <View
-                style={{
-                  width: 52,
-                  height: 30,
-                  borderRadius: 15,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: focused ? theme.colors.accentTint : 'transparent',
-                }}
-              >
-                <Icon name={tab.icon} color={String(color)} />
-              </View>
-            ),
           }}
         />
       ))}
@@ -91,7 +71,13 @@ export default function TabsLayout(): React.ReactElement {
         <Tabs.Screen
           key={tab.name}
           name={tab.name}
-          options={{ title: t(tab.title), href: null, headerLeft: () => <BackButton /> }}
+          options={{
+            title: t(tab.title),
+            href: null,
+            headerLeft: () => <BackButton />,
+            // The account screen is the account; the chip would only repeat it.
+            ...(tab.name === 'index' ? { headerRight: () => null } : {}),
+          }}
         />
       ))}
     </Tabs>

@@ -48,3 +48,24 @@ export function stepLots(
   const next = snapped.add(step.mul(direction));
   return (next.lessThan(min) ? min : next).toFixed(places);
 }
+
+const QUICK = ['0.01', '0.1', '0.5', '1'];
+
+/**
+ * The one-press sizes under the volume stepper: 0.01, 0.1, 0.5 and 1 lot,
+ * keeping only those this instrument can actually trade — at or above its
+ * minimum and on its step grid — written to the grid's decimals. Nothing
+ * until the grid is known: a size offered before then could be refused.
+ */
+export function quickLots(grid: { step: string; min: string } | null): string[] {
+  if (grid === null) return [];
+  const step = toDecimal(grid.step);
+  const min = toDecimal(grid.min);
+  if (!step.greaterThan(0)) return [];
+  const places = Math.max(step.decimalPlaces(), min.decimalPlaces());
+  const seen = new Set<string>();
+  return QUICK.map((lots) => toDecimal(lots))
+    .filter((lots) => lots.greaterThanOrEqualTo(min) && lots.mod(step).isZero())
+    .map((lots) => lots.toFixed(places))
+    .filter((lots) => (seen.has(lots) ? false : (seen.add(lots), true)));
+}

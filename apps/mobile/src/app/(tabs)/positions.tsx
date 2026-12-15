@@ -1,5 +1,19 @@
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import { toDecimal } from '@tp/financial-core';
+import { heldFor } from '../../lib/history-view';
+import { showPrice, usePrecisions } from '../../lib/precisions';
+import { groupDigits } from '../../lib/format';
+import { pointsBetween } from '../../lib/price';
+import {
+  bookSymbols,
+  filterBook,
+  nextSort,
+  pickBook,
+  sortBook,
+  type BookSort,
+} from '../../lib/book-view';
+import { boxTitle, listRow, listRowFirst, listRowLast, raised, sunken } from '../../lib/surfaces';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -13,7 +27,15 @@ import { useSession } from '../../lib/session';
 import { useAccounts } from '../../lib/accounts';
 import { useLiveBook } from '../../lib/live';
 import { applyPnl } from '../../lib/live-book';
-import { Button, Empty, ErrorNote, InstrumentBadge, Screen, SideTag } from '../../components/ui';
+import {
+  Button,
+  Empty,
+  ErrorNote,
+  Input,
+  InstrumentBadge,
+  Screen,
+  SideTag,
+} from '../../components/ui';
 import { describePatch, protectionLine, protectivePatch } from '../../lib/protective-levels';
 import {
   closeAllBody,
@@ -26,7 +48,7 @@ import {
   type CloseAllReport,
 } from '../../lib/close-all';
 import { PnlText } from '../../components/pnl-text';
-import { formatSigned, theme } from '../../lib/theme';
+import { formatSigned, theme, themedStyles } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 import { refusalText, type Translate } from '../../lib/messages';
 
@@ -51,6 +73,7 @@ export default function Positions(): React.ReactElement {
   const t = useT();
   const { api } = useSession();
   const router = useRouter();
+  const precisions = usePrecisions();
   // The account whose book this is — the one the trader chose, as on every tab.
   const { selected: account } = useAccounts();
   const live = useLiveBook();
@@ -61,6 +84,20 @@ export default function Positions(): React.ReactElement {
    * says it changed; the figures on each row follow the server's valuation.
    */
   const positions = applyPnl(loaded, account === null ? undefined : live.pnl[account.id]);
+  /**
+   * The whole book's floating result, summed exactly. Null when any position
+   * has no price: a total that silently left one out would be wrong.
+   */
+  // Read at render; the book re-renders on every P&L frame, so the holding
+  // times stay current without a timer of their own.
+  const now = Date.now();
+  const bookPnl = useMemo(() => {
+    const rows = positions ?? [];
+    if (rows.length === 0 || rows.some((row) => row.floatingPnl === null)) return null;
+    return rows
+      .reduce((sum, row) => sum.plus(toDecimal(row.floatingPnl ?? '0')), toDecimal(0))
+      .toFixed(2);
+  }, [positions]);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   /** The position awaiting a second press. §43: closing is irreversible. */
@@ -80,11 +117,35 @@ export default function Positions(): React.ReactElement {
     count: number;
     /** The ticked positions this question is about; `null` is the whole book. */
     positionIds: string[] | null;
+    /** Why these: ticked by hand, or picked as the profitable or the losing ones. */
+    kind: 'all' | 'selected' | 'profit' | 'loss';
   } | null>(null);
   const [allReport, setAllReport] = useState<CloseAllReport | null>(null);
+  /** The close choices (all / profitable / losing) while they are on screen. */
+  const [closeMenu, setCloseMenu] = useState(false);
+  const [sort, setSort] = useState<BookSort>('newest');
+  const [symbolFilter, setSymbolFilter] = useState<string | null>(null);
+  /** A partial close being typed: which position, and how much of it. */
+  const [partial, setPartial] = useState<{ id: string; volume: string } | null>(null);
   /** "Close (n)": ticked rows, counted only while they are still open. */
   const [ticked, setTicked] = useState<string[]>([]);
   const selected = stillSelected(ticked, positions ?? []);
+  /** What the list shows: narrowed to one symbol if chosen, in the chosen order. */
+  const symbols = bookSymbols(positions ?? []);
+  const shownSymbol = symbolFilter !== null && symbols.includes(symbolFilter) ? symbolFilter : null;
+  const view = sortBook(filterBook(positions ?? [], shownSymbol), sort);
+  /** Asks before closing a group: the whole book, or its profitable or losing part. */
+  const askClose = (kind: 'all' | 'profit' | 'loss') => {
+    const ids = kind === 'all' ? null : pickBook(positions ?? [], kind);
+    setCloseMenu(false);
+    setAllReport(null);
+    setClosingAll({
+      key: closeAllKey(account?.id ?? 'none', Date.now(), Math.random().toString(36).slice(2)),
+      count: ids === null ? (positions ?? []).length : ids.length,
+      positionIds: ids,
+      kind,
+    });
+  };
 
   /**
    * The open book of the selected account.
@@ -130,6 +191,25 @@ export default function Positions(): React.ReactElement {
         { idempotencyKey: `close:${position.id}` },
       );
       setClosing(null);
+      await load();
+    } catch (caught) {
+      setError(refusalText(caught, 'positions.closeFailed', t));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Closes part of a position: the volume typed, the rest stays open. */
+  const closePart = async (position: Position, volume: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(
+        `/positions/${position.id}/close`,
+        { volume },
+        { idempotencyKey: `close-part:${position.id}:${volume}:${Date.now()}` },
+      );
+      setPartial(null);
       await load();
     } catch (caught) {
       setError(refusalText(caught, 'positions.closeFailed', t));
@@ -224,6 +304,35 @@ export default function Positions(): React.ReactElement {
           })}
         </Pressable>
       )}
+      {closeMenu && closingAll === null ? (
+        <View style={styles.confirm}>
+          <Text style={styles.confirmText}>{t('positions.closeWhich')}</Text>
+          <Button
+            label={t('positions.closeAllConfirm', { n: (positions ?? []).length })}
+            variant="danger"
+            onPress={() => askClose('all')}
+          />
+          <Button
+            label={t('positions.closeProfitable', {
+              n: pickBook(positions ?? [], 'profit').length,
+            })}
+            variant="secondary"
+            disabled={pickBook(positions ?? [], 'profit').length === 0}
+            onPress={() => askClose('profit')}
+          />
+          <Button
+            label={t('positions.closeLosing', { n: pickBook(positions ?? [], 'loss').length })}
+            variant="secondary"
+            disabled={pickBook(positions ?? [], 'loss').length === 0}
+            onPress={() => askClose('loss')}
+          />
+          <Button
+            label={t('common.cancel')}
+            variant="outline"
+            onPress={() => setCloseMenu(false)}
+          />
+        </View>
+      ) : null}
       {(positions ?? []).length < 2 ? null : closingAll === null ? (
         <View style={styles.bookBar}>
           <Text style={styles.detail}>
@@ -231,11 +340,17 @@ export default function Positions(): React.ReactElement {
               ? t('positions.open', { n: (positions ?? []).length })
               : t('positions.selected', { n: selected.length, total: (positions ?? []).length })}
           </Text>
+          {selected.length === 0 && bookPnl !== null ? (
+            <>
+              <View style={{ flex: 1 }} />
+              <PnlText value={bookPnl} style={styles.bookPnl} />
+            </>
+          ) : null}
           {selected.length === 0 ? null : (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Clear the selection"
-              style={styles.closeAffordance}
+              style={[styles.closeAffordance, { flex: 0, marginTop: 0 }]}
               onPress={() => setTicked([])}
             >
               <Text style={styles.closeLabel}>{t('positions.clear')}</Text>
@@ -245,7 +360,14 @@ export default function Positions(): React.ReactElement {
       ) : (
         <View style={styles.confirm}>
           <Text style={styles.confirmText}>
-            {closeAllQuestion(closingAll.count, closingAll.positionIds !== null, t)}
+            {closingAll.kind === 'profit' || closingAll.kind === 'loss'
+              ? `${t(
+                  closingAll.kind === 'profit'
+                    ? 'positions.questionProfit'
+                    : 'positions.questionLoss',
+                  { n: closingAll.count },
+                )} ${t('closeAll.detail')}`
+              : closeAllQuestion(closingAll.count, closingAll.positionIds !== null, t)}
           </Text>
           <Button
             label={
@@ -264,8 +386,40 @@ export default function Positions(): React.ReactElement {
           />
         </View>
       )}
+      {(positions ?? []).length < 2 ? null : (
+        <View style={styles.tools}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('positions.sortLabel', { s: t(`positions.sort.${sort}`) })}
+            onPress={() => setSort(nextSort(sort))}
+            style={({ pressed }) => [styles.tool, pressed ? { opacity: 0.7 } : null]}
+          >
+            <Text style={styles.toolText}>
+              {t('positions.sortLabel', { s: t(`positions.sort.${sort}`) })}
+            </Text>
+          </Pressable>
+          {symbols.length < 2
+            ? null
+            : [null, ...symbols].map((symbol) => {
+                const on = shownSymbol === symbol;
+                return (
+                  <Pressable
+                    key={symbol ?? 'all'}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => setSymbolFilter(symbol)}
+                    style={[styles.tool, on ? styles.toolOn : null]}
+                  >
+                    <Text style={[styles.toolText, on ? styles.toolTextOn : null]}>
+                      {symbol ?? t('positions.filterAll')}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+        </View>
+      )}
       <FlatList
-        data={positions ?? []}
+        data={view}
         contentContainerStyle={{ paddingBottom: 72 }}
         keyExtractor={(item) => item.id}
         refreshControl={
@@ -278,91 +432,108 @@ export default function Positions(): React.ReactElement {
           />
         }
         ListEmptyComponent={
-          <Empty message={positions === null ? t('common.loading') : t('positions.none')} />
+          positions === null ? (
+            <Empty message={t('common.loading')} />
+          ) : (
+            <Empty
+              art="positions"
+              message={t('positions.none')}
+              hint={t('positions.noneHint')}
+              action={{ label: t('empty.toQuotes'), onPress: () => router.push('/(tabs)/market') }}
+            />
+          )
         }
-        renderItem={({ item }) => (
-          <View style={styles.row}>
-            {/* TradeLocker's card: the instrument and what it is making on one
-                line; side, size and the move on the next, the levels beside.
-                A tap opens what can be done with it. */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: open === item.id }}
-              accessibilityLabel={`${item.symbol} ${item.side} ${item.volume}`}
-              onPress={() => setOpen(open === item.id ? null : item.id)}
-              style={({ pressed }) => [pressed ? { opacity: 0.75 } : null]}
-            >
-              <View style={styles.rowTop}>
-                <InstrumentBadge code={item.symbol} size={22} />
-                <Text style={styles.symbol}>{item.symbol}</Text>
-                <View style={{ flex: 1 }} />
-                <View
-                  style={[
-                    styles.pnlPill,
-                    {
-                      backgroundColor:
-                        item.floatingPnl === null
-                          ? theme.colors.surfaceRaised
-                          : item.floatingPnl.startsWith('-')
-                            ? theme.colors.sellTint
-                            : theme.colors.profitTint,
-                    },
-                  ]}
-                >
+        ListHeaderComponent={
+          (positions ?? []).length === 0 ? null : (
+            <View style={styles.columns}>
+              <Text style={styles.columnText}>{t('positions.colInstrument')}</Text>
+              <Text style={styles.columnText}>{t('positions.colPnl')}</Text>
+            </View>
+          )
+        }
+        renderItem={({ item, index }) => (
+          <View
+            style={[
+              styles.row,
+              index === 0 ? styles.rowFirst : null,
+              index === view.length - 1 ? styles.rowLast : null,
+              open === item.id ? styles.rowOpen : null,
+            ]}
+          >
+            {/* TradeLocker's position row: the instrument, its side and size,
+                where it opened and where it is now on the left; the result
+                large on the right, with the move in points under it, and a
+                cross to close it. A tap opens what else can be done. */}
+            <View style={styles.rowMain}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: open === item.id }}
+                accessibilityLabel={`${item.symbol} ${item.side} ${item.volume}`}
+                onPress={() => setOpen(open === item.id ? null : item.id)}
+                style={({ pressed }) => [styles.rowBody, pressed ? { opacity: 0.75 } : null]}
+              >
+                <InstrumentBadge code={item.symbol} size={24} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={styles.rowTop}>
+                    <Text style={styles.symbol} numberOfLines={1}>
+                      {item.symbol}
+                    </Text>
+                    <SideTag
+                      side={item.side}
+                      label={`${t(item.side === 'BUY' ? 'common.BUY' : 'common.SELL')} ${item.volume}`}
+                    />
+                    <Text style={styles.held}>
+                      {heldFor(item.openedAt, new Date(now).toISOString())}
+                    </Text>
+                  </View>
+                  <Text style={styles.detail} numberOfLines={1}>
+                    {showPrice(item.entryPrice, precisions[item.symbol])}
+                    <Text style={styles.arrow}> → </Text>
+                    <Text style={{ color: tone(item.floatingPnl) }}>
+                      {item.currentPrice === null
+                        ? '—'
+                        : showPrice(item.currentPrice, precisions[item.symbol])}
+                    </Text>
+                    {/* Levels only when set: a dash per missing level was noise. */}
+                    {item.stopLoss === null ? null : (
+                      <Text style={styles.levelSlText}>
+                        {'  SL '}
+                        {showPrice(item.stopLoss, precisions[item.symbol])}
+                      </Text>
+                    )}
+                    {item.takeProfit === null ? null : (
+                      <Text style={styles.levelTpText}>
+                        {'  TP '}
+                        {showPrice(item.takeProfit, precisions[item.symbol])}
+                      </Text>
+                    )}
+                  </Text>
+                </View>
+                <View style={styles.result}>
                   {/* An em-dash, not a zero: a missing price is not a flat. */}
                   <PnlText value={item.floatingPnl} style={styles.pnl} />
+                  <Text style={[styles.points, { color: tone(item.floatingPnl) }]}>
+                    {movePoints(item, precisions[item.symbol]) ?? ''}
+                  </Text>
                 </View>
-                <Text style={styles.chevron}>{open === item.id ? '⌃' : '⌄'}</Text>
-              </View>
-              <View style={styles.rowBottom}>
-                <SideTag
-                  side={item.side}
-                  label={t(item.side === 'BUY' ? 'common.BUY' : 'common.SELL')}
-                />
-                <Text style={styles.volume}>{item.volume}</Text>
-                <Text style={styles.lotsWord}>{t('oneTap.lots')}</Text>
-                <Text style={styles.detail} numberOfLines={1}>
-                  {item.entryPrice} →{' '}
-                </Text>
-                <Text
-                  style={[
-                    styles.detail,
-                    {
-                      color:
-                        item.floatingPnl === null
-                          ? theme.colors.textMuted
-                          : item.floatingPnl.startsWith('-')
-                            ? theme.colors.negative
-                            : theme.colors.profit,
-                    },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {item.currentPrice ?? '—'}
-                </Text>
-                <View style={{ flex: 1 }} />
-                <Text
-                  style={[
-                    styles.levelChip,
-                    item.stopLoss === null ? styles.levelOff : styles.levelSl,
-                  ]}
-                >
-                  SL
-                </Text>
-                <Text
-                  style={[
-                    styles.levelChip,
-                    item.takeProfit === null ? styles.levelOff : styles.levelTp,
-                  ]}
-                >
-                  TP
-                </Text>
-              </View>
-            </Pressable>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Close ${item.symbol} position`}
+                hitSlop={8}
+                onPress={() => setClosing(closing === item.id ? null : item.id)}
+                style={({ pressed }) => [styles.cross, pressed ? { opacity: 0.6 } : null]}
+              >
+                <Text style={styles.crossGlyph}>×</Text>
+              </Pressable>
+            </View>
             {item.stale === true ? (
               <Text style={styles.staleNote}>{t('positions.stale')}</Text>
             ) : null}
-            {open === item.id && protectionLine(item, t) !== null ? (
+            {/* The chips already show the levels; the sentence adds the trail. */}
+            {open === item.id &&
+            item.trailingStopDistance !== null &&
+            protectionLine(item, t) !== null ? (
               <Text style={styles.protection}>{protectionLine(item, t)}</Text>
             ) : null}
 
@@ -375,7 +546,7 @@ export default function Positions(): React.ReactElement {
                     pnl:
                       item.netFloatingPnl === null
                         ? t('positions.unknownAmount')
-                        : formatSigned(item.netFloatingPnl),
+                        : formatSigned(groupDigits(item.netFloatingPnl)),
                   })}
                 </Text>
                 <Button
@@ -388,6 +559,35 @@ export default function Positions(): React.ReactElement {
                   label={t('positions.keepItOpen')}
                   variant="quiet"
                   onPress={() => setClosing(null)}
+                />
+              </View>
+            ) : partial !== null && partial.id === item.id ? (
+              <View style={styles.confirm}>
+                <Input
+                  label={t('positions.partialVolume', { v: item.volume })}
+                  value={partial.volume}
+                  onChange={(volume) => setPartial({ id: item.id, volume })}
+                  keyboard="decimal-pad"
+                  hint={
+                    partialProblem(partial.volume, item.volume) === 'tooMuch'
+                      ? t('positions.partialTooMuch', { v: item.volume })
+                      : undefined
+                  }
+                  hintTone="loss"
+                />
+                <Button
+                  label={t('positions.partialConfirm', {
+                    v: partial.volume.trim() === '' ? '…' : partial.volume.trim(),
+                  })}
+                  variant="danger"
+                  busy={busy}
+                  disabled={partialProblem(partial.volume, item.volume) !== null}
+                  onPress={() => void closePart(item, partial.volume.trim())}
+                />
+                <Button
+                  label={t('common.cancel')}
+                  variant="quiet"
+                  onPress={() => setPartial(null)}
                 />
               </View>
             ) : editing === item.id ? (
@@ -460,31 +660,37 @@ export default function Positions(): React.ReactElement {
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Close ${item.symbol} position`}
-                  onPress={() => setClosing(item.id)}
+                  accessibilityLabel={`Close part of ${item.symbol} position`}
+                  onPress={() => setPartial({ id: item.id, volume: '' })}
                   style={styles.closeAffordance}
                 >
-                  <Text style={styles.closeLabel}>{t('positions.close')}</Text>
+                  <Text style={styles.closeLabel}>{t('positions.partial')}</Text>
                 </Pressable>
               </View>
             )}
           </View>
         )}
       />
-      {(positions ?? []).length < 2 || closingAll !== null ? null : (
+      {(positions ?? []).length < 2 || closingAll !== null || closeMenu ? null : (
         <Pressable
           accessibilityRole="button"
           style={styles.closeAllFloat}
           onPress={() => {
             setAllReport(null);
+            if (selected.length === 0) {
+              // All, the profitable or the losing: chosen first, then asked.
+              setCloseMenu(true);
+              return;
+            }
             setClosingAll({
               key: closeAllKey(
                 account?.id ?? 'none',
                 Date.now(),
                 Math.random().toString(36).slice(2),
               ),
-              count: selected.length === 0 ? (positions ?? []).length : selected.length,
-              positionIds: selected.length === 0 ? null : selected,
+              count: selected.length,
+              positionIds: selected,
+              kind: 'selected',
             });
           }}
         >
@@ -538,17 +744,89 @@ function LevelField({
   );
 }
 
-const styles = StyleSheet.create({
+/**
+ * Why a partial close cannot be sent yet: nothing typed, not a number, or not
+ * less than the position (closing all of it is the × beside it). The lot grid
+ * is the server's to check.
+ */
+function partialProblem(typed: string, volume: string): 'empty' | 'bad' | 'tooMuch' | null {
+  const value = typed.trim();
+  if (value === '') return 'empty';
+  if (!/^\d+(\.\d+)?$/.test(value) || toDecimal(value).lessThanOrEqualTo(0)) return 'bad';
+  return toDecimal(value).greaterThanOrEqualTo(toDecimal(volume)) ? 'tooMuch' : null;
+}
+
+/** Blue in profit, red in loss, muted with no price: the row's one colour. */
+function tone(pnl: string | null): string {
+  if (pnl === null) return theme.colors.textMuted;
+  return pnl.startsWith('-') ? theme.colors.negative : theme.colors.profit;
+}
+
+/** How far the price has moved in the position's favour, in points: "+127 pts". */
+function movePoints(position: Position, precision: number | undefined): string | null {
+  if (position.currentPrice === null) return null;
+  const moved =
+    position.side === 'BUY'
+      ? pointsBetween(position.entryPrice, position.currentPrice, precision)
+      : pointsBetween(position.currentPrice, position.entryPrice, precision);
+  return moved === null ? null : `${moved} pts`;
+}
+
+const styles = themedStyles(() => ({
   row: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-    paddingHorizontal: theme.spacing(1.5),
-    paddingVertical: theme.spacing(1.25),
-    marginBottom: theme.spacing(1),
+    ...listRow(),
+    paddingLeft: theme.spacing(1.25),
+    paddingRight: theme.spacing(0.5),
+    paddingVertical: theme.spacing(1),
   },
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
+
+  rowFirst: listRowFirst(),
+  rowLast: listRowLast(),
+  rowOpen: { backgroundColor: theme.colors.surfaceRaised },
+  rowMain: { flexDirection: 'row', alignItems: 'center' },
+  rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
+  result: { alignItems: 'flex-end', gap: 1 },
+  points: { fontFamily: theme.font.mono, fontSize: theme.type.caption },
+  arrow: { color: theme.colors.textFaint },
+  cross: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    marginLeft: theme.spacing(0.75),
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.surfaceSunken,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+
+  crossGlyph: {
+    fontFamily: theme.font.bold,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.body,
+    lineHeight: 17,
+  },
+
+  columns: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: theme.spacing(1.5),
+    paddingRight: theme.spacing(6),
+    paddingBottom: theme.spacing(0.75),
+  },
+  columnText: {
+    ...boxTitle(),
+    fontSize: theme.type.label,
+    color: theme.colors.textFaint,
+  },
+
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(0.75) },
+  bookPnl: { fontFamily: theme.font.monoBold, fontSize: theme.type.small },
+  held: {
+    fontFamily: theme.font.mono,
+    color: theme.colors.textFaint,
+    fontSize: theme.type.caption,
+  },
   pnlPill: { borderRadius: theme.radius.xs, paddingHorizontal: 8, paddingVertical: 2 },
   chevron: {
     fontFamily: theme.font.bold,
@@ -574,22 +852,31 @@ const styles = StyleSheet.create({
   levelOff: { color: theme.colors.textFaint, backgroundColor: theme.colors.surfaceRaised },
   levelSl: { color: theme.colors.negative, backgroundColor: theme.colors.sellTint },
   levelTp: { color: theme.colors.profit, backgroundColor: theme.colors.profitTint },
+  levelSlText: { color: theme.colors.negative },
+  levelTpText: { color: theme.colors.profit },
+  levelLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing(0.75),
+    marginTop: theme.spacing(0.75),
+  },
   rowBottom: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     marginTop: theme.spacing(1),
   },
-  symbol: { fontFamily: theme.font.heavy, color: theme.colors.text, fontSize: theme.type.body },
+  symbol: { fontFamily: theme.font.bold, color: theme.colors.text, fontSize: theme.type.small },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(0.75) },
-  levels: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: theme.spacing(1) },
   side: { fontFamily: theme.font.mono, fontSize: theme.type.body },
   detail: {
     fontFamily: theme.font.mono,
     color: theme.colors.textMuted,
-    fontSize: theme.type.small,
+    fontSize: theme.type.label,
+    marginTop: 3,
   },
-  pnl: { fontFamily: theme.font.monoBold, fontSize: theme.type.small },
+
+  pnl: { fontFamily: theme.font.monoBold, fontSize: theme.type.body },
   protection: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
@@ -607,6 +894,27 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     fontSize: theme.type.body,
   },
+  tools: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing(0.75),
+    paddingHorizontal: theme.spacing(0.5),
+    paddingBottom: theme.spacing(1),
+  },
+  tool: {
+    ...sunken(),
+    borderRadius: theme.radius.pill,
+    paddingHorizontal: theme.spacing(1.25),
+    minHeight: 30,
+    justifyContent: 'center',
+  },
+  toolOn: { borderColor: theme.colors.accent, backgroundColor: theme.colors.accentTint },
+  toolText: {
+    fontFamily: theme.font.semibold,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.label,
+  },
+  toolTextOn: { color: theme.colors.accent },
   bookBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -622,15 +930,16 @@ const styles = StyleSheet.create({
   },
   reportPartial: { backgroundColor: theme.colors.surface },
   closeAffordance: {
-    alignSelf: 'flex-start',
-    marginTop: theme.spacing(1),
-    paddingVertical: theme.spacing(0.75),
-    paddingHorizontal: theme.spacing(1.5),
-    borderRadius: theme.radius.sm,
-    backgroundColor: theme.colors.surfaceRaised,
+    ...raised(),
+    flex: 1,
+    marginTop: theme.spacing(1.25),
+    paddingHorizontal: theme.spacing(1),
     minHeight: theme.control.sm,
+    alignItems: 'center',
     justifyContent: 'center',
   },
+  closeDanger: { backgroundColor: theme.colors.sellTint, borderColor: theme.colors.negative },
+
   closeAllFloat: {
     position: 'absolute',
     bottom: theme.spacing(2),
@@ -651,8 +960,8 @@ const styles = StyleSheet.create({
     fontSize: theme.type.body,
   },
   closeLabel: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
+    fontFamily: theme.font.semibold,
+    color: theme.colors.text,
     fontSize: theme.type.small,
   },
   actions: { flexDirection: 'row', gap: theme.spacing(1) },
@@ -677,4 +986,4 @@ const styles = StyleSheet.create({
     minHeight: theme.control.md,
     paddingHorizontal: theme.spacing(1),
   },
-});
+}));

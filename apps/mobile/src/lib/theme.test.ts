@@ -62,3 +62,18 @@ describe('which way a figure moved', () => {
     expect(moved('1.00', '—')).toBeNull();
   });
 });
+
+describe('schemes', () => {
+  it('reads colours from the active palette, and rebuilds styles when it changes', async () => {
+    const { theme, themedStyles, setScheme, currentScheme } = await import('./theme');
+    const styles = themedStyles(() => ({ box: { backgroundColor: theme.colors.background } }));
+    setScheme('dark');
+    const dark = styles.box.backgroundColor;
+    setScheme('light');
+    expect(currentScheme()).toBe('light');
+    expect(styles.box.backgroundColor).not.toBe(dark);
+    expect(theme.colors.background).toBe(styles.box.backgroundColor);
+    setScheme('dark');
+    expect(styles.box.backgroundColor).toBe(dark);
+  });
+});

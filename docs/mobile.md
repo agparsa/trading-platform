@@ -439,6 +439,458 @@ symbol, a coin by its sign), so one added tomorrow is marked too.
   (`login.unreachableHost`), which tells "the server is down" from "this network
   cannot see it".
 
+## As MetaTrader and TradeLocker show it (1.7.0)
+
+- **Quotes, MetaTrader's list** (the default). Each row shows:
+  - the day's change in percent and in points (blue up, red down);
+  - the symbol;
+  - the quote's time and the spread in points;
+  - bid and ask large, pips enlarged, each coloured by its last tick;
+  - the low and high under them.
+
+  The range is the last 24 hourly bars from the platform's own candles,
+  widened by the live bid, all compared as decimals. The day's change is
+  measured from the first of those bars. The header button switches to
+  **TradeLocker's table** (instrument, bid, ask, spread; green and red by
+  tick).
+
+  In both views the instrument opens the chart, the bid sells and the ask
+  buys: the ticket opens, or with one-tap the order goes. These are separate
+  buttons, not nested ones, so a press means exactly one thing. (Nested, a
+  press on web opened both.)
+
+- **Chart, TradeLocker's way:**
+  - Each position's label is `-0.2 | +157.20 USD | ×`: the signed size, the
+    P&L in the account's currency, and a cross. The cross asks "Close XAUUSD
+    SELL 0.2 at the market price?" and closes with the Trade tab's own
+    request and key.
+  - Bid (blue) and ask (red) are dotted lines labelled on the price scale.
+    The candles' own last-price label is off, since it repeated the bid.
+  - The header shows the account's floating P&L.
+  - Under the chart are MARKET, SL and TP (they open the full ticket). Then
+    "Init. margin ~458.17 USD (0.46%)": the server's preview for this size,
+    as a share of free margin, refreshed when the size changes and every
+    5 seconds as the price moves.
+  - At the bottom are solid SELL and BUY buttons, price over side.
+- **Sign-in in motion** (`components/motion.tsx`): the mark springs in; the
+  name, tagline, chips and form fade up in turn; two soft lights drift and the
+  candle drawing floats. Switching sign-in, register and reset fades the form
+  in again. A language switch (English / فارسی) and the version sit at the
+  foot. All motion stops with the phone's reduce-motion setting. There is no
+  price ticker here: quotes need a session, and the screen does not invent
+  them.
+
+## Sign-in as a brand stage; the Trade tab completed (1.10.0)
+
+**Sign-in, redesigned again.** The owner chose a full-screen brand. The dial
+from 1.9.2 is gone.
+
+- `BrandStage` (`components/auth.tsx`) fills the top 42 % of the screen with
+  five soft lights in the name's colours. Each light is an SVG radial
+  gradient that fades to nothing, drifting and breathing on its own loop
+  (8–12.5 s, sine easing, native driver), so they blend like light on glass
+  and the picture never repeats exactly. The mark (88) springs in on a raised
+  tile, with the wordmark at 34 and the line under it.
+- The form is a sheet (`RiseSheet`): rounded top corners, a grabber, and a
+  spring rise from below as the screen opens. It overlaps the stage's lower
+  edge. The fields, the sliding switch, the action button and the shake are
+  unchanged from 1.9.2. On the web, the browser's own focus outline is now
+  fully off (`outlineStyle: 'none'`).
+
+**The Trade tab, completed** (the owner picked all four):
+
+- **Account readout, always in full.** Equity, floating P&L and free margin
+  on top; balance, margin and margin level under them. A thin bar shows the
+  margin level with the account's own margin-call and stop-out marks
+  (`marginGauge`, levels from `/accounts/:id/settings`). It no longer
+  collapses.
+- **Close options.** "Close all (n)" first asks which: all, the profitable
+  ones or the losing ones, each with its count. Then the usual question in
+  words, then one `close-all` command with the chosen ids. Which positions
+  count is decided by `pickBook` (`lib/book-view.ts`, tested) on the figures
+  on screen. Flat and unpriced positions are in neither group. A ticked
+  selection still closes directly as "Close (n)".
+- **Partial close.** A row's actions now include Partial. Type the lots to
+  close (less than the position, since the × closes all of it), then press
+  "Close n lots". This sends `POST /positions/:id/close` with `{ volume }`. The
+  lot grid is the server's to check.
+- **Today.** A third segment lists the trades closed today, with the day's
+  net, from the same `/trades` and the same `groupByDay` as History (so the
+  two agree), and a link to all history.
+- **Sort and filter.** One button steps through newest, P&L high to low, P&L
+  low to high and symbol (`sortBook`; an unpriced position sorts last). When
+  the book holds more than one symbol, chips narrow it to one.
+
+**Dock fix.** On a screen reached from More, More is lit. Pressing it used to
+do nothing because it counted as "already there". It now goes back to More.
+
+## Compact positions and the dock (1.9.3)
+
+- **Position rows are compact.** Each row is two lines, about half the old
+  height:
+  - the badge (24), the symbol, the side-with-size tag and the time held;
+  - then open → now, followed by SL and TP in their colours, only when set.
+    The dash chips for missing levels are gone.
+
+  On the right is the P&L at body size, with the points under it, and a 26-point
+  round ×. Rows still sit in one box (`listRow`), and the expanded actions are
+  unchanged.
+
+- **The bottom bar is a dock** (`components/dock.tsx`, passed as `tabBar`). It
+  is an inset panel with rounded corners and a soft shadow, lifted off the
+  page's edge. A lit block of the signal colour's tint, with a short signal bar
+  along its top, springs across to the pressed tab, and the chosen tab's icon
+  and label turn the signal colour. Only the five tabs are drawn. A screen
+  reached from More keeps More lit. Pressing a tab emits React Navigation's
+  `tabPress` event before navigating, as the stock bar does. With
+  reduce-motion on, the block moves without travelling.
+
+## The sign-in screen, redrawn (1.9.2)
+
+The owner found the sign-in screen too plain and asked for newer buttons and
+fields, a new design, and animation. Its pieces are in
+`components/auth.tsx`:
+
+- **`InstrumentDial`.** An instrument's bezel around the mark: sixty ticks,
+  every fifth longer, a three-quarter scale, and an arc of the signal colour
+  that sweeps round once as the screen opens (1.4 s). A thin scan line then
+  turns slowly inside the dial. It is decoration and shows no figure. No
+  invented price appears anywhere on this screen.
+- **One orchestrated opening.** The arc sweeps, the mark springs in at the
+  dial's centre (350 ms), then the name, the line under it and the form follow
+  (550 / 650 / 750 ms). The candle drawing and the feature pills are gone.
+- **`SlideTabs`.** Sign in / Create account, with a lit block that springs
+  across to the chosen side and a bar of the signal colour along its foot.
+- **`AuthField`.** The label sits in the field while it is empty and rises
+  to its top edge (scaled to 78 %) once it is focused or filled, so a filled
+  field still names itself. The edge and the icon take the signal colour
+  while focused. On the web the browser's own outline is suppressed, since the
+  box draws the focus.
+- **`ActionButton`.** Full width in the signal colour. While the request
+  runs, a bar travels along its foot. While it cannot be pressed, it is
+  neutral rather than a faded amber.
+- **`Shake`.** A refused sign-in shakes the message once, so the eye goes to
+  it.
+- **Forgot password?** is a text link under the password field, and "Back to
+  sign in" is a link under the reset form. Neither is a second full-width
+  button any more.
+
+Everything respects reduce-motion. With it on, the dial is drawn, nothing
+turns, and every piece is simply in place.
+
+## Instrument panel: the 1.9.0 design
+
+The owner asked for a new design across the whole app, in the "instrument
+panel" direction: precise and calm, a tight grid, one bright signal colour
+taken from the logo, and numbers as the hero.
+
+- **Palette** (`lib/theme.ts`). Cool slate instead of black: background
+  `#0F151D`, surface `#161E28`, raised `#1E2834`, sunken `#0B1118`, edges
+  `#243041` / `#34445A`, text `#E8EEF5`. The signal colour is the mark's amber,
+  `#FFB84D` on dark and `#B45309` on light, so it still reads as text. It is
+  used for exactly three things: what can be pressed (the primary button), what
+  is selected (the active tab, the chosen lot size, the active timeframe) and
+  what has the focus (a field being typed in). Trading colours keep their
+  meanings and stay out of the chrome: green buy, red sell (`#FF6369`, lifted from `#F0484F` so it clears 4.5:1 on the dark surfaces), blue
+  money made. Warning moved to orange (`#FB923C`), so a demo badge is not
+  mistaken for the signal.
+- **Ink tokens.** `onAccent` (dark ink on amber in the dark theme, white on
+  the deep amber in light) and `onSide` (white on buy and sell fills).
+  `Button` picks between them. A filled button that cannot be pressed turns
+  neutral, rather than showing a faded colour.
+- **Type** (`lib/fonts.ts`). Barlow for words and Barlow Semi Condensed for
+  figures. Both are drawn from road and instrument lettering. The figure face
+  is narrower, so long prices fit, and `themedStyles` gives every style set in
+  it tabular digits (`fontVariant: ['tabular-nums']`, checked: both faces carry
+  `tnum`). A ticking price keeps its place. Vazirmatn and JetBrains Mono are no
+  longer bundled. Persian is not offered (19 Nov decision); if it ever is, its
+  glyphs fall back to the system face.
+- **Corners** are tighter (4 / 6 / 8 / 10) and box headings are sentence case
+  (`boxTitle`), no longer tracked capitals.
+- **Tab bar.** The active tab is lit like a selected instrument: a short bar of
+  the signal colour along its top edge, and the icon and label in that colour.
+  It no longer sits on a pill.
+- **Trade tab.** The account is a readout strip (equity, floating P&L, free
+  margin side by side, with rules between them). Pressing it opens balance,
+  margin, margin level and currency. Positions keep the screen.
+- **Sign-in.** A faint fall of light and two thin dial rings behind the mark
+  replace the coloured washes.
+- **Chart.** The bid line is drawn in the profit blue, since the signal colour
+  is reserved for the chrome.
+- **1.9.1: every list is one box.** `listRow`, `listRowFirst` and
+  `listRowLast` (`lib/surfaces.ts`) draw a list as a single box, row under row
+  with shared rules. Open positions, pending orders, notifications and each
+  day of history use them, so no list is a stack of loose cards any more.
+  Switches use the signal colour for their track and one white thumb, whether
+  on or off.
+
+## Positions as TradeLocker lists them (1.8.1)
+
+- **One list, not separate cards.** The open positions sit in a single box,
+  row under row with a rule between them, under a small column heading
+  ("Instrument · open → now" and "P&L").
+- **Each row:**
+  - on the left, the instrument's badge, the symbol and a side tag carrying the
+    size ("SELL 0.1");
+  - under them, the open price → the current price, the current price coloured
+    by the result;
+  - then the SL and TP chips and how long it has been held;
+  - on the right, the P&L large, with the move in points under it ("+139 pts",
+    measured in the position's favour: up for a buy, down for a sell, by
+    `pointsBetween`, in decimal);
+  - at the far right, a round **×** that asks before closing, in a sentence
+    that names the amount ("Close 0.1 XAUUSD and realise -2.20?"), as before.
+- **A tap on the row opens Chart, Select and SL/TP.** Close moved to the ×, so
+  it is no longer repeated there. The levels are no longer repeated as a
+  sentence either, since the chips show them. The sentence appears only when
+  the position trails.
+- The scenario test closes a position by its row's ×.
+
+## One look, and the GoTrade.io name (1.8.0)
+
+- **The name** is written **GoTrade.io** (`app.json`, the launcher label,
+  `app.name`). `Wordmark` sets it letter by letter in five brand colours
+  (`brandBlue`, `brandCoral`, `brandAmber`, `brandTeal`, `brandViolet` in
+  `lib/theme.ts`, each tuned for the dark and the light palette), with ".io"
+  quieter. A firm's own name from Admin → Branding is still set plainly. A
+  stored name spelled "gotrade.io" is shown as GoTrade.io.
+- The owner asked for the name "coloured like Google's logo". The idea is the
+  same: a multicoloured wordmark. The colours and their order are GoTrade's own,
+  not Google's. Copying another company's brand colours onto a trading app's
+  name would read as borrowing its trademark.
+- **The mark** is the name's first letter: the G drawn as one stroke in those
+  colours flowing into each other, with the rising arrow in teal, on a
+  dark tile. `components/logo.tsx` and `assets/images/logo.svg` draw the same
+  thing. The launcher icon, the adaptive icon (foreground and background) and
+  the splash were rendered from that SVG, and `expo prebuild` regenerated the
+  Android resources. After the prebuild, gradle.properties' build tuning was
+  restored.
+- **Surfaces** (`lib/surfaces.ts`): `box` (a card on the page), `sunken`
+  (something set into it: a field, a fact tile, a stepper, a segment track),
+  `raised` (the selected segment, a secondary button), `boxTitle`, `field` and
+  `fieldLabel`. Screens spread these into their styles instead of each spelling
+  its own fill, corner and edge. Every box now has the same 1-point edge. The
+  hairline edges, which vanished on some screens, are gone.
+- **One button** (`Button` in `components/ui.tsx`): primary, buy, sell, danger,
+  secondary (`quiet` still accepted), outline. Two sizes, md (52) and sm (44),
+  an optional icon, and one press response: a slight shrink and dim. Labels on
+  filled buttons use `onAccent`.
+- **One text field** (`Input`): label, the sunken box with the accent's edge
+  while focused, an optional hint and a footer. The order ticket's fields are
+  built on it.
+- **No stray colours**: white on filled surfaces is `onAccent`, and the dim
+  behind sheets and dialogs is `scrim`. Both are tokens with a value per theme.
+  Positions' row actions (Chart, Select, SL/TP, Close) are equal-width raised
+  buttons, with Close tinted red. The quote sheet's Chart and New order are
+  raised buttons too.
+- The candle art on the sign-in screen is kept faint, so the name reads over
+  it.
+
+## Points measured again at review (1.7.6)
+
+Points are resolved to prices when they are typed, not on every tick, so the
+preview does not become a poll. The cost was that a stop typed a minute before
+pressing Review could sit well off its distance: 500 points typed against
+4584.45 and filled at 4584.08 is a 463-point stop. Pressing **Review order**
+now fetches a fresh preview, measures the points again from that price, and
+only then shows the confirmation. What remains is the market moving between
+review and the press of Place (the scenario test allows 0.6 on gold and saw
+4.73 for a 5.00 stop).
+
+## Quicker sizing on the ticket (1.7.5)
+
+- **One-press sizes** under the volume stepper: 0.01, 0.1, 0.5 and 1 lot,
+  only those the instrument can trade, at or above its minimum and on its step
+  grid (`quickLots` in `lib/level-points.ts`, tested). They appear once the
+  grid is known. The one matching the typed volume is highlighted. The server
+  still snaps the volume and the preview shows what will trade.
+- **The trailing stop is behind "+ Add a trailing stop"**, the least used
+  field. It opens whenever it holds a value, so a typed trail is never hidden,
+  and it is absent when the firm has trailing switched off.
+
+## Profile, notices and one way to write a date (1.7.4)
+
+- **Profile & security** opens with who you are (initials, name, email, the
+  date you joined), then an **Account security** checklist: email confirmed,
+  two-factor sign-in, identity verified. Each says Done or Not yet, read from
+  the same records the cards below show. The role reads "User", not "USER".
+- **Words are not figures.** `Figure` takes `text` for names, addresses,
+  statuses and symbols: the text face, not regrouped as a number. Used on the
+  profile, the identity-verification card and the ticket's symbol and side.
+- **Dates** go through `shortDay` / `shortMoment` (`lib/format.ts`): "2 Dec
+  2026, 14:05", 24-hour, in the phone's time zone. `toLocaleString` gave
+  "12/2/2026" on an English phone, which half the world reads as 12 February.
+  Trade open and close times keep their seconds. Used on the account, profile,
+  sessions, identity expiry, notices, order expiry and history.
+- 1.7.7 finished the job: `clockTime` ("15:04", 24-hour) for the closing time
+  on history rows and the last tick on the quotes list, and `dayHeading`
+  ("Wed 2 Dec") for history's day headings. No screen formats a date or time
+  through `toLocale*` any more, except the weekday a closed market reopens.
+- **Notifications** with nothing in them show a bell and say what will appear
+  there.
+
+## What a stop or a target would make (1.7.3)
+
+- **The ticket shows the money at each level.** Under the stop loss and the
+  take profit, in price or in points, a line reads "≈ -53.60 USD if hit, before
+  fees". The figure is the server's: `POST /orders/preview` now answers
+  `atStopLoss` and `atTakeProfit`, the price P&L at that level by the same
+  `grossPnl` a close settles with, in the account's currency at today's rate,
+  rounded as a settlement is. Before commission and swap, and labelled so.
+  `null` for a level that was not given or is not a number.
+- Shown for market orders only. A resting order fills at its own price, so the
+  same figure would describe a different trade.
+- The ticket shows the figure only while the preview answers the request as it
+  stands now (`previewedFor`). While a newer preview is on its way, the line is
+  hidden rather than left showing the old stop's figure.
+- `test/integration/order-preview.test.ts` opens a position at the previewed
+  price, closes it at the target, and holds the trade's gross P&L to the
+  previewed figure.
+- **The Trade tab's account card.** Equity is large with the floating P&L
+  beside it. Balance, margin, free margin and margin level sit two by two
+  underneath. Three tiles across used to cut figures short ("Balance 99,99…").
+
+## The account screen, and demo or live everywhere (1.7.2)
+
+- **Demo or live is always on screen.** `AccountTypeBadge`
+  (`components/account-type.tsx`) is amber for DEMO and green for LIVE, with
+  the word written out so colour is never the only signal. `AccountHeaderChip`
+  puts the badge and the account number in the header of every tab, the order
+  ticket and the instrument chart; pressed, it opens the account. The account
+  chooser and the list under More use the same badge.
+- **The account screen** describes the selected account (`useAccounts`):
+  - a summary card: number, currency and leverage, DEMO/LIVE and status, a
+    large equity figure, balance and floating P&L, and one line on what the
+    account type means (virtual funds, or real money);
+  - margin: used, free and level, with a bar (`lib/margin-gauge.ts`) marking
+    the account's own stop-out and margin-call levels from
+    `/accounts/:id/settings`. With nothing open the bar is empty and the level
+    reads "No margin in use", not a made-up 100 %;
+  - performance: realised today and all time;
+  - details: number, type, status, currency, leverage, opening date, margin
+    call and stop-out levels, and position limits when the account has them;
+  - the last six balance movements from `/accounts/:id/ledger`;
+  - the other accounts, to switch to, when there is more than one.
+    State, settings and ledger load separately, so one failing does not blank
+    the others. Live frames from the socket still update the figures.
+- **Sign-in is English only.** The language switch was removed from the login
+  screen. The app offers English only (`OFFERED` in `lib/i18n.tsx`), so the
+  Persian button did nothing.
+
+## The quotes list, redrawn (1.7.1)
+
+- **One bar:** family tabs as underlined text, a search toggle and a list/table
+  toggle in one slim row. The search field replaces the tabs while it is open.
+- **Rows as MetaTrader draws them:** badge, the day's change (percent and
+  points), code, the last tick's time and the spread; on the right Bid and Ask
+  with the pips large and the fractional pip raised, and the day's L/H below.
+  The change is coloured by its points, so a move of -1 point that rounds to
+  0.00% is not shown as a gain. Flat is muted.
+- **A price is not a button.** Tapping a row opens a sheet for that instrument:
+  SELL and BUY at the live prices, the spread, L/H and session, Chart and New
+  order. With one-tap armed, SELL/BUY in the sheet send at once and the sheet
+  stays open; otherwise they open the ticket. A scrolled list can no longer
+  place an order by an accidental tap.
+- The first one-tap press still asks once. The sheet closes for that question,
+  so it is never hidden behind it.
+- The table view keeps Instrument, Bid, Ask and spread in columns.
+
+## Light and dark, a tour, and history worth reading (1.6.0)
+
+- **Appearance: System, Dark or Light** (Settings), remembered on the device.
+  `lib/theme.ts` holds two palettes, and `theme.colors` reads whichever is
+  active when it is read. Every screen's styles come from `themedStyles`, which
+  rebuilds them when the palette changes; `StyleSheet.create` would have kept
+  the first palette for ever. On a change the navigator is re-rendered under a
+  key and `RememberRoute` puts the trader back where they were. The session,
+  socket and account above it are not touched. `app.json` is now
+  `userInterfaceStyle: automatic` (with `expo-system-ui`), so System follows the
+  phone. Dark stays the default.
+- **Sign-in and registration:**
+  - a heading for each mode and fields with icons;
+  - show/hide password;
+  - a strength bar for a new password (`password-strength.ts`). This is
+    guidance only: the 12-character rule still decides;
+  - decorative candles behind the mark. They are a drawing, not data.
+- **History:**
+  - periods (3 months, 1 year, all) for the summary and the list;
+  - the period's net with return, a win-rate bar and four figures;
+  - trades grouped by the day they closed, with each day's exact total
+    (`history-view.ts`, summed as decimals);
+  - per trade: how long it was held, the close reason coloured (target blue,
+    stop red), and a tap for gross, commission, swap and the open and close
+    times;
+  - money always to two decimals.
+- **Trade tab:** a card's edge is blue in profit and red in loss. The book bar
+  shows the whole book's floating result, summed exactly and left out if any
+  position has no price. Each card says how long it has been open.
+- **The tour** (`components/tour.tsx`, `lib/tour.tsx`): five slides shown once
+  per device after the first sign-in, skippable, and shown again from Settings
+  → "Show the tour". Each slide's picture is a schematic of the screen it
+  describes, not data.
+
+## The chart takes the screen (1.5.2)
+
+- The instrument is chosen from its name in the header, as TradeLocker does:
+  "XAUUSD ▾" opens a sheet listing every instrument with its live price. The
+  row of chips this replaces cost the chart a line.
+- The header price uses the instrument's decimals, and the spread is shown in
+  points.
+- Timeframes are one compact strip with the active one lit inside it, instead
+  of seven separate buttons.
+
+## Signing with gotrade.io's own key
+
+The APKs built here are signed with Android's public debug key, which anyone
+can use and Google Play does not accept. The release key is the owner's and
+stays on the owner's computer; nothing here ever holds it or its password.
+
+- `scripts/android-signing/make-key.sh` creates the key once, in
+  `~/.gotrade/gotrade-release.jks` (outside Documents and the repository,
+  mode 600). keytool asks for the password. The script refuses to overwrite an
+  existing key, because every release must be signed with the same one.
+- `scripts/android-signing/sign.sh <apk>` re-signs a built APK with that key
+  using `apksigner.jar` (Android build-tools, Apache 2.0; placed beside the
+  script, not committed) and verifies the result before saying it is done.
+- Back up the key file **and** its password. Play accepts updates only from
+  the key an app was first published with.
+- A phone with a debug-signed build must uninstall it once before installing a
+  build signed with the release key: Android refuses an update whose signer
+  changed.
+
+## Positions show their levels (1.5.1)
+
+- Each position card has a third line with the stop and the target themselves
+  (`SL 4,580.44`, `TP 4,594.45`), or a faint dash when none is set. Before,
+  there was only a lit chip that said one existed.
+- Entry, current and history prices use the instrument's decimals and are
+  grouped. `usePrecisions` (`lib/precisions.tsx`) reads every instrument's
+  precision once per signed-in client.
+- `groupDigits` also groups a figure followed by a currency or a percent
+  (`45,831.10 USD`, `7,272.68%`): the ticket's review and the margin level.
+
+## Prices as a terminal shows them (1.5.0)
+
+- **Every price has the instrument's decimals** (`lib/price.ts`, `fixPrice`).
+  The server sends decimals without trailing zeros, so BUY could read `0.7158`
+  beside SELL `0.71578`, and a gold price could read `4585`. Padded on the
+  string, never through a float.
+- **The pips are drawn large** (`splitPips`, `PipDigits`), as MT5 and
+  TradeLocker draw them: on a 3- or 5-decimal quote the last digit is a
+  fractional pip, drawn small, and the two before it are the pips
+  (`1.08` `74` `4`); otherwise the last two digits (`4,585.` `18`).
+- **The quote list is a dense watchlist.** It is one surface with one row per
+  instrument: the mark, the symbol, the day's change and the spread in points
+  (`spreadPoints`), then compact SELL/BUY on the right. About eight instruments
+  fit on a phone instead of four. The row opens the chart.
+- **Thousands are grouped** on the Trade strip, the account figures and every
+  P&L.
+- **The tab bar** is tall enough for its labels; at 60 their descenders were
+  cut off.
+- **An empty list says what would fill it.** Positions, orders and history show
+  an icon and a hint, and positions offers "Go to Quotes".
+- Chart tags and the ticket's points hint use the instrument's decimals too.
+
 ## The last candle is live (1.4.1)
 
 Until 1.4.1 the chart loaded its history once and drew nothing more: the
@@ -625,3 +1077,37 @@ editing, the order ticket, resting orders with modification and cancellation,
 trade history, profile with verification status, sessions and devices, the
 notification centre and settings all exist and read real endpoints — and the
 account, positions, orders and history follow the socket.
+
+## Colour tweaks shared with the web (1.10.1)
+
+The web adopted this palette, and its accessibility checks (axe, in
+`pnpm smoke:web`) measured every pairing. Four values moved so both apps pass
+the same bar: dark sell/negative `#FF6369`; light warning `#9A3A06`; and the
+light theme's brand letters darkened to blue `#1D4ED8`, coral `#C2272E`, amber
+`#9A4A06`, teal `#0B6F66`, violet `#6D28D9`. They are in `lib/theme.ts` and
+reach the phone in 1.10.1.
+
+## Drawn instrument marks, empty-state drawings, larger captions (1.11.0)
+
+- **Instrument marks** (`components/instrument-art.tsx`) are drawn with
+  `react-native-svg`, the same drawings as the web's:
+  - a currency pair is two simplified national flags in discs on the
+    diagonal, cut apart by a thin ring;
+  - a metal or a coin is a struck disc with a sheen and its symbol.
+
+  They replace emoji flags, which every phone maker draws differently, and
+  which some Android builds show as two letters. `InstrumentBadge` keeps its
+  name and size, so no screen changed.
+
+- **Empty lists** take `art` on `Empty` (`components/empty-art.tsx`):
+  positions, orders, history, alerts, search, inbox. Each is a line drawing
+  with one stroke in the signal colour. The strokes draw in once, staggered,
+  and appear at once with reduce motion on. Loading states keep plain text.
+  Used on:
+  - Trade (no positions);
+  - Orders;
+  - History;
+  - Today;
+  - Notifications;
+  - a Quotes search with no match.
+- **Type**: `caption` is 12 (was 11), the same floor as the web's.

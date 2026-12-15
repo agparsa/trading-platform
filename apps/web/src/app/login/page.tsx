@@ -1,12 +1,10 @@
 'use client';
 
-import { SupportLine, useBrandName } from '@/lib/branding';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { DomainError } from '@tp/shared-types';
 import { useSession } from '@/lib/session';
-import { Button, Field, inputClass, wordInputClass } from '@/components/primitives';
-import { NavIcon } from '@/components/shell/nav-icons';
+import { ActionButton, AuthFrame, FloatField, SlideTabs } from '@/components/auth-card';
 import { useLocale, useT } from '@/lib/use-locale';
 import { explainError } from '@/lib/error-words';
 import { PASSWORD_MIN } from '@/lib/password';
@@ -22,7 +20,6 @@ export default function LoginPage() {
   const router = useRouter();
   const { api, signIn, completeTwoFactor, register, ready, user } = useSession();
   const t = useT();
-  const brandName = useBrandName();
   const { locale } = useLocale();
 
   const [mode, setMode] = useState<'sign-in' | 'register' | 'forgot'>('sign-in');
@@ -112,88 +109,84 @@ export default function LoginPage() {
     }
   };
 
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-[radial-gradient(ellipse_at_top,_rgb(59_130_246/0.12),_transparent_55%)] px-4 py-8">
-      <div className="w-full max-w-sm">
-        <div className="flex flex-col items-center text-center">
-          <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-terminal-accent text-terminal-bg shadow-lg">
-            <NavIcon name="terminal" className="h-6 w-6" />
-          </span>
-          <h1 className="text-xl font-semibold tracking-tight text-terminal-text">{brandName}</h1>
-        </div>
-        <p className="mt-1 text-center text-sm text-terminal-muted">
-          {challengeToken !== null
-            ? t('login.lead.code')
-            : mode === 'sign-in'
-              ? t('login.lead.signIn')
-              : mode === 'forgot'
-                ? t('login.lead.forgot')
-                : t('login.lead.register')}
-        </p>
+  const lead =
+    challengeToken !== null
+      ? t('login.lead.code')
+      : mode === 'sign-in'
+        ? t('login.lead.signIn')
+        : mode === 'forgot'
+          ? t('login.lead.forgot')
+          : t('login.lead.register');
 
-        <form
-          onSubmit={(event) => void submit(event)}
-          className="mt-6 space-y-3 rounded-xl border border-terminal-border bg-terminal-surface p-6 shadow-xl"
-        >
-          {challengeToken !== null ? (
-            <>
-              <Field label={t('login.code')}>
-                <input
-                  className={inputClass}
-                  // `one-time-code` is what lets a phone offer the code from
-                  // the notification instead of making the user switch apps.
-                  autoComplete="one-time-code"
-                  inputMode="text"
-                  value={code}
-                  onChange={(event) => setCode(event.target.value)}
-                  autoFocus
-                  required
-                />
-              </Field>
-              <p className="text-label leading-relaxed text-terminal-muted">
-                {t('login.codeHint')}
-              </p>
-            </>
-          ) : mode === 'register' ? (
-            <Field label={t('login.displayName')}>
-              <input
-                className={wordInputClass}
-                value={displayName}
-                onChange={(event) => setDisplayName(event.target.value)}
-                autoComplete="name"
+  return (
+    <AuthFrame lead={lead}>
+      {challengeToken !== null || mode === 'forgot' ? null : (
+        <div className="mb-5">
+          <SlideTabs
+            value={mode === 'register' ? 'register' : 'sign-in'}
+            onChange={(next) => {
+              setMode(next);
+              setError(null);
+              setNotice(null);
+            }}
+            options={[
+              { value: 'sign-in', label: t('login.tabSignIn') },
+              { value: 'register', label: t('login.tabRegister') },
+            ]}
+          />
+        </div>
+      )}
+      <form onSubmit={(event) => void submit(event)} className="space-y-3">
+        {challengeToken !== null ? (
+          <>
+            <FloatField
+              label={t('login.code')}
+              // `one-time-code` is what lets a phone offer the code from the
+              // notification instead of making the user switch apps.
+              autoComplete="one-time-code"
+              inputMode="text"
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              autoFocus
+              required
+            />
+            <p className="text-label leading-relaxed text-terminal-muted">{t('login.codeHint')}</p>
+          </>
+        ) : null}
+        {challengeToken === null && mode === 'register' ? (
+          <FloatField
+            label={t('login.displayName')}
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+            autoComplete="name"
+            required
+          />
+        ) : null}
+
+        {challengeToken !== null ? null : (
+          <>
+            <FloatField
+              label={t('login.email')}
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              autoComplete="email"
+              required
+            />
+            {mode === 'forgot' ? null : (
+              <FloatField
+                label={t('login.password')}
+                type="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
+                minLength={mode === 'register' ? PASSWORD_MIN : undefined}
+                aria-describedby={mode === 'register' ? 'password-rule' : undefined}
                 required
               />
-            </Field>
-          ) : null}
-
-          {challengeToken !== null ? null : (
-            <>
-              <Field label={t('login.email')}>
-                <input
-                  className={wordInputClass}
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  autoComplete="email"
-                  required
-                />
-              </Field>
-
-              {mode === 'forgot' ? null : (
-                <Field label={t('login.password')}>
-                  <input
-                    className={inputClass}
-                    type="password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
-                    minLength={mode === 'register' ? PASSWORD_MIN : undefined}
-                    aria-describedby={mode === 'register' ? 'password-rule' : undefined}
-                    required
-                  />
-                </Field>
-              )}
-              {mode === 'sign-in' ? (
+            )}
+            {mode === 'sign-in' ? (
+              <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={() => {
@@ -201,74 +194,76 @@ export default function LoginPage() {
                     setError(null);
                     setNotice(null);
                   }}
-                  className="-mt-1 block text-label text-terminal-muted transition-colors hover:text-terminal-text"
+                  className="text-caption font-semibold text-terminal-accent hover:opacity-80"
                 >
                   {t('login.forgot')}
                 </button>
-              ) : null}
-              {mode === 'register' ? (
-                <>
-                  <p
-                    id="password-rule"
-                    className={
-                      password.length === 0 || password.length >= PASSWORD_MIN
-                        ? '-mt-1 text-label text-terminal-muted'
-                        : '-mt-1 text-label text-terminal-warning'
-                    }
-                  >
-                    {t('login.passwordRule', { min: String(PASSWORD_MIN) })}
-                    {password.length > 0 ? ` · ${password.length}/${PASSWORD_MIN}` : ''}
-                  </p>
-                  <Field label={t('login.inviteCode')}>
-                    <input
-                      className={inputClass}
-                      value={inviteCode}
-                      onChange={(event) => setInviteCode(event.target.value)}
-                      autoComplete="off"
-                      spellCheck={false}
-                      aria-describedby="invite-hint"
-                    />
-                  </Field>
-                  <p id="invite-hint" className="-mt-1 text-label text-terminal-muted">
-                    {t('login.inviteHint')}
-                  </p>
-                </>
-              ) : null}
-            </>
-          )}
+              </div>
+            ) : null}
+            {mode === 'register' ? (
+              <>
+                <p
+                  id="password-rule"
+                  className={
+                    password.length === 0 || password.length >= PASSWORD_MIN
+                      ? 'text-label text-terminal-muted'
+                      : 'text-label text-terminal-warning'
+                  }
+                >
+                  {t('login.passwordRule', { min: String(PASSWORD_MIN) })}
+                  {password.length > 0 ? ` · ${password.length}/${PASSWORD_MIN}` : ''}
+                </p>
+                <FloatField
+                  label={t('login.inviteCode')}
+                  value={inviteCode}
+                  onChange={(event) => setInviteCode(event.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-describedby="invite-hint"
+                />
+                <p id="invite-hint" className="text-label text-terminal-muted">
+                  {t('login.inviteHint')}
+                </p>
+              </>
+            ) : null}
+          </>
+        )}
 
-          {notice === null ? null : (
-            <p className="text-caption leading-relaxed text-terminal-long" role="status">
-              {notice}
-            </p>
-          )}
-          {error === null ? null : (
-            <p className="text-caption text-terminal-short" role="alert">
-              {error}
-              {/* The server's own words are English; say so rather than leave a reader guessing. */}
-              {locale === 'fa' ? (
-                <span className="mt-1 block text-terminal-muted">{t('login.serverWords')}</span>
-              ) : null}
-            </p>
-          )}
-
-          <Button
-            type="submit"
-            variant="neutral"
-            disabled={busy}
-            className="w-full border-transparent bg-terminal-accent py-2 font-medium text-terminal-bg hover:border-transparent hover:opacity-90"
+        {notice === null ? null : (
+          <p
+            className="rounded-lg bg-terminal-long/10 px-3 py-2 text-caption leading-relaxed text-terminal-long"
+            role="status"
           >
-            {busy
-              ? t('login.working')
-              : challengeToken !== null
-                ? t('login.verify')
-                : mode === 'sign-in'
-                  ? t('login.signIn')
-                  : mode === 'forgot'
-                    ? t('login.sendReset')
-                    : t('login.createAccount')}
-          </Button>
+            {notice}
+          </p>
+        )}
+        {error === null ? null : (
+          <p
+            key={error}
+            className="tp-shake rounded-lg bg-terminal-short/10 px-3 py-2 text-caption text-terminal-short"
+            role="alert"
+          >
+            {error}
+            {/* The server's own words are English; say so rather than leave a reader guessing. */}
+            {locale === 'fa' ? (
+              <span className="mt-1 block text-terminal-muted">{t('login.serverWords')}</span>
+            ) : null}
+          </p>
+        )}
 
+        <ActionButton busy={busy}>
+          {busy
+            ? t('login.working')
+            : challengeToken !== null
+              ? t('login.verify')
+              : mode === 'sign-in'
+                ? t('login.signIn')
+                : mode === 'forgot'
+                  ? t('login.sendReset')
+                  : t('login.createAccount')}
+        </ActionButton>
+
+        {challengeToken !== null || mode === 'forgot' ? (
           <button
             type="button"
             onClick={() => {
@@ -278,27 +273,21 @@ export default function LoginPage() {
                 setChallengeToken(null);
                 setCode('');
                 setPassword('');
-              } else {
-                setMode(mode === 'sign-in' ? 'register' : 'sign-in');
               }
+              setMode('sign-in');
               setError(null);
               setNotice(null);
             }}
-            className="w-full text-center text-caption text-terminal-muted transition-colors hover:text-terminal-text"
+            className="w-full text-center text-caption font-semibold text-terminal-accent hover:opacity-80"
           >
-            {challengeToken !== null
-              ? t('login.startAgain')
-              : mode === 'sign-in'
-                ? t('login.toRegister')
-                : t('login.toSignIn')}
+            {challengeToken !== null ? t('login.startAgain') : t('login.toSignIn')}
           </button>
-        </form>
+        ) : null}
+      </form>
 
-        <p className="mt-4 text-center text-label leading-relaxed text-terminal-muted">
-          {t('login.cookieNote')}
-        </p>
-        <SupportLine />
-      </div>
-    </main>
+      <p className="mt-5 text-center text-label leading-relaxed text-terminal-muted">
+        {t('login.cookieNote')}
+      </p>
+    </AuthFrame>
   );
 }

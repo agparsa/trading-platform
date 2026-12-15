@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { cn } from '@tp/ui';
+import { toDecimal } from '@tp/financial-core';
 import {
   money,
   price as formatPrice,
@@ -28,7 +29,14 @@ import { CLOSE_REASON_WORDS, ORDER_STATUS_WORDS, ORDER_TYPE_WORDS } from '@/lib/
 import { useT } from '@/lib/use-locale';
 import { wordsFor, type MessageKey } from '@/lib/messages';
 
-export type HistoryTab = 'trades' | 'closed' | 'orders';
+/** The trades whose close falls on the same local calendar day as `now`. */
+export function closedToday<T extends { exitTime: string }>(trades: readonly T[], now: Date): T[] {
+  const day = (at: Date) => `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`;
+  const today = day(now);
+  return trades.filter((trade) => day(new Date(trade.exitTime)) === today);
+}
+
+export type HistoryTab = 'today' | 'trades' | 'closed' | 'orders';
 
 /**
  * Completed activity.
@@ -54,21 +62,34 @@ export function HistoryPanel({
   const precisionOf = (code: string) =>
     symbols.find((symbol) => symbol.code === code)?.pricePrecision ?? 2;
 
-  const trades = useTrades(accountId, tab === 'trades');
+  const trades = useTrades(accountId, tab === 'trades' || tab === 'today');
   const closed = usePositions(accountId, true);
   const orders = useOrders(accountId, tab === 'orders');
   /** The one order whose trail is open. */
   const [openOrder, setOpenOrder] = useState<string | null>(null);
 
-  if (tab === 'trades') {
+  if (tab === 'trades' || tab === 'today') {
     const unknown = notYetKnown(trades, t);
     if (unknown !== null) return unknown;
-    const rows = trades.data ?? [];
-    if (rows.length === 0) return <EmptyState>{t('empty.trades')}</EmptyState>;
+    // Today: the trades closed since this day began on the trader's own clock,
+    // with the day's net summed as decimals.
+    const rows = tab === 'today' ? closedToday(trades.data ?? [], new Date()) : (trades.data ?? []);
+    if (rows.length === 0) {
+      return (
+        <EmptyState art="history">{t(tab === 'today' ? 'empty.today' : 'empty.trades')}</EmptyState>
+      );
+    }
+    const net = rows
+      .reduce((sum, trade) => sum.plus(toDecimal(trade.netPnl)), toDecimal(0))
+      .toFixed(2);
     return (
       <>
         <ExportBar
-          label={t('history.countTrades', { count: rows.length })}
+          label={
+            tab === 'today'
+              ? t('history.today', { count: rows.length, net: signedMoney(net, currency) })
+              : t('history.countTrades', { count: rows.length })
+          }
           filename="trades"
           columns={TRADE_COLUMNS}
           rows={rows.map(tradeToRow)}
@@ -129,7 +150,7 @@ export function HistoryPanel({
     const unknown = notYetKnown(closed, t);
     if (unknown !== null) return unknown;
     const rows = (closed.data ?? []).filter((position) => position.closedAt !== null);
-    if (rows.length === 0) return <EmptyState>{t('empty.closed')}</EmptyState>;
+    if (rows.length === 0) return <EmptyState art="history">{t('empty.closed')}</EmptyState>;
     return (
       <>
         <ExportBar
@@ -183,7 +204,7 @@ export function HistoryPanel({
   const unknown = notYetKnown(orders, t);
   if (unknown !== null) return unknown;
   const rows = orders.data ?? [];
-  if (rows.length === 0) return <EmptyState>{t('empty.orders')}</EmptyState>;
+  if (rows.length === 0) return <EmptyState art="orders">{t('empty.orders')}</EmptyState>;
   return (
     <>
       <ExportBar
@@ -429,7 +450,7 @@ function Table({ head, children }: { head: readonly string[]; children: React.Re
   return (
     <table className="w-full border-collapse text-xs">
       <thead className="sticky top-0 z-10 bg-terminal-surface">
-        <tr className="text-start text-label uppercase tracking-wider text-terminal-muted">
+        <tr className="text-start text-label text-terminal-muted">
           {head.map((label, index) => (
             <th
               key={label}

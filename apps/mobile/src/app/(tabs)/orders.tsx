@@ -1,5 +1,7 @@
+import { shortMoment } from '../../lib/format';
 import { useAccounts } from '../../lib/accounts';
 import { useLiveBook } from '../../lib/live';
+import { listRow, listRowFirst, listRowLast } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   FlatList,
@@ -15,7 +17,7 @@ import { Button, Empty, ErrorNote, Screen } from '../../components/ui';
 import { pendingOrderPatch } from '../../lib/protective-levels';
 import { restingPriceLine } from '../../lib/pending-order-line';
 import { NUMERIC_DIRECTION } from '../../lib/direction';
-import { theme } from '../../lib/theme';
+import { theme, themedStyles } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 import { refusalText, type MessageKey } from '../../lib/messages';
 
@@ -147,10 +149,20 @@ export default function Orders(): React.ReactElement {
           />
         }
         ListEmptyComponent={
-          <Empty message={orders === null ? t('common.loading') : t('orders.none')} />
+          orders === null ? (
+            <Empty message={t('common.loading')} />
+          ) : (
+            <Empty art="orders" message={t('orders.none')} hint={t('orders.noneHint')} />
+          )
         }
-        renderItem={({ item }) => (
-          <View style={styles.row}>
+        renderItem={({ item, index }) => (
+          <View
+            style={[
+              styles.row,
+              index === 0 ? styles.rowFirst : null,
+              index === (orders ?? []).length - 1 ? styles.rowLast : null,
+            ]}
+          >
             <View style={styles.top}>
               <Text style={styles.symbol}>{item.symbol}</Text>
               <Text
@@ -172,7 +184,7 @@ export default function Orders(): React.ReactElement {
                 : item.timeInForce}
               {item.expiresAt === null
                 ? ''
-                : ` · ${t('orders.expires', { when: new Date(item.expiresAt).toLocaleString() })}`}
+                : ` · ${t('orders.expires', { when: shortMoment(item.expiresAt) })}`}
             </Text>
             {item.stopLoss === null && item.takeProfit === null ? null : (
               <Text style={styles.detail}>
@@ -311,15 +323,10 @@ function Field({
   );
 }
 
-const styles = StyleSheet.create({
-  row: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-    padding: theme.spacing(1.5),
-    marginBottom: theme.spacing(1),
-  },
+const styles = themedStyles(() => ({
+  row: { ...listRow(), padding: theme.spacing(1.5) },
+  rowFirst: listRowFirst(),
+  rowLast: listRowLast(),
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   symbol: { fontFamily: theme.font.semibold, color: theme.colors.text, fontSize: theme.type.body },
   side: { fontFamily: theme.font.mono, fontSize: theme.type.small },
@@ -371,4 +378,4 @@ const styles = StyleSheet.create({
     minHeight: theme.control.md,
     paddingHorizontal: theme.spacing(1),
   },
-});
+}));

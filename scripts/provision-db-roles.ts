@@ -80,11 +80,37 @@ async function main(): Promise<void> {
       console.log(`Created role ${role}`);
     } else {
       await prisma.$executeRawUnsafe(`ALTER ROLE ${role} WITH LOGIN PASSWORD ${passwordLiteral}`);
-      // An existing role may have been granted more than it should have been.
-      await prisma.$executeRawUnsafe(
-        `ALTER ROLE ${role} NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE`,
+      /**
+       * An existing role may have been granted more than it should have been,
+       * so each attribute it must not have is taken away — but only the ones it
+       * actually has. Writing `NOSUPERUSER` or `NOBYPASSRLS` is refused to an
+       * owner that is not itself a superuser even when nothing would change,
+       * and an owner that is not a superuser is the posture this platform
+       * recommends (docs/multi-tenancy.md). A role that really is a superuser
+       * still needs one to demote it, and the refusal then says so.
+       */
+      const attributes = await prisma.$queryRaw<
+        Array<{ super: boolean; bypass: boolean; createdb: boolean; createrole: boolean }>
+      >`
+        SELECT rolsuper AS super, rolbypassrls AS bypass, rolcreatedb AS createdb,
+               rolcreaterole AS createrole
+          FROM pg_roles WHERE rolname = ${role}
+      `;
+      const held = attributes[0];
+      const excess = [
+        held?.super === true ? 'NOSUPERUSER' : null,
+        held?.bypass === true ? 'NOBYPASSRLS' : null,
+        held?.createdb === true ? 'NOCREATEDB' : null,
+        held?.createrole === true ? 'NOCREATEROLE' : null,
+      ].filter((one): one is string => one !== null);
+      if (excess.length > 0) {
+        await prisma.$executeRawUnsafe(`ALTER ROLE ${role} ${excess.join(' ')}`);
+      }
+      console.log(
+        excess.length === 0
+          ? `Role ${role} already existed; password reset, attributes already correct`
+          : `Role ${role} already existed; password reset and ${excess.join(', ')} applied`,
       );
-      console.log(`Role ${role} already existed; password and attributes reset`);
     }
 
     /**

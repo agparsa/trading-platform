@@ -1,13 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Animated,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useRouter } from 'expo-router';
-import { Icon } from './icons';
+import { EmptyArtwork, type EmptyArt } from './empty-art';
+import { InstrumentArt } from './instrument-art';
+import { Icon, type IconName } from './icons';
 import { useLocale } from '../lib/i18n';
 import { NUMERIC_DIRECTION } from '../lib/direction';
-import { moved, theme } from '../lib/theme';
+import { moved, theme, themedStyles } from '../lib/theme';
 import { useReducedMotion } from '../lib/use-reduced-motion';
-import { instrumentMark } from '../lib/instrument-mark';
 import { PnlText } from './pnl-text';
+import { splitPips } from '../lib/price';
+import { groupDigits } from '../lib/format';
+import { box, boxTitle, field, fieldLabel, raised, sunken } from '../lib/surfaces';
 
 /**
  * The pieces every screen is built from.
@@ -55,57 +67,14 @@ export function InstrumentBadge({
   code: string;
   size?: number;
 }): React.ReactElement {
-  const mark = instrumentMark(code);
-  if (mark.flags !== undefined) {
-    // A pair: the base's flag, and the quote's tucked under its corner.
-    const big = Math.round(size * 0.7);
-    const small = Math.round(size * 0.54);
-    return (
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={{ width: size, height: size }}
-      >
-        {/* The quote's flag first, so the base's sits over it, in front. */}
-        <View
-          style={[
-            styles.flag,
-            styles.flagQuote,
-            { width: small, height: small, borderRadius: small / 2 },
-          ]}
-        >
-          <Text style={{ fontSize: small * 0.82, lineHeight: small }}>{mark.flags[1]}</Text>
-        </View>
-        <View style={[styles.flag, { width: big, height: big, borderRadius: big / 2 }]}>
-          <Text style={{ fontSize: big * 0.82, lineHeight: big }}>{mark.flags[0]}</Text>
-        </View>
-      </View>
-    );
-  }
+  // Drawn flags and struck coins, the same as the web's; see instrument-art.tsx.
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        backgroundColor: `${mark.color}26`,
-        borderWidth: 1,
-        borderColor: `${mark.color}66`,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
+      style={{ width: size, height: size }}
     >
-      <Text
-        style={{
-          fontFamily: theme.font.heavy,
-          color: mark.color,
-          fontSize: mark.glyph.length > 1 ? size * 0.34 : size * 0.44,
-        }}
-      >
-        {mark.glyph}
-      </Text>
+      <InstrumentArt code={code} size={size} />
     </View>
   );
 }
@@ -124,7 +93,10 @@ export function PriceTile({
   compact = false,
   armed = false,
   busy = false,
+  precision,
 }: {
+  /** The instrument's decimals: the price is padded to them and its pips drawn large. */
+  precision?: number | undefined;
   side: 'BUY' | 'SELL';
   label: string;
   price: string | null;
@@ -215,10 +187,40 @@ export function PriceTile({
           numberOfLines={1}
           adjustsFontSizeToFit
         >
-          {price ?? '—'}
+          {price === null ? (
+            '—'
+          ) : (
+            <PipDigits price={price} precision={precision} compact={compact} />
+          )}
         </Text>
       )}
     </Pressable>
+  );
+}
+
+/**
+ * A price's digits as a trading screen draws them: the pips large, the rest
+ * smaller, the fractional pip smallest. Nested in the caller's Text, so it
+ * takes the caller's colour.
+ */
+export function PipDigits({
+  price,
+  precision,
+  compact = false,
+}: {
+  price: string;
+  precision?: number | undefined;
+  compact?: boolean;
+}): React.ReactElement {
+  const { head, pips, tail } = splitPips(price, precision);
+  return (
+    <>
+      <Text style={compact ? styles.pipHeadCompact : styles.pipHead}>{head}</Text>
+      <Text style={compact ? styles.pipBigCompact : styles.pipBig}>{pips}</Text>
+      {tail === '' ? null : (
+        <Text style={compact ? styles.pipTailCompact : styles.pipTail}>{tail}</Text>
+      )}
+    </>
   );
 }
 
@@ -283,46 +285,80 @@ export function Figure({
   label,
   value,
   signed = false,
+  text = false,
 }: {
   label: string;
   value: string;
   signed?: boolean;
+  /** Words, a name or an address rather than a figure: the text face, not regrouped. */
+  text?: boolean;
 }): React.ReactElement {
   return (
     <View style={styles.figure}>
       <Text style={styles.figureLabel}>{label}</Text>
       {signed ? (
         <PnlText value={/\d/.test(value) ? value : null} style={styles.figureValue} />
+      ) : text ? (
+        <Text style={[styles.figureValue, styles.figureText]}>{value}</Text>
       ) : (
-        <Text style={[styles.figureValue, { writingDirection: NUMERIC_DIRECTION }]}>{value}</Text>
+        <Text style={[styles.figureValue, { writingDirection: NUMERIC_DIRECTION }]}>
+          {groupDigits(value)}
+        </Text>
       )}
     </View>
   );
 }
 
+export type ButtonVariant =
+  'primary' | 'buy' | 'sell' | 'danger' | 'secondary' | 'quiet' | 'outline';
+
+/**
+ * The app's one button.
+ *
+ * Every press in the app that is not a price or a tab is one of these, so they
+ * all share a height, a corner, a weight of label and a way of answering a
+ * press (a slight shrink and dim). Filled variants carry their meaning in
+ * colour: primary is the accent, buy is green, sell and danger red. Secondary
+ * (and its old name, quiet) is a raised neutral box; outline is an edge only.
+ */
 export function Button({
   label,
   onPress,
   variant = 'primary',
+  size = 'md',
+  icon,
   busy = false,
   disabled = false,
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'danger' | 'quiet' | 'buy' | 'outline';
+  variant?: ButtonVariant;
+  /** md is the 52-point default; sm (44) sits inside rows and sheets. */
+  size?: 'md' | 'sm';
+  icon?: IconName;
   busy?: boolean;
   disabled?: boolean;
 }): React.ReactElement {
+  const filled =
+    variant === 'primary' || variant === 'buy' || variant === 'sell' || variant === 'danger';
   const background =
-    variant === 'danger'
-      ? theme.colors.negative
-      : variant === 'buy'
-        ? theme.colors.positive
-        : variant === 'quiet'
-          ? theme.colors.surfaceRaised
+    variant === 'buy'
+      ? theme.colors.positive
+      : variant === 'sell' || variant === 'danger'
+        ? theme.colors.negative
+        : variant === 'primary'
+          ? theme.colors.accent
           : variant === 'outline'
             ? 'transparent'
-            : theme.colors.accent;
+            : theme.colors.surfaceRaised;
+  const ink =
+    disabled && filled
+      ? theme.colors.textFaint
+      : variant === 'primary'
+        ? theme.colors.onAccent
+        : filled
+          ? theme.colors.onSide
+          : theme.colors.text;
 
   return (
     <Pressable
@@ -332,30 +368,142 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        variant === 'outline' ? styles.buttonOutline : null,
-        { backgroundColor: background, opacity: disabled || busy ? 0.5 : pressed ? 0.8 : 1 },
+        size === 'sm' ? styles.buttonSm : null,
+        filled && !disabled ? null : styles.buttonEdge,
+        {
+          // A filled button that cannot be pressed goes neutral rather than
+          // faded: a dimmed amber or green reads as a colour, not as "off".
+          backgroundColor: disabled && filled ? theme.colors.surfaceRaised : background,
+          opacity: busy ? 0.6 : disabled && !filled ? 0.45 : pressed ? 0.86 : 1,
+          transform: [{ scale: pressed && !disabled && !busy ? 0.98 : 1 }],
+        },
       ]}
     >
       {busy ? (
-        <ActivityIndicator color={theme.colors.text} />
+        <ActivityIndicator color={ink} />
       ) : (
-        <Text
-          style={[
-            styles.buttonLabel,
-            variant === 'quiet' || variant === 'outline' ? { color: theme.colors.text } : null,
-          ]}
-        >
-          {label}
-        </Text>
+        <View style={styles.buttonInner}>
+          {icon === undefined ? null : <Icon name={icon} color={ink} size={18} />}
+          <Text
+            style={[
+              styles.buttonLabel,
+              size === 'sm' ? styles.buttonLabelSm : null,
+              { color: ink },
+            ]}
+          >
+            {label}
+          </Text>
+        </View>
       )}
     </Pressable>
   );
 }
 
-export function Empty({ message }: { message: string }): React.ReactElement {
+/**
+ * The app's one text field: a label above, the box, and an optional line
+ * under it. The box takes the accent's edge while it has the focus, so the
+ * field being typed in is never in doubt.
+ */
+export function Input({
+  label,
+  value,
+  onChange,
+  placeholder,
+  keyboard,
+  hint,
+  hintTone,
+  footer,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  keyboard?: 'decimal-pad' | 'default';
+  hint?: string | undefined;
+  hintTone?: 'loss' | 'profit';
+  /** Something under the hint: an estimate, a warning. */
+  footer?: React.ReactNode;
+}): React.ReactElement {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={styles.inputWrap}>
+      <Text style={styles.inputLabel}>{label}</Text>
+      <TextInput
+        style={[styles.input, focused ? styles.inputFocused : null]}
+        value={value}
+        onChangeText={onChange}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        keyboardType={keyboard ?? 'default'}
+        accessibilityLabel={label}
+        placeholder={placeholder ?? ''}
+        placeholderTextColor={theme.colors.textFaint}
+      />
+      {hint === undefined ? null : (
+        <Text
+          style={[
+            styles.inputHint,
+            hintTone === 'loss'
+              ? { color: theme.colors.negative }
+              : hintTone === 'profit'
+                ? { color: theme.colors.profit }
+                : null,
+          ]}
+        >
+          {hint}
+        </Text>
+      )}
+      {footer ?? null}
+    </View>
+  );
+}
+
+export function Empty({
+  message,
+  icon,
+  art,
+  hint,
+  action,
+}: {
+  message: string;
+  /** A glyph above the message, for an empty list that is a state rather than a wait. */
+  icon?: IconName;
+  /** A drawing of what would be here, in place of the glyph (`EmptyArtwork`). */
+  art?: EmptyArt;
+  /** A sentence under it: what would fill this. */
+  hint?: string;
+  /** The step that would fill it. */
+  action?: { label: string; onPress: () => void };
+}): React.ReactElement {
   return (
     <View style={styles.empty}>
-      <Text style={styles.emptyText}>{message}</Text>
+      {art !== undefined ? (
+        <View style={{ marginBottom: theme.spacing(1) }}>
+          <EmptyArtwork art={art} />
+        </View>
+      ) : icon === undefined ? null : (
+        <View style={styles.emptyIcon}>
+          <Icon name={icon} size={26} color={theme.colors.textMuted} />
+        </View>
+      )}
+      <Text
+        style={[
+          styles.emptyText,
+          icon === undefined && art === undefined ? null : styles.emptyTitle,
+        ]}
+      >
+        {message}
+      </Text>
+      {hint === undefined ? null : <Text style={styles.emptyHint}>{hint}</Text>}
+      {action === undefined ? null : (
+        <Pressable
+          accessibilityRole="button"
+          onPress={action.onPress}
+          style={({ pressed }) => [styles.emptyAction, pressed ? { opacity: 0.8 } : null]}
+        >
+          <Text style={styles.emptyActionText}>{action.label}</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -424,16 +572,14 @@ export function BackButton(): React.ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   segmented: {
+    ...sunken(),
     flexDirection: 'row',
-    backgroundColor: theme.colors.surfaceSunken,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
     padding: 4,
     gap: 4,
   },
+
   segment: {
     flex: 1,
     minHeight: theme.control.sm,
@@ -441,11 +587,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentActive: {
-    backgroundColor: theme.colors.surfaceRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.borderStrong,
-  },
+  segmentActive: raised(),
+
   segmentLabel: {
     fontFamily: theme.font.semibold,
     color: theme.colors.textMuted,
@@ -454,26 +597,19 @@ const styles = StyleSheet.create({
   segmentLabelActive: { fontFamily: theme.font.bold, color: theme.colors.text },
   screen: { flex: 1, backgroundColor: theme.colors.background, padding: theme.spacing(2) },
   card: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
+    ...box(),
     padding: theme.spacing(2),
     marginBottom: theme.spacing(1.5),
   },
+
   cardHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: theme.spacing(1),
   },
-  cardTitle: {
-    fontFamily: theme.font.bold,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.caption,
-    textTransform: 'uppercase',
-    letterSpacing: 1.2,
-  },
+  cardTitle: boxTitle(),
+
   figure: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -497,35 +633,36 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     textAlign: 'right',
   },
+  figureText: { fontFamily: theme.font.semibold },
   button: {
-    // 48pt: the smallest target a thumb hits reliably, and the one thing worth
-    // being strict about on a screen where a mistap places an order.
+    // 52pt: comfortably above the smallest target a thumb hits reliably, and
+    // the one thing worth being strict about where a mistap places an order.
     minHeight: theme.control.lg,
     borderRadius: theme.radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: theme.spacing(2),
+    paddingHorizontal: theme.spacing(2.5),
     marginTop: theme.spacing(1),
   },
-  buttonOutline: { borderWidth: 1, borderColor: theme.colors.borderStrong },
+  buttonSm: { minHeight: theme.control.md, paddingHorizontal: theme.spacing(2) },
+  buttonEdge: { borderWidth: 1, borderColor: theme.colors.borderStrong },
+  buttonInner: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
   buttonLabel: {
     fontFamily: theme.font.bold,
-    color: '#FFFFFF',
     fontSize: theme.type.body,
     letterSpacing: 0.2,
   },
-  flag: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.colors.surfaceRaised,
-    borderWidth: 1.5,
-    borderColor: theme.colors.surface,
+  buttonLabelSm: { fontSize: theme.type.small },
+  inputWrap: { marginBottom: theme.spacing(1.5) },
+  inputLabel: fieldLabel(),
+  input: field(),
+  inputFocused: { borderColor: theme.colors.focus, backgroundColor: theme.colors.surface },
+  inputHint: {
+    fontFamily: theme.font.regular,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.label,
+    marginTop: theme.spacing(0.5),
   },
-  flagQuote: { top: undefined, left: undefined, right: 0, bottom: 0 },
   tile: {
     flex: 1,
     overflow: 'hidden',
@@ -541,6 +678,12 @@ const styles = StyleSheet.create({
   tileLabel: { fontFamily: theme.font.heavy, fontSize: theme.type.caption, letterSpacing: 1 },
   tilePrice: { fontFamily: theme.font.monoBold, fontSize: theme.type.title, marginTop: 4 },
   tilePriceCompact: { fontFamily: theme.font.monoBold, fontSize: theme.type.small, marginTop: 0 },
+  pipHead: { fontFamily: theme.font.monoBold, fontSize: theme.type.body },
+  pipBig: { fontFamily: theme.font.monoHeavy, fontSize: 24 },
+  pipTail: { fontFamily: theme.font.monoBold, fontSize: theme.type.small },
+  pipHeadCompact: { fontFamily: theme.font.monoBold, fontSize: theme.type.label },
+  pipBigCompact: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.title },
+  pipTailCompact: { fontFamily: theme.font.monoBold, fontSize: theme.type.caption },
   chip: {
     paddingHorizontal: theme.spacing(1.75),
     minHeight: theme.control.sm,
@@ -559,7 +702,40 @@ const styles = StyleSheet.create({
   chipLabelActive: { color: theme.colors.text },
   sideTag: { borderRadius: theme.radius.xs, paddingHorizontal: 8, paddingVertical: 4 },
   sideTagLabel: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.label },
-  empty: { padding: theme.spacing(5), alignItems: 'center' },
+  empty: { padding: theme.spacing(5), alignItems: 'center', gap: theme.spacing(1) },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: theme.colors.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: theme.spacing(0.5),
+  },
+  emptyTitle: { fontFamily: theme.font.semibold, color: theme.colors.text },
+  emptyHint: {
+    fontFamily: theme.font.regular,
+    color: theme.colors.textFaint,
+    fontSize: theme.type.small,
+    textAlign: 'center',
+    lineHeight: 18,
+    maxWidth: 260,
+  },
+  emptyAction: {
+    marginTop: theme.spacing(1),
+    paddingHorizontal: theme.spacing(2.5),
+    minHeight: theme.control.md,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  emptyActionText: {
+    fontFamily: theme.font.bold,
+    color: theme.colors.onAccent,
+    fontSize: theme.type.small,
+  },
   emptyText: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
@@ -571,7 +747,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.sellTint,
     borderRadius: theme.radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(234,57,67,0.4)',
+    borderColor: theme.colors.negative,
     padding: theme.spacing(1.5),
     marginBottom: theme.spacing(1.5),
   },
@@ -580,4 +756,4 @@ const styles = StyleSheet.create({
     color: theme.colors.negative,
     fontSize: theme.type.body,
   },
-});
+}));

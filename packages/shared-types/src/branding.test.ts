@@ -28,6 +28,6 @@ describe('branding contrast', () => {
   });
 
   it('keeps the backgrounds the web theme paints', () => {
-    expect(BRAND_BACKGROUND).toEqual({ dark: '#0b0e13', light: '#f4f6f9' });
+    expect(BRAND_BACKGROUND).toEqual({ dark: '#0f151d', light: '#edf1f5' });
   });
 });

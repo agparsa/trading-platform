@@ -156,7 +156,7 @@ export function AlertsPanel({
 
       <div className="min-h-0 flex-1 overflow-auto">
         {ordered.length === 0 ? (
-          <EmptyState>{t('alerts.empty')}</EmptyState>
+          <EmptyState art="alerts">{t('alerts.empty')}</EmptyState>
         ) : (
           <table className="w-full min-w-[44rem] border-collapse text-xs">
             <thead className="sticky top-0 z-10 bg-terminal-surface">

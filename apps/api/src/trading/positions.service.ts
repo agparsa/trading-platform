@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { positionView } from './position-view';
 import {
   commissionForLeg,
@@ -23,6 +24,7 @@ import {
   Feature,
 } from '@tp/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
+import { andTenant } from '../common/tenant-sql';
 import { FeaturesService } from '../features/features.service';
 import { SymbolsService } from '../symbols/symbols.service';
 import { QuoteService } from '../market/quote.service';
@@ -43,6 +45,7 @@ import type {
   OrderResult,
 } from './trading.types';
 import { requireTenantId } from '@tp/tenancy';
+import { writeCloseRecords } from './close-fill';
 
 /**
  * How long a position may stay `CLOSING` before it is taken to be the leftover
@@ -68,6 +71,31 @@ class CloseClaimLost extends Error {
     super('The close lost its claim on the position');
     this.name = 'CloseClaimLost';
   }
+}
+
+interface LoadedRow {
+  id: string;
+  account_id: string;
+  user_id: string;
+  currency: string;
+  account_status: string;
+  symbol_code: string;
+  symbol_id: string;
+  side: OrderSide;
+  status: string;
+  volume: string;
+  initial_volume: string;
+  entry_price: string;
+  margin: string;
+  commission: string;
+  swap: string;
+  realized_pnl: string;
+  stop_loss: string | null;
+  take_profit: string | null;
+  trailing_stop_distance: string | null;
+  high_water_price: string | null;
+  version: number;
+  opened_at: Date;
 }
 
 interface LoadedPosition {
@@ -368,11 +396,20 @@ export class PositionsService {
     const effectiveCloseVolume = fullyClosed ? openVolume : closeVolume;
     const effectiveRemaining = fullyClosed ? toDecimal(0) : remaining;
 
-    const claimed = await this.prisma.position.updateMany({
-      where: { id: positionId, status: 'OPEN', version: position.version },
-      data: { status: transitionPosition('OPEN', 'CLOSING'), version: { increment: 1 } },
-    });
-    if (claimed.count === 0) {
+    // One statement: `updateMany` wraps itself in a transaction of its own,
+    // three round trips for a single-row conditional update that is atomic
+    // anyway. The transition is checked by the same function; the tenant is
+    // named as the scope extension would have named it.
+    const closing = transitionPosition('OPEN', 'CLOSING');
+    const claimedCount = await this.prisma.$executeRaw`
+      UPDATE positions
+         SET status = ${closing}::"PositionStatus", version = version + 1, updated_at = now()
+       WHERE id = ${positionId}::uuid
+         ${andTenant(Prisma.sql`tenant_id`)}
+         AND status = 'OPEN'
+         AND version = ${position.version}
+    `;
+    if (claimedCount === 0) {
       throw new DomainError(
         TradingErrorCode.POSITION_ALREADY_CLOSING,
         'Another request is already closing this position',
@@ -383,7 +420,20 @@ export class PositionsService {
     try {
       const tick = await this.quotes.requireFresh(position.symbolCode);
       const exitPrice = normalizePrice(spec, exitPriceFor(position.side, tick));
-      const rate = await this.conversion.rate(spec.quoteCurrency, position.accountCurrency);
+      // Three reads that do not depend on each other, made together.
+      const closedFractionOf = effectiveCloseVolume.div(openVolume);
+      const [rate, commissionSpec, entryCommission] = await Promise.all([
+        this.conversion.rate(spec.quoteCurrency, position.accountCurrency),
+        this.fees.commissionSpec(spec, position.symbolCode, position.accountId),
+        // The entry commission is apportioned against the volume the position
+        // *opened* with, not the volume still open. It was charged once, on the
+        // whole position; splitting it by the remaining volume would charge
+        // more than was ever taken as the position is closed piece by piece.
+        this.apportionEntryCommission(position, {
+          closeVolume: effectiveCloseVolume,
+          fullyClosed,
+        }),
+      ]);
 
       /**
        * Every component is rounded here, once, and every later use is of the
@@ -406,24 +456,16 @@ export class PositionsService {
         quoteToAccountRate: rate,
       }).round();
       const exitCommission = commissionForLeg(
-        await this.fees.commissionSpec(spec, position.symbolCode, position.accountId),
+        commissionSpec,
         effectiveCloseVolume,
         position.accountCurrency,
         rate,
       ).round();
       // Accrued swap is released in proportion to the volume still open, because
       // that is the volume it accrued on.
-      const closedFraction = effectiveCloseVolume.div(openVolume);
+      const closedFraction = closedFractionOf;
       const swap = Money.of(position.swap, position.accountCurrency).times(closedFraction).round();
 
-      // The entry commission is apportioned against the volume the position
-      // *opened* with, not the volume still open. It was charged once, on the
-      // whole position; splitting it by the remaining volume would charge more
-      // than was ever taken as the position is closed piece by piece.
-      const entryCommission = await this.apportionEntryCommission(position, {
-        closeVolume: effectiveCloseVolume,
-        fullyClosed,
-      });
       const commission = entryCommission.plus(exitCommission);
 
       // Net is the round trip: what the trader actually kept. It reconciles
@@ -443,78 +485,31 @@ export class PositionsService {
         // exclusively. See LedgerService.lockAccount.
         await this.ledger.lockAccount(tx, position.accountId);
 
-        const closingOrder = await tx.order.create({
-          data: {
-            tenantId: requireTenantId(),
-            accountId: position.accountId,
-            symbolId: position.symbolId,
-            side: position.side === 'BUY' ? 'SELL' : 'BUY',
-            type: 'MARKET',
-            status: 'FILLED',
-            timeInForce: 'IOC',
-            volume: effectiveCloseVolume.toString(),
-            filledVolume: effectiveCloseVolume.toString(),
-            positionId: position.id,
-          },
-        });
-        await tx.orderEvent.createMany({
-          data: [
-            {
-              tenantId: requireTenantId(),
-              orderId: closingOrder.id,
-              type: 'CREATED',
-              toStatus: 'NEW',
-            },
-            {
-              tenantId: requireTenantId(),
-              orderId: closingOrder.id,
-              type: 'ACCEPTED',
-              fromStatus: 'NEW',
-              toStatus: 'ACCEPTED',
-            },
-            {
-              tenantId: requireTenantId(),
-              orderId: closingOrder.id,
-              type: 'FILLED',
-              fromStatus: 'ACCEPTED',
-              toStatus: 'FILLED',
-              payload: { price: exitPrice.toString(), reason },
-            },
-          ],
-        });
-        await tx.execution.create({
-          data: {
-            tenantId: requireTenantId(),
-            orderId: closingOrder.id,
-            accountId: position.accountId,
-            side: position.side === 'BUY' ? 'SELL' : 'BUY',
-            volume: effectiveCloseVolume.toString(),
-            price: exitPrice.toString(),
-            quoteBid: tick.bid,
-            quoteAsk: tick.ask,
-            quoteAt: new Date(tick.timestamp),
-          },
-        });
-
-        await tx.trade.create({
-          data: {
-            tenantId: requireTenantId(),
-            accountId: position.accountId,
-            positionId: position.id,
-            symbolId: position.symbolId,
-            side: position.side,
-            volume: effectiveCloseVolume.toString(),
+        // The closing order, its trail, the execution, the trade and the
+        // position's two events, in one statement (see `close-fill.ts`). If
+        // the claim turns out lost below, the throw rolls these back too.
+        const exitTime = new Date();
+        await writeCloseRecords(tx, {
+          tenantId: requireTenantId(),
+          accountId: position.accountId,
+          positionId: position.id,
+          symbolId: position.symbolId,
+          positionSide: position.side,
+          volume: effectiveCloseVolume.toString(),
+          exitPrice: exitPrice.toString(),
+          quote: { bid: tick.bid, ask: tick.ask, timestamp: tick.timestamp },
+          reason,
+          fullyClosed,
+          trade: {
             entryPrice: position.entryPrice,
-            exitPrice: exitPrice.toString(),
             entryTime: position.openedAt,
-            exitTime: new Date(),
+            exitTime,
             grossPnl: gross.round().toString(),
             entryCommission: entryCommission.round().toString(),
             exitCommission: exitCommission.round().toString(),
             commission: commission.round().toString(),
             swap: swap.round().toString(),
             netPnl: net.round().toString(),
-            closeReason: reason,
           },
         });
 
@@ -534,27 +529,32 @@ export class PositionsService {
          * A `0.00` line on a statement is honest: the trade produced no gain.
          * An absent line is not.
          */
+        let balanceAfter: Money;
         {
-          await this.ledger.post(tx, {
-            accountId: position.accountId,
-            type: gross.isPositive() ? 'TRADE_PROFIT' : 'TRADE_LOSS',
-            amount: gross,
-            referenceType: 'Position',
-            referenceId: position.id,
-            description: `${position.symbolCode} ${position.side} ${effectiveCloseVolume.toString()} lots`,
-          });
+          balanceAfter = (
+            await this.ledger.post(tx, {
+              accountId: position.accountId,
+              type: gross.isPositive() ? 'TRADE_PROFIT' : 'TRADE_LOSS',
+              amount: gross,
+              referenceType: 'Position',
+              referenceId: position.id,
+              description: `${position.symbolCode} ${position.side} ${effectiveCloseVolume.toString()} lots`,
+            })
+          ).balanceAfter;
         }
         // Only the closing leg moves money here. The opening leg was posted when
         // the position was opened; posting it again would charge it twice.
         if (exitCommission.isPositive()) {
-          await this.ledger.post(tx, {
-            accountId: position.accountId,
-            type: 'COMMISSION',
-            amount: exitCommission.negated(),
-            referenceType: 'Position',
-            referenceId: position.id,
-            description: `Commission on closing ${position.symbolCode}`,
-          });
+          balanceAfter = (
+            await this.ledger.post(tx, {
+              accountId: position.accountId,
+              type: 'COMMISSION',
+              amount: exitCommission.negated(),
+              referenceType: 'Position',
+              referenceId: position.id,
+              description: `Commission on closing ${position.symbolCode}`,
+            })
+          ).balanceAfter;
         }
         /**
          * Swap is **not** posted here, and the absence is the point.
@@ -606,39 +606,10 @@ export class PositionsService {
         });
         if (settled.count === 0) throw new CloseClaimLost(position.id);
 
-        // The claim is recorded here, with what it led to, so the trail reads
-        // OPEN → CLOSING → CLOSED rather than arriving at CLOSING unexplained.
-        await tx.positionEvent.createMany({
-          data: [
-            {
-              tenantId: requireTenantId(),
-              positionId: position.id,
-              type: 'CLOSE_REQUESTED',
-              fromStatus: 'OPEN',
-              toStatus: 'CLOSING',
-              payload: { volume: effectiveCloseVolume.toString(), reason },
-            },
-            {
-              tenantId: requireTenantId(),
-              positionId: position.id,
-              type: fullyClosed ? 'CLOSED' : 'PARTIALLY_CLOSED',
-              fromStatus: 'CLOSING',
-              toStatus: fullyClosed ? 'CLOSED' : 'OPEN',
-              payload: {
-                exitPrice: exitPrice.toString(),
-                volume: effectiveCloseVolume.toString(),
-                grossPnl: gross.round().toString(),
-                netPnl: net.round().toString(),
-                reason,
-              },
-            },
-          ],
-        });
-
-        const account = await tx.account.findUniqueOrThrow({ where: { id: position.accountId } });
-        return {
-          balanceAfter: Money.of(account.balance.toString(), position.accountCurrency).toString(),
-        };
+        // The trail (CLOSE_REQUESTED, then CLOSED or PARTIALLY_CLOSED) went in
+        // with the records above. The balance is the last posting's own
+        // answer — the ledger is the only writer of it, under this lock.
+        return { balanceAfter: balanceAfter.toString() };
       });
 
       await this.audit.record({
@@ -801,44 +772,51 @@ export class PositionsService {
      * claim commit alongside the change (see `PrismaService.$transaction`).
      */
     await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.position.updateMany({
-        where: { id: position.id, status: 'OPEN', version: position.version },
-        data: {
-          stopLoss,
-          takeProfit,
-          trailingStopDistance: trailing,
-          // The ratchet anchors on the current executable price when trailing is
-          // switched on, and the anchor is dropped when it is switched off, so a
-          // later re-enable does not inherit a high-water mark from last week.
-          highWaterPrice:
-            trailing === null ? null : (position.highWaterPrice ?? reference.toString()),
-          version: { increment: 1 },
-        },
-      });
-      if (updated.count === 0) {
+      // The ratchet anchors on the current executable price when trailing is
+      // switched on, and the anchor is dropped when it is switched off, so a
+      // later re-enable does not inherit a high-water mark from last week.
+      const highWater =
+        trailing === null ? null : (position.highWaterPrice ?? reference.toString());
+      const payload = {
+        stopLoss: stopLoss ?? null,
+        takeProfit: takeProfit ?? null,
+        trailingStopDistance: trailing ?? null,
+        previousStopLoss: position.stopLoss,
+        previousTakeProfit: position.takeProfit,
+      };
+      /**
+       * The change and its MODIFIED event in one statement. Conditional on the
+       * version this request read: the event is written only for a row the
+       * update actually changed, and none changed means somebody else did.
+       */
+      const written = await tx.$executeRaw`
+        WITH updated AS (
+          UPDATE positions
+             SET stop_loss = ${stopLoss ?? null}::numeric,
+                 take_profit = ${takeProfit ?? null}::numeric,
+                 trailing_stop_distance = ${trailing ?? null}::numeric,
+                 high_water_price = ${highWater}::numeric,
+                 version = version + 1,
+                 updated_at = now()
+           WHERE id = ${position.id}::uuid
+             ${andTenant(Prisma.sql`tenant_id`)}
+             AND status = 'OPEN'
+             AND version = ${position.version}
+          RETURNING id, tenant_id
+        )
+        INSERT INTO position_events (id, tenant_id, position_id, type, from_status, to_status, payload, created_at)
+        SELECT ${randomUUID()}::uuid, updated.tenant_id, updated.id, 'MODIFIED',
+               'OPEN'::"PositionStatus", 'OPEN'::"PositionStatus",
+               ${JSON.stringify(payload)}::jsonb, now()
+          FROM updated
+      `;
+      if (written === 0) {
         throw new DomainError(
           TradingErrorCode.CONCURRENT_MODIFICATION,
           'The position changed while this modification was being prepared. Retry against the current state.',
           { positionId: position.id },
         );
       }
-
-      await tx.positionEvent.create({
-        data: {
-          tenantId: requireTenantId(),
-          positionId: position.id,
-          type: 'MODIFIED',
-          fromStatus: 'OPEN',
-          toStatus: 'OPEN',
-          payload: {
-            stopLoss: stopLoss ?? null,
-            takeProfit: takeProfit ?? null,
-            trailingStopDistance: trailing ?? null,
-            previousStopLoss: position.stopLoss,
-            previousTakeProfit: position.takeProfit,
-          },
-        },
-      });
     });
 
     await this.audit.record({
@@ -1046,42 +1024,62 @@ export class PositionsService {
     return position;
   }
 
+  /**
+   * One position with its account and instrument, in one statement. Prisma's
+   * `include` sent three, and this load opens every close and modification.
+   * Decimals are read as text and normalised by `Prisma.Decimal`, so each
+   * figure is spelled exactly as the model query spelled it.
+   */
   private async load(
     positionId: string,
     client: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<LoadedPosition> {
-    const position = await client.position.findUnique({
-      where: { id: positionId },
-      include: { account: true, symbol: true },
-    });
-    if (position === null) {
+    const rows = await client.$queryRaw<LoadedRow[]>`
+      SELECT p.id, p.account_id, a.user_id, a.currency, a.status::text AS account_status,
+             s.code AS symbol_code, p.symbol_id, p.side::text AS side, p.status::text AS status,
+             p.volume::text AS volume, p.initial_volume::text AS initial_volume,
+             p.entry_price::text AS entry_price, p.margin::text AS margin,
+             p.commission::text AS commission, p.swap::text AS swap,
+             p.realized_pnl::text AS realized_pnl, p.stop_loss::text AS stop_loss,
+             p.take_profit::text AS take_profit,
+             p.trailing_stop_distance::text AS trailing_stop_distance,
+             p.high_water_price::text AS high_water_price, p.version, p.opened_at
+        FROM positions p
+        JOIN accounts a ON a.id = p.account_id
+        JOIN symbols s ON s.id = p.symbol_id
+       WHERE p.id = ${positionId}::uuid ${andTenant(Prisma.sql`p.tenant_id`)}
+    `;
+    const position = rows[0];
+    if (position === undefined) {
       throw new DomainError(TradingErrorCode.POSITION_NOT_FOUND, 'Position not found', {
         positionId,
       });
     }
+    const dec = (value: string): string => new Prisma.Decimal(value).toString();
+    const opt = (value: string | null): string | null => (value === null ? null : dec(value));
     return {
       id: position.id,
-      accountId: position.accountId,
-      ownerUserId: position.account.userId,
-      accountCurrency: position.account.currency,
-      accountStatus: position.account.status,
-      symbolCode: position.symbol.code,
-      symbolId: position.symbolId,
+      accountId: position.account_id,
+      ownerUserId: position.user_id,
+      accountCurrency: position.currency,
+      accountStatus: position.account_status,
+      symbolCode: position.symbol_code,
+      symbolId: position.symbol_id,
       side: position.side,
       status: position.status,
-      volume: position.volume.toString(),
-      initialVolume: position.initialVolume.toString(),
-      entryPrice: position.entryPrice.toString(),
-      margin: position.margin.toString(),
-      commission: position.commission.toString(),
-      swap: position.swap.toString(),
-      realizedPnl: position.realizedPnl.toString(),
-      stopLoss: position.stopLoss?.toString() ?? null,
-      takeProfit: position.takeProfit?.toString() ?? null,
-      trailingStopDistance: position.trailingStopDistance?.toString() ?? null,
-      highWaterPrice: position.highWaterPrice?.toString() ?? null,
+      volume: dec(position.volume),
+      initialVolume: dec(position.initial_volume),
+      entryPrice: dec(position.entry_price),
+      margin: dec(position.margin),
+      commission: dec(position.commission),
+      swap: dec(position.swap),
+      realizedPnl: dec(position.realized_pnl),
+      stopLoss: opt(position.stop_loss),
+      takeProfit: opt(position.take_profit),
+      trailingStopDistance: opt(position.trailing_stop_distance),
+      highWaterPrice: opt(position.high_water_price),
       version: position.version,
-      openedAt: position.openedAt,
+      openedAt: position.opened_at,
     };
   }
 }

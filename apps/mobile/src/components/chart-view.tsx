@@ -1,5 +1,6 @@
+import { box } from '../lib/surfaces';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import {
   RESOLUTIONS,
   RESOLUTION_LABEL,
@@ -18,7 +19,7 @@ import { liveBarFor } from '../lib/live-candle';
 import { applyPnl, type MarkedRow } from '../lib/live-book';
 
 type BookRow = LevelSource & MarkedRow;
-import { theme } from '../lib/theme';
+import { theme, themedStyles } from '../lib/theme';
 import { ChartFrame } from './chart-frame';
 import { Button, ErrorNote } from './ui';
 import { dragPatch, type DraggedLevel } from '../lib/chart-drag';
@@ -42,7 +43,14 @@ const BARS = 200;
  * looking alike, and a trader who saw a different chart on each device would be
  * right to distrust both.
  */
-export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
+export function ChartView({
+  symbol,
+  quote = null,
+}: {
+  symbol: string;
+  /** The live bid and ask, drawn as labelled lines on the price scale. */
+  quote?: { bid: string; ask: string } | null;
+}): React.ReactElement {
   const t = useT();
   const { api } = useSession();
   const [resolution, setResolution] = useState<Resolution>('15');
@@ -68,6 +76,30 @@ export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
   const [clearPreview, setClearPreview] = useState(0);
   const [saving, setSaving] = useState(false);
   const [levelError, setLevelError] = useState<string | null>(null);
+  /** A position whose label's cross was pressed, waiting for the trader's yes. */
+  const [closingId, setClosingId] = useState<string | null>(null);
+
+  const closePosition = async (send: boolean) => {
+    const id = closingId;
+    if (id === null) return;
+    if (!send) {
+      setClosingId(null);
+      return;
+    }
+    setSaving(true);
+    setLevelError(null);
+    try {
+      // The same request the Trade tab sends, and the same key: a retry of
+      // this press is the same close.
+      await api.post(`/positions/${id}/close`, {}, { idempotencyKey: `close:${id}` });
+      setRefetch((n) => n + 1);
+    } catch (caught) {
+      setLevelError(refusalText(caught, 'positions.closeFailed', t));
+    } finally {
+      setSaving(false);
+      setClosingId(null);
+    }
+  };
 
   const answer = async (send: boolean) => {
     const level = dropped;
@@ -113,7 +145,10 @@ export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
     };
   }, [api, account, live.versions.positions, refetch]);
   const marked = applyPnl(book, account === null ? undefined : live.pnl[account.id]);
-  const levels = useMemo(() => levelsFor(marked ?? [], symbol), [marked, symbol]);
+  const levels = useMemo(
+    () => levelsFor(marked ?? [], symbol, instrument?.pricePrecision, account?.currency),
+    [marked, symbol, instrument],
+  );
   /**
    * The row of timeframes is what this deployment serves, asked once. Until it
    * answers, the platform's vocabulary — a chip that may then disappear is
@@ -196,6 +231,7 @@ export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
           up: theme.colors.positive,
           down: theme.colors.negative,
           profit: theme.colors.profit,
+          bid: theme.colors.profit,
         },
         // The instrument's own precision: drawing EURUSD to two decimals
         // flattens every move it makes.
@@ -244,10 +280,47 @@ export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
           }}
           clearPreview={clearPreview}
           liveBar={liveBar}
+          quote={quote}
+          onClose={(positionId) => {
+            setLevelError(null);
+            setDropped(null);
+            setClosingId(positionId);
+          }}
         />
       </View>
       {levelError === null ? null : <ErrorNote message={levelError} />}
-      {dropped === null ? (
+      {closingId === null ? null : (
+        <View style={[styles.ask, { borderColor: theme.colors.negative }]}>
+          <Text style={styles.askText}>
+            {(() => {
+              const row = (marked ?? []).find((position) => position.id === closingId);
+              return row === undefined
+                ? t('chart.closeAsk', { position: '' })
+                : t('chart.closeAsk', {
+                    position: `${row.symbol} ${row.side} ${row.volume}`,
+                  });
+            })()}
+          </Text>
+          <View style={styles.askButtons}>
+            <View style={{ flex: 1 }}>
+              <Button
+                label={t('positions.close')}
+                variant="danger"
+                busy={saving}
+                onPress={() => void closePosition(true)}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button
+                label={t('common.cancel')}
+                variant="quiet"
+                onPress={() => void closePosition(false)}
+              />
+            </View>
+          </View>
+        </View>
+      )}
+      {closingId !== null ? null : dropped === null ? (
         levels.some((level) => level.drag !== undefined) ? (
           <Text style={styles.dragHint}>{t('chart.dragHint')}</Text>
         ) : null
@@ -289,22 +362,32 @@ export function ChartView({ symbol }: { symbol: string }): React.ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  resolutions: { gap: theme.spacing(0.5), paddingBottom: theme.spacing(1) },
-  chip: {
-    paddingHorizontal: theme.spacing(1.5),
+const styles = themedStyles(() => ({
+  // One strip, as TradeLocker draws its timeframes: the active one lit
+  // inside it, not seven separate buttons.
+  resolutions: {
+    flexGrow: 1,
+    gap: 2,
+    padding: 3,
+    marginBottom: theme.spacing(1),
     borderRadius: theme.radius.sm,
     backgroundColor: theme.colors.surface,
-    minHeight: theme.control.sm,
+  },
+  chip: {
+    flexGrow: 1,
+    paddingHorizontal: theme.spacing(1),
+    borderRadius: theme.radius.xs,
+    minHeight: 28,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  chipActive: { backgroundColor: theme.colors.accent },
+  chipActive: { backgroundColor: theme.colors.accentTint },
   chipLabel: {
-    fontFamily: theme.font.regular,
+    fontFamily: theme.font.medium,
     color: theme.colors.textMuted,
-    fontSize: theme.type.small,
+    fontSize: theme.type.label,
   },
-  chipLabelActive: { fontFamily: theme.font.semibold, color: '#FFFFFF' },
+  chipLabelActive: { fontFamily: theme.font.bold, color: theme.colors.accent },
   dragHint: {
     fontFamily: theme.font.regular,
     color: theme.colors.textFaint,
@@ -313,13 +396,11 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   ask: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
+    ...box(),
     padding: theme.spacing(1.25),
     marginTop: theme.spacing(1),
   },
   askText: { fontFamily: theme.font.semibold, color: theme.colors.text, fontSize: theme.type.body },
   askButtons: { flexDirection: 'row', gap: theme.spacing(1) },
   chart: { flex: 1, borderRadius: theme.radius.md, overflow: 'hidden' },
-});
+}));

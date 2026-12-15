@@ -1,4 +1,5 @@
 import React from 'react';
+import { AccountHeaderChip } from '../components/account-type';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -13,6 +14,9 @@ import { useFonts } from 'expo-font';
 import { View } from 'react-native';
 import { FONT_FILES } from '../lib/fonts';
 import { theme } from '../lib/theme';
+import { AppearanceProvider, RememberRoute } from '../lib/appearance';
+import { TourProvider } from '../lib/tour';
+import { Tour } from '../components/tour';
 
 export default function RootLayout(): React.ReactElement {
   // A dark screen for the instant the faces load, rather than a flash of the
@@ -37,9 +41,21 @@ export default function RootLayout(): React.ReactElement {
                 {/* Under the socket and the account: a one-tap order goes to
                     the account on screen, and sounds like any other fill. */}
                 <OneTapProvider>
-                  <StatusBar style="light" />
-                  <AppStack />
-                  <OneTapNotice />
+                  {/* Re-rendered whole when the scheme changes; see
+                      AppearanceProvider. */}
+                  <TourProvider>
+                    <AppearanceProvider>
+                      {(scheme) => (
+                        <React.Fragment key={scheme}>
+                          <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
+                          <AppStack />
+                          <RememberRoute />
+                          <OneTapNotice />
+                          <Tour />
+                        </React.Fragment>
+                      )}
+                    </AppearanceProvider>
+                  </TourProvider>
                 </OneTapProvider>
               </LiveProvider>
             </AccountsProvider>
@@ -66,8 +82,15 @@ function AppStack(): React.ReactElement {
       <Stack.Screen name="login" options={{ headerShown: false, title: t('screen.signIn') }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       {/* The instrument screens name themselves once they know the symbol. */}
-      <Stack.Screen name="chart/[symbol]" options={{ title: '' }} />
-      <Stack.Screen name="trade/[symbol]" options={{ title: '' }} />
+      {/* Demo or live, in the corner of every screen an order can start from. */}
+      <Stack.Screen
+        name="chart/[symbol]"
+        options={{ title: '', headerRight: () => <AccountHeaderChip /> }}
+      />
+      <Stack.Screen
+        name="trade/[symbol]"
+        options={{ title: '', headerRight: () => <AccountHeaderChip /> }}
+      />
     </Stack>
   );
 }

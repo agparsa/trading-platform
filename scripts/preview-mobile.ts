@@ -102,6 +102,14 @@ async function main(): Promise<void> {
     const executablePath = process.env['PLAYWRIGHT_CHROMIUM_PATH'];
     const browser = await chromium.launch(executablePath === undefined ? {} : { executablePath });
     const context = await browser.newContext({ ...devices['Pixel 7'], locale: LOCALE });
+    // PREVIEW_APPEARANCE=light|dark|system: the app's stored appearance choice.
+    const appearance = process.env['PREVIEW_APPEARANCE'];
+    if (appearance !== undefined) {
+      // A string, so it runs in the page without this script's types knowing `window`.
+      await context.addInitScript(
+        `window.sessionStorage.setItem('tp.appearance', ${JSON.stringify(appearance)});`,
+      );
+    }
     const page = await context.newPage();
     /**
      * The API treats a request with an \`Origin\` header as a browser, and a
@@ -157,6 +165,14 @@ async function main(): Promise<void> {
       .last()
       .click();
     await page.waitForTimeout(3_000);
+    // The tutorial, shown once after the first sign-in: every slide, then on.
+    for (let slide = 1; slide <= 5; slide += 1) {
+      await shot(`02a-tour-${slide}`);
+      const next = page.getByText(slide === 5 ? 'Start trading' : 'Next', { exact: true }).last();
+      if ((await next.count()) === 0) break;
+      await next.click();
+      await page.waitForTimeout(600);
+    }
     await shot('02-home');
 
     // Every tab, pressed as a thumb would — a full reload would race the
@@ -165,6 +181,32 @@ async function main(): Promise<void> {
     for (const [index, label] of tabs.entries()) {
       await page.getByText(label, { exact: true }).last().click();
       await shot(`03-tab-${index}-${label.toLowerCase()}`);
+    }
+    // The quote list as a table, then back.
+    await page.getByText('Quotes', { exact: true }).last().click();
+    await page
+      .getByLabel('Show as a table')
+      .first()
+      .click()
+      .catch(() => undefined);
+    await page.waitForTimeout(800);
+    await shot('03b-quotes-table');
+    await page
+      .getByLabel('Show as a list')
+      .first()
+      .click()
+      .catch(() => undefined);
+    // A row's sheet: trade, chart or ticket for that instrument.
+    const row = page
+      .getByLabel(/^[A-Z]{6} \d/)
+      .locator('visible=true')
+      .first();
+    if ((await row.count()) > 0) {
+      await row.click();
+      await page.waitForTimeout(700);
+      await shot('03c-quote-sheet');
+      await page.getByLabel('Cancel').locator('visible=true').last().click();
+      await page.waitForTimeout(400);
     }
     for (const [index, label] of [
       'Account',
@@ -176,6 +218,13 @@ async function main(): Promise<void> {
       await page.waitForTimeout(500);
       await page.getByText(label, { exact: true }).first().click();
       await shot(`03-more-${index}-${label.toLowerCase().replace(/[^a-z]+/g, '-')}`);
+      if (label === 'Account') {
+        // The rest of the account: details, limits, recent balance activity.
+        await page.mouse.move(200, 500);
+        await page.mouse.wheel(0, 1200);
+        await page.waitForTimeout(600);
+        await shot('03-more-0-account-lower');
+      }
     }
     // Registration, as a new trader sees it.
     await page.getByText('More', { exact: true }).last().click();
@@ -199,12 +248,19 @@ async function main(): Promise<void> {
     await page.waitForTimeout(3_000);
 
     // One instrument's trade screen and chart.
-    // The order ticket, opened from a price as a trader opens it.
+    // The order ticket, opened from a row's sheet as a trader opens it.
     await page.getByText('Quotes', { exact: true }).last().click();
     await page.waitForTimeout(1_500);
     await page
-      .getByLabel(/^Buy XAUUSD/)
+      .getByLabel(/^XAUUSD \d/)
+      .locator('visible=true')
       .first()
+      .click();
+    await page.waitForTimeout(700);
+    await page
+      .getByLabel(/^Buy XAUUSD/)
+      .locator('visible=true')
+      .last()
       .click();
     await shot('04-ticket');
 

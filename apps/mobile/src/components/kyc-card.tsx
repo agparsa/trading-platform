@@ -10,8 +10,9 @@ import {
   type KycView,
 } from '../lib/kyc-upload';
 import { useSession } from '../lib/session';
-import { theme } from '../lib/theme';
+import { theme, themedStyles } from '../lib/theme';
 import { Button, Card, ErrorNote, Figure } from './ui';
+import { shortDay } from '../lib/format';
 import { useT } from '../lib/i18n';
 import { MESSAGES, serverWords, type MessageKey, type Translate } from '../lib/messages';
 
@@ -99,10 +100,10 @@ export function KycCard({
 
   return (
     <Card title={t('kyc.title')}>
-      <Figure label={t('kyc.status')} value={words('kyc.status', view.status, t)} />
+      <Figure label={t('kyc.status')} value={words('kyc.status', view.status, t)} text />
       {view.reason === null ? null : <Text style={styles.warning}>{view.reason}</Text>}
       {view.expiresAt === null ? null : (
-        <Figure label={t('kyc.validUntil')} value={new Date(view.expiresAt).toLocaleDateString()} />
+        <Figure label={t('kyc.validUntil')} value={shortDay(view.expiresAt)} text />
       )}
       {error === null ? null : <ErrorNote message={error} />}
       {slots.length === 0 ? null : (
@@ -156,7 +157,7 @@ export function KycCard({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   warning: {
     fontFamily: theme.font.regular,
     color: theme.colors.warning,
@@ -193,4 +194,4 @@ const styles = StyleSheet.create({
   },
   actions: { flexDirection: 'row', gap: theme.spacing(1), marginTop: theme.spacing(0.75) },
   action: { flex: 1 },
-});
+}));

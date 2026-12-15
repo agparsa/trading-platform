@@ -1,9 +1,10 @@
+import { box } from '../lib/surfaces';
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '../lib/i18n';
 import { useOneTap } from '../lib/one-tap';
-import { theme } from '../lib/theme';
+import { theme, themedStyles } from '../lib/theme';
 import { Button } from './ui';
 
 /**
@@ -31,7 +32,7 @@ export function OneTapSwitch(): React.ReactElement | null {
             else setArmed(false);
           }}
           trackColor={{ true: theme.colors.warning, false: theme.colors.surfaceRaised }}
-          thumbColor="#FFFFFF"
+          thumbColor={theme.colors.onSide}
         />
       </View>
       {asking ? (
@@ -109,12 +110,9 @@ export function OneTapNotice(): React.ReactElement | null {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   switchBox: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
+    ...box(),
     padding: theme.spacing(1.5),
     marginBottom: theme.spacing(1.5),
   },
@@ -157,7 +155,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 200,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: theme.colors.scrim,
     justifyContent: 'flex-end',
   },
   sheet: {
@@ -187,4 +185,4 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     fontSize: theme.type.body,
   },
-});
+}));

@@ -33,7 +33,7 @@ describe('the position lines on a chart', () => {
         width: 1,
         dashed: false,
         title: 'BUY 0.10  +12.30',
-        tag: { text: 'BUY 0.10 · 2000.00  +12.30', tone: 'buy' },
+        tag: { text: '0.10', tone: 'buy', pnl: '+12.30', pnlUp: true },
       },
       {
         price: '1995.00',
@@ -56,8 +56,8 @@ describe('the position lines on a chart', () => {
 
   it('draws only the levels a position has, and no P&L it does not know', () => {
     const bare = { ...gold, stopLoss: null, takeProfit: null, floatingPnl: null };
-    expect(levelsFor([bare], 'XAUUSD').map((level) => level.tag?.text)).toEqual([
-      'BUY 0.10 · 2000.00',
+    expect(levelsFor([bare], 'XAUUSD').map((level) => level.tag)).toEqual([
+      { text: '0.10', tone: 'buy' },
     ]);
   });
 
@@ -75,14 +75,25 @@ describe('the position lines on a chart', () => {
     const first = { ...gold, id: 'p1', openedAt: '2026-11-27T10:00:00Z' };
     const levels = levelsFor([later, first], 'XAUUSD');
     expect(levels.map((level) => [level.price, level.tag?.text])).toEqual([
-      ['2000.00', '#1 BUY 0.10 · 2000.00  +12.30'],
+      ['2000.00', '#1 0.10'],
       ['1995.00', '#1 SL 1995.00'],
       ['2010.00', '#1 TP 2010.00'],
-      ['2000.40', '#2 SELL 0.10 · 2000.40  -1.10'],
+      ['2000.40', '#2 -0.10'],
       ['2004.00', '#2 SL 2004.00'],
     ]);
     expect(levels[3]?.drag?.positionId).toBe('p2');
     expect(levels[3]?.color).toBe(theme.colors.negative);
+  });
+
+  it('labels a position as TradeLocker does: signed size, P&L in the account currency, a cross', () => {
+    const sell = { ...gold, id: 'p9', side: 'SELL' as const, volume: '0.2', floatingPnl: '157.2' };
+    expect(levelsFor([sell], 'XAUUSD', 2, 'USD')[0]?.tag).toEqual({
+      text: '-0.2',
+      tone: 'sell',
+      pnl: '+157.20 USD',
+      pnlUp: true,
+      closeId: 'p9',
+    });
   });
 
   it('leaves another instrument’s positions off this chart', () => {

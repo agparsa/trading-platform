@@ -99,7 +99,7 @@ function Stat({
 }) {
   return (
     <div className={cn('flex shrink-0 items-baseline gap-1', className)} title={title}>
-      <dt className="text-label uppercase tracking-wider text-terminal-muted">{label}</dt>
+      <dt className="text-label text-terminal-muted">{label}</dt>
       <dd className="numeric text-terminal-text">{children}</dd>
     </div>
   );

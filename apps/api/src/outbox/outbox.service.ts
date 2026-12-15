@@ -31,6 +31,42 @@ import { aggregateOf } from '../realtime/events.service';
  * decides anything — an outbox row is a record of something that already
  * happened.
  */
+/** An outbox row's values, decided exactly as `OutboxService.record` decides them. */
+export interface OutboxRow {
+  readonly eventId: string;
+  readonly eventType: DomainEvent;
+  readonly aggregateType: string;
+  readonly aggregateId: string;
+  readonly accountId: string;
+  readonly actorId: string | null;
+  readonly correlationId: string | null;
+  readonly payload: Record<string, unknown>;
+}
+
+/**
+ * The row `record` would write, without writing it — for a caller that writes
+ * several rows in one statement and must not decide the ids or the aggregate
+ * differently from everyone else.
+ */
+export function outboxRow(
+  event: DomainEvent,
+  accountId: string,
+  data: Record<string, unknown>,
+): OutboxRow {
+  const aggregate = aggregateOf(event, accountId, data);
+  const request = currentRequestScope();
+  return {
+    eventId: randomUUID(),
+    eventType: event,
+    aggregateType: aggregate.type,
+    aggregateId: aggregate.id,
+    accountId,
+    actorId: request?.actorId ?? null,
+    correlationId: request?.requestId ?? null,
+    payload: data,
+  };
+}
+
 @Injectable()
 export class OutboxService {
   /**
@@ -44,22 +80,20 @@ export class OutboxService {
     accountId: string,
     data: Record<string, unknown>,
   ): Promise<{ eventId: string }> {
-    const eventId = randomUUID();
-    const aggregate = aggregateOf(event, accountId, data);
-    const request = currentRequestScope();
+    const row = outboxRow(event, accountId, data);
     return tx.outboxEvent
       .create({
         data: {
           tenantId: requireTenantId(),
-          eventId,
-          eventType: event,
-          aggregateType: aggregate.type,
-          aggregateId: aggregate.id,
-          accountId,
-          actorId: request?.actorId ?? null,
-          correlationId: request?.requestId ?? null,
+          eventId: row.eventId,
+          eventType: row.eventType,
+          aggregateType: row.aggregateType,
+          aggregateId: row.aggregateId,
+          accountId: row.accountId,
+          actorId: row.actorId,
+          correlationId: row.correlationId,
           causationId: null,
-          payload: data as Prisma.InputJsonValue,
+          payload: row.payload as Prisma.InputJsonValue,
         },
         select: { eventId: true },
       })

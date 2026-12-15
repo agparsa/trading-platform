@@ -13,6 +13,7 @@ import {
 import { useSession } from '@/lib/session';
 import { useRealtime } from '@/lib/realtime-store';
 import { Stat } from './primitives';
+import { AccountTypeBadge } from './account-type-badge';
 import { useT } from '@/lib/use-locale';
 
 /**
@@ -70,9 +71,7 @@ export function AccountHeader({
         only the first until this existed.
       */}
         <div className="min-w-0">
-          <p className="text-label uppercase tracking-wider text-terminal-muted">
-            {t('account.account')}
-          </p>
+          <p className="text-label text-terminal-muted">{t('account.account')}</p>
           {accounts.length > 1 ? (
             <select
               className="numeric mt-0.5 w-full truncate bg-transparent text-sm text-terminal-text outline-none"
@@ -91,6 +90,10 @@ export function AccountHeader({
               {account === undefined ? '—' : `#${account.number}`}
             </p>
           )}
+          {/* Demo or live, beside the account it describes. */}
+          <div className="mt-1">
+            <AccountTypeBadge type={account?.type} />
+          </div>
         </div>
         <Stat label={t('account.balance')} value={money(state?.balance, currency)} />
         <Stat label={t('account.equity')} value={money(state?.equity, currency)} />

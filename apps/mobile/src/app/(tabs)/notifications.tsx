@@ -1,8 +1,10 @@
+import { shortMoment } from '../../lib/format';
+import { listRow, listRowFirst, listRowLast } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useSession } from '../../lib/session';
 import { Empty, ErrorNote, Screen } from '../../components/ui';
-import { theme } from '../../lib/theme';
+import { theme, themedStyles } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 
 interface Notice {
@@ -74,22 +76,31 @@ export default function NotificationCentre(): React.ReactElement {
           />
         }
         ListEmptyComponent={
-          <Empty message={notices === null ? t('common.loading') : t('notices.none')} />
+          notices === null ? (
+            <Empty message={t('common.loading')} />
+          ) : (
+            <Empty art="inbox" message={t('notices.none')} hint={t('notices.noneHint')} />
+          )
         }
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${item.title}. ${item.body}`}
             onPress={() => {
               if (item.readAt === null) void markRead(item.id);
             }}
-            style={[styles.row, item.readAt === null ? styles.unread : null]}
+            style={[
+              styles.row,
+              index === 0 ? styles.rowFirst : null,
+              index === (notices ?? []).length - 1 ? styles.rowLast : null,
+              item.readAt === null ? styles.unread : null,
+            ]}
           >
             <View style={[styles.stripe, { backgroundColor: severityColor(item.severity) }]} />
             <View style={styles.content}>
               <Text style={styles.title}>{item.title}</Text>
               <Text style={styles.body}>{item.body}</Text>
-              <Text style={styles.when}>{new Date(item.createdAt).toLocaleString()}</Text>
+              <Text style={styles.when}>{shortMoment(item.createdAt)}</Text>
             </View>
           </Pressable>
         )}
@@ -98,14 +109,12 @@ export default function NotificationCentre(): React.ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
+  rowFirst: listRowFirst(),
+  rowLast: listRowLast(),
   row: {
+    ...listRow(),
     flexDirection: 'row',
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-    marginBottom: theme.spacing(1),
     overflow: 'hidden',
     minHeight: theme.control.md,
   },
@@ -125,4 +134,4 @@ const styles = StyleSheet.create({
     fontSize: theme.type.caption,
     marginTop: theme.spacing(0.5),
   },
-});
+}));

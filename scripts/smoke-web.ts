@@ -955,7 +955,7 @@ async function main(): Promise<void> {
       await visitor.goto(`${WEB}/login`, { waitUntil: 'domcontentloaded' });
       await visitor.locator('input[type="email"]').waitFor({ state: 'visible', timeout: 20_000 });
       await visitor.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
-      await visitor.getByRole('button', { name: /need an account/i }).click();
+      await visitor.getByRole('tab', { name: /create account/i }).click();
       const invite = await visitor.getByLabel(/invitation code/i).count();
       ok(invite === 1, 'the register form offers an invitation code field', `${invite} found`);
       await visitor.getByLabel(/display name/i).fill('Smoke Registrant');
@@ -1070,12 +1070,20 @@ async function main(): Promise<void> {
       await stranger.locator('input[type="password"]').nth(0).fill(PASSWORD);
       await stranger.locator('input[type="password"]').nth(1).fill(PASSWORD);
       await stranger.getByRole('button', { name: /^change password$/i }).click();
+      // The page's own alert, not Next's empty route announcer beside it.
       const refusedReset = await stranger
         .getByRole('alert')
+        .filter({ hasText: /invalid|expired/i })
         .waitFor({ timeout: 15_000 })
         .then(() => true)
         .catch(() => false);
-      ok(refusedReset, 'the reset page shows the server refusing a bad link');
+      ok(
+        refusedReset,
+        'the reset page shows the server refusing a bad link',
+        refusedReset
+          ? undefined
+          : (await stranger.getByRole('alert').allInnerTexts()).join(' | ') || 'no alert',
+      );
       await lost.close();
     }
 
@@ -1315,7 +1323,7 @@ async function main(): Promise<void> {
      */
     await page.getByRole('tab', { name: /^Alerts$/ }).click();
     const alertLevel = '99999999.5';
-    await page.getByLabel('Level').fill(alertLevel);
+    await page.getByLabel('Level', { exact: true }).fill(alertLevel);
     await page.getByRole('button', { name: /Set alert/i }).click();
 
     let alertRow: { price: unknown; symbol: string; status: string } | null = null;
@@ -1592,7 +1600,7 @@ async function main(): Promise<void> {
         'getComputedStyle(document.body).backgroundColor',
       );
       ok(
-        applied === 'light' && afterReload === 'light' && background === 'rgb(244, 246, 249)',
+        applied === 'light' && afterReload === 'light' && background === 'rgb(237, 241, 245)',
         'the light theme is chosen in settings, survives a reload, and repaints the page',
         `${applied} → ${afterReload}, body ${background}`,
       );
@@ -2149,6 +2157,42 @@ async function main(): Promise<void> {
      * disagrees with the book.
      */
     {
+      /**
+       * The stop-and-target box at a desktop width: it opens beside the chip
+       * that was clicked — inside the chart, its right edge at the chip's —
+       * and Escape puts it away without sending anything.
+       */
+      const deskChip = page.getByTestId('position-chip').first();
+      if ((await deskChip.count()) > 0) {
+        await deskChip.getByTestId('position-chip-toggle').click();
+        const box = page.getByTestId('sltp-editor');
+        await box.waitFor({ timeout: 5_000 });
+        await page.waitForTimeout(300);
+        await screenshot(page, 'terminal-sltp-editor-desk');
+        const chipBox = await deskChip.boundingBox();
+        const editorBox = await box.boundingBox();
+        const chartBox = await page.getByTestId('position-chips').boundingBox();
+        const beside =
+          chipBox !== null &&
+          editorBox !== null &&
+          chartBox !== null &&
+          Math.abs(chipBox.x + chipBox.width - (editorBox.x + editorBox.width)) < 2 &&
+          editorBox.y >= chartBox.y - 1 &&
+          editorBox.y + editorBox.height <= chartBox.y + chartBox.height + 1 &&
+          editorBox.width <= 260;
+        await box.getByTestId('sltp-sl').focus();
+        await page.keyboard.press('Escape');
+        const dismissed = await box
+          .waitFor({ state: 'detached', timeout: 3_000 })
+          .then(() => true)
+          .catch(() => false);
+        ok(
+          beside && dismissed,
+          'the stop-and-target box opens beside its chip, inside the chart, and Escape closes it',
+          `chip ${JSON.stringify(chipBox)} box ${JSON.stringify(editorBox)} dismissed ${String(dismissed)}`,
+        );
+      }
+
       await page.setViewportSize({ width: 390, height: 844 });
       const phone = page.getByTestId('phone');
       const shown = await phone
@@ -2248,6 +2292,8 @@ async function main(): Promise<void> {
           .waitFor({ timeout: 5_000 })
           .then(() => true)
           .catch(() => false);
+        await page.waitForTimeout(300);
+        await screenshot(page, 'terminal-sltp-editor');
         const row = () => prisma.position.findUniqueOrThrow({ where: { id: positionId } });
         const before = await row();
         const kind = before.stopLoss === null ? 'sl' : before.takeProfit === null ? 'tp' : null;
@@ -3057,6 +3103,16 @@ async function main(): Promise<void> {
       where: { id: adminRow.id },
       data: { role: 'PLATFORM_SUPER_ADMIN' },
     });
+    /**
+     * The API reads a session's role from the database through a cache held
+     * for three seconds (`AUTH_USER_TTL_MS` in bearer-auth.guard.ts). A role
+     * changed through the admin API clears it at once; this one is written
+     * straight to the database, which nothing announces, so the old role is
+     * served until the entry expires. On a fast machine the walk reached the
+     * brokers page inside that window and was refused as an ADMIN, every time.
+     * Waiting the window out is what an out-of-band write costs by design.
+     */
+    await adminPage.waitForTimeout(3_500);
     await auditAccessibility(adminPage, 'the brokers screen');
     // The role travels in the token: end the session and sign in again.
     await prisma.refreshToken.updateMany({
@@ -3133,6 +3189,10 @@ async function main(): Promise<void> {
       const accent = await visitorPage.evaluate(
         "getComputedStyle(document.documentElement).getPropertyValue('--color-terminal-accent').trim()",
       );
+      // The name reaches the tab once the branding has loaded, after the heading.
+      await visitorPage
+        .waitForFunction("document.title === 'Smoke Markets'", null, { timeout: 5_000 })
+        .catch(() => undefined);
       const title = await visitorPage.title();
       ok(
         named &&

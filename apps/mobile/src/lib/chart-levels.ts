@@ -1,4 +1,6 @@
 import type { ChartLevel } from './chart-html';
+import { fixPrice } from './price';
+import { groupDigits } from './format';
 import { formatSigned, theme } from './theme';
 
 /** What the chart needs of an open position. */
@@ -26,7 +28,15 @@ export interface LevelSource {
  * chart would be a line at a meaningless price. Every price is the server's,
  * passed through as the string it sent.
  */
-export function levelsFor(positions: readonly LevelSource[], symbol: string): ChartLevel[] {
+export function levelsFor(
+  positions: readonly LevelSource[],
+  symbol: string,
+  /** The instrument's decimals, so a tag reads "4593.40", not "4593.4". */
+  precision?: number,
+  /** The account's currency, written after a position's P&L. */
+  currency?: string,
+): ChartLevel[] {
+  const px = (value: string): string => fixPrice(value, precision);
   const levels: ChartLevel[] = [];
   // Several trades on one instrument are told apart by number, oldest #1, and
   // each one's stop and target carry the same number as its entry.
@@ -56,9 +66,23 @@ export function levelsFor(positions: readonly LevelSource[], symbol: string): Ch
       width: 1,
       dashed: false,
       title: `${n}${position.side} ${position.volume}${pnl}`,
+      /**
+       * TradeLocker's label: the size, signed — a sell is negative — then
+       * what the position is making in the account's currency, then a cross
+       * that closes it (after a confirmation the app asks for).
+       */
       tag: {
-        text: `${n}${position.side} ${position.volume} · ${position.entryPrice}${pnl}`,
+        text: `${n}${position.side === 'SELL' ? '-' : ''}${position.volume}`,
         tone: position.side === 'BUY' ? 'buy' : 'sell',
+        ...(position.floatingPnl === null
+          ? {}
+          : {
+              pnl: `${formatSigned(groupDigits(fixPrice(position.floatingPnl, 2)))}${
+                currency === undefined ? '' : ` ${currency}`
+              }`,
+              pnlUp: !position.floatingPnl.startsWith('-'),
+            }),
+        ...(position.id === undefined ? {} : { closeId: position.id }),
       },
     });
     if (position.stopLoss !== null) {
@@ -69,7 +93,7 @@ export function levelsFor(positions: readonly LevelSource[], symbol: string): Ch
         width: 2,
         dashed: true,
         title: `${n}SL ${position.stopLoss}`,
-        tag: { text: `${n}SL ${position.stopLoss}`, tone: 'sl' },
+        tag: { text: `${n}SL ${px(position.stopLoss)}`, tone: 'sl' },
       });
     }
     if (position.takeProfit !== null) {
@@ -80,7 +104,7 @@ export function levelsFor(positions: readonly LevelSource[], symbol: string): Ch
         width: 2,
         dashed: true,
         title: `${n}TP ${position.takeProfit}`,
-        tag: { text: `${n}TP ${position.takeProfit}`, tone: 'tp' },
+        tag: { text: `${n}TP ${px(position.takeProfit)}`, tone: 'tp' },
       });
     }
   });

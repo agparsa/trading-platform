@@ -211,11 +211,11 @@ export function Watchlist({
 
       <div className="min-h-0 flex-1 overflow-auto" data-testid="watchlist-rows">
         {rows.length === 0 ? (
-          <EmptyState>{emptyMessage}</EmptyState>
+          <EmptyState art="search">{emptyMessage}</EmptyState>
         ) : (
           <table className="w-full border-collapse text-xs">
             <thead className="sticky top-0 z-10 bg-terminal-surface">
-              <tr className="text-start text-label uppercase tracking-wider text-terminal-muted">
+              <tr className="text-start text-label text-terminal-muted">
                 <th className="py-1.5 ps-1.5 pe-1 font-medium">{t('col.symbol')}</th>
                 <th className="px-1 py-1.5 text-end font-medium">{t('col.bid')}</th>
                 <th className="px-1 py-1.5 text-end font-medium">{t('col.ask')}</th>
@@ -408,7 +408,7 @@ function WatchlistRow({
               reason and, where the platform knows it, the opening time. */}
             {symbol.sessionOpen ? null : (
               <span
-                className="rounded bg-terminal-raised px-1 text-micro uppercase tracking-wider text-terminal-muted"
+                className="rounded bg-terminal-raised px-1 text-micro text-terminal-muted"
                 title={
                   symbol.market === undefined
                     ? t('wl.outsideSession')

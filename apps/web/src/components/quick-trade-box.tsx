@@ -253,7 +253,7 @@ export function QuickTradeBox({
           ⠿
         </span>
         <span className="text-caption font-medium text-terminal-text">{symbol.code}</span>
-        <span className="rounded bg-terminal-raised px-1.5 text-micro uppercase tracking-wider text-terminal-muted">
+        <span className="rounded bg-terminal-raised px-1.5 text-micro text-terminal-muted">
           {t('qt.market')}
         </span>
         <span className="ms-auto flex items-center gap-1">
@@ -265,7 +265,7 @@ export function QuickTradeBox({
               aria-label={t('trade.oneClick')}
               title={armed ? t('qt.oneClickOn') : t('qt.oneClickOff')}
               className={cn(
-                'rounded px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider',
+                'rounded px-1.5 py-0.5 text-micro font-semibold',
                 armed
                   ? 'bg-terminal-warning/20 text-terminal-warning'
                   : 'text-terminal-muted hover:text-terminal-text',
@@ -366,9 +366,7 @@ export function QuickTradeBox({
               +
             </button>
           </div>
-          <span className="text-center text-micro uppercase tracking-wider text-terminal-muted">
-            {t('pos.lots')}
-          </span>
+          <span className="text-center text-micro text-terminal-muted">{t('pos.lots')}</span>
         </div>
         <SideButton
           side="BUY"
@@ -498,7 +496,7 @@ function LevelField({
     >
       <span
         className={cn(
-          'text-micro font-semibold uppercase tracking-wider',
+          'text-micro font-semibold',
           !on
             ? 'text-terminal-muted'
             : tone === 'loss'
@@ -555,7 +553,7 @@ function SideButton({
       )}
       data-testid={`quick-trade-${side.toLowerCase()}`}
     >
-      <span className="block text-label uppercase tracking-wider">{label}</span>
+      <span className="block text-label">{label}</span>
       <span className="block">
         <PriceFigure value={price ?? '—'} precision={precision} />
       </span>

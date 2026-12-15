@@ -6,6 +6,7 @@ import { cn } from '@tp/ui';
 import { useSession } from '@/lib/session';
 import { NotificationBell } from '@/components/notification-bell';
 import { useBrandName } from '@/lib/branding';
+import { Logo, Wordmark } from '@/components/brand';
 import { useT } from '@/lib/use-locale';
 import { NavIcon } from './nav-icons';
 import { TRADER_GROUPS } from './sections';
@@ -45,12 +46,8 @@ export function AppShell({
     <Sidebar
       brand={
         <Link href="/dashboard" className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-terminal-accent text-terminal-bg">
-            <NavIcon name="terminal" className="h-[18px] w-[18px]" />
-          </span>
-          <span className="text-sm font-semibold tracking-tight text-terminal-text">
-            {brandName}
-          </span>
+          <Logo size={32} />
+          <Wordmark name={brandName} className="text-lg" />
         </Link>
       }
       groups={TRADER_GROUPS}

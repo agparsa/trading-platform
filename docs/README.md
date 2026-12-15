@@ -45,6 +45,7 @@ Kept as history; several things they call missing now exist.
 - [risk.md](./risk.md) — rule contract, default rules, the future-product seam
 - [desks-and-risk-hierarchy.md](./desks-and-risk-hierarchy.md) — master accounts, what a delegation confers, and the four layers of ceilings
 - [external-execution.md](./external-execution.md) — how an order reaches a venue, and what happens when the answer does not come
+- [execution-latency.md](./execution-latency.md) — where a market order spends its time, what was cut, and what a 5 ms target still needs
 - [price-alerts.md](./price-alerts.md) — "tell me when gold reaches 4600", and when it fires
 - [admin-alerts.md](./admin-alerts.md) — thresholds operations set on counts the platform keeps, and what they raised
 - [fees.md](./fees.md) — commission schedules an account can be put on, and the fees charged

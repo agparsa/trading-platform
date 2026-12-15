@@ -15,7 +15,7 @@ Three columns on a wide screen — watchlist, chart over the activity panel,
 order ticket — collapsing to one scrolling column below `lg`. The account strip
 sits under the header; toasts and the shortcut card float.
 
-The activity panel's tabs today are **Positions (n) · Pending (n) · Trades ·
+The activity panel's tabs today are **Positions (n) · Pending (n) · Today · Trades ·
 Closed · Orders · Alerts · Finance · Logs**. `scripts/uiux-doc.test.ts` reads this line against
 the tabs `terminal.tsx` renders; it had stopped at Orders for as long as the
 Alerts tab had existed.
@@ -469,8 +469,89 @@ or an arbitrary `p-[13px]`, fails there, so a new gap is a decision made in
 that file rather than a value typed into a component. Type has the same
 arrangement (`--text-*`, above).
 
-**Quoted like a dealing screen.** Three things the leading terminals put in
-front of a trader and this one did not:
+## 4b. The web as GoTrade.io (same design as the phone)
+
+- **One palette.** `globals.css` carries the phone's slate surfaces, the amber
+  signal colour and the five brand colours as `--color-terminal-*` tokens, in
+  dark and light. Type is Barlow, with Barlow Semi Condensed for figures
+  (`@fontsource`, self-hosted, no font CDN).
+- **Brand.** `components/brand.tsx`: `Logo` (the phone's mark), `Wordmark`
+  (GoTrade.io letter by letter in the brand colours; a firm's own name from
+  Branding is set plainly) and `BrandStage` (slow radial lights; still under
+  reduced motion). Used in the shell, the terminal header and admin.
+- **Signed-out pages.** `AuthFrame` in `auth-card.tsx`: the brand stage on one
+  side (the top, on a phone), the form rising as a sheet beside it. Sign-in
+  has sliding Sign in / Create account tabs, floating-label fields, an amber
+  action button with a running bar while busy, and a shake on a refused
+  attempt. Submit logic is unchanged.
+- **DEMO / LIVE.** `AccountTypeBadge` under the account number in the header,
+  on the dashboard and on the account page.
+- **Terminal at parity with the phone app.** Positions: sort (newest, P&L
+  high/low, symbol) and Close profitable (n) / Close losing (n) / Close all (n),
+  each asked before it is sent and sent as one server command with the
+  position ids (`pickBook`, `sortBook` in `lib/book-view.ts`, shared logic with
+  the phone). A Today tab lists the trades closed today with their net. The
+  phone layout of the web terminal has the same sort, Today and close options.
+  Partial close and the SL/TP outcome estimate were already there.
+
+## 4c. The terminal as a trading platform (TradeLocker-style layout)
+
+- **Icon rail** (`shell/terminal-rail.tsx`) down the left edge replaces the row
+  of section links: the same `TRADER_GROUPS` as the menu beside every other
+  page, each icon named by its label, the current one lit amber with a bar on
+  its leading edge. Administration (for staff), shortcuts and sign-out sit at
+  its foot. It is still `<nav aria-label="Sections">`, so the smoke check that
+  every section is reachable from the terminal reads it unchanged.
+- **Top bar**: the wordmark, the account (number and DEMO/LIVE, a selector when
+  there are several), the connection state, then notifications, trading input,
+  account security and build status.
+- **Flush panes**: watchlist, chart, activity and ticket sit edge to edge,
+  separated by hairline seams (`gap-px` over the border colour) instead of
+  floating rounded cards.
+- **Account strip** (`account-strip.tsx`) along the foot, in place of the
+  twelve-figure header: balance, equity, floating, realised today, used and free
+  margin, positions and orders, from the same valuation as before
+  (`accountView`). Margin level is a **meter**: its fill runs from 0 to three
+  times the margin-call level, with the account's own stop-out (red) and
+  margin-call (orange) levels marked as ticks, and the fill takes the colour of
+  the zone it is in. No margin in use is an empty meter, not a warning.
+- Labels across the terminal are sentence case; the tracked all-caps labels are
+  gone.
+
+## 4d. The stop-and-target box on the chart
+
+Clicking a position's chip on the chart opens its stop-and-target box **beside
+the chip**. It opens below the chip, or above it when there is no room, and
+stays inside the chart. It used to open in the chart's lower corner, far from
+the line that was clicked. It is 240px wide and is drawn above the one-click
+panel. It holds:
+
+- **A header:** side and volume as a tag, the entry price, live P&L, and ×.
+- **One row per level:** a tag in the line's own colour (red SL, blue TP), the
+  price between − and +, and × to remove the level (or + to add one). The − and
+  - buttons move the price one tick. The arrow keys do the same in the field.
+    Steps use exact decimal arithmetic and snap to the tick grid
+    (`lib/price-step.ts`, tested).
+- **One result line:** what the position makes or loses at the stop and at the
+  target, and the R:R.
+- **A footer:** close half and close on the left, Save on the right. Enter
+  saves and Escape closes.
+
+It opens with a 140ms pop from the chip's corner, which does not play under
+reduced motion. The smoke walk checks at 1440px that the box is beside its chip
+and inside the chart, and that Escape closes it.
+
+**A bug found on the way.** The shortcut listener and React both listen on the
+document, so an Escape typed into the box also reached the shortcut system.
+With nothing waiting for it, that Escape stayed pending and dismissed the
+**next** close confirmation the moment it appeared. A trader could hit this
+too: an Escape pressed with nothing open, then the next "Close?" vanished.
+`terminal.tsx` now expires a shortcut that no panel takes after one frame.
+
+## 4e. Quoted like a dealing screen
+
+Three things the leading terminals put in front of a trader and this one did
+not:
 
 - **The pips, large.** The ticket's and the quick-trade box's Sell and Buy
   prices print the two digits that move large, the lead small and a fractional

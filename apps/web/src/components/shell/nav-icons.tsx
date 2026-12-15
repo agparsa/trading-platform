@@ -94,7 +94,50 @@ const PATHS: Readonly<Record<NavIconName, string>> = {
   admin: 'M12 3l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z',
 };
 
-export function NavIcon({ name, className }: { name: NavIconName; className?: string }) {
+/**
+ * The solid part of each icon, under its outline: the shape that is "the
+ * thing" — the card of an account, the body of a lock, the shield of a
+ * verification. Painted at a low opacity in the outline's colour when the icon
+ * is the current section's (`active`), so the chosen icon reads as filled and
+ * the rest as drawn. Only where the glyph has a body to fill; an icon without
+ * one stays a line.
+ */
+const FILLS: Partial<Readonly<Record<NavIconName, string>>> = {
+  dashboard: 'M4 4h7v7H4zM13 10h7v10h-7z',
+  terminal: 'M6.5 9.5h2v6h-2zM11.5 7h2v5h-2zM16.5 10h2v4h-2z',
+  account: 'M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v3H3z',
+  wallet:
+    'M4 7.5A2.5 2.5 0 0 0 6.5 10H19a1 1 0 0 1 1 1v5h-4a2.5 2.5 0 0 1 0-5h4v8a1 1 0 0 1-1 1H6.5A2.5 2.5 0 0 1 4 17.5z',
+  verification: 'M12 21s7.5-3.6 7.5-10V5.5L12 3 4.5 5.5V11c0 6.4 7.5 10 7.5 10z',
+  history: 'M12 20.5a8.5 8.5 0 1 0-8.5-8.5H12z',
+  analytics: 'M4 17l5-5 3.5 3.5L20 8v12H4z',
+  security: 'M5 10h14v10H5z',
+  developer: 'M4 4h16v16H4z',
+  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+  book: 'M5 4.5h11a3 3 0 0 1 3 3V14H8a3 3 0 0 0-3 3z',
+  risk: 'M12 4 2.5 20h19z',
+  payments: 'M3 6h18v4H3z',
+  reports: 'M7 3h7l5 5v13H7z',
+  roles: 'M12 3l7 4v5c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V7z',
+  notifications: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z',
+  alerts: 'M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z',
+  brokers: 'M2.5 10 12 4l9.5 6z',
+  fees: 'M6 3h12v18l-3-2-3 2-3-2-3 2z',
+  instruments: 'M4 4h16v16H4z',
+};
+
+export function NavIcon({
+  name,
+  className,
+  active = false,
+}: {
+  name: NavIconName;
+  className?: string;
+  /** Fill the icon's body: it is the current section's. */
+  active?: boolean;
+}) {
+  const fill = FILLS[name];
   return (
     <svg
       aria-hidden
@@ -106,6 +149,15 @@ export function NavIcon({ name, className }: { name: NavIconName; className?: st
       strokeLinecap="round"
       strokeLinejoin="round"
     >
+      {fill === undefined ? null : (
+        <path
+          d={fill}
+          fill="currentColor"
+          stroke="none"
+          className="transition-opacity duration-200"
+          opacity={active ? (name === 'developer' || name === 'instruments' ? 0.12 : 0.24) : 0}
+        />
+      )}
       <path d={PATHS[name]} />
     </svg>
   );
