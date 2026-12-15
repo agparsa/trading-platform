@@ -29,6 +29,7 @@ import { OrderTicket } from './order-ticket';
 import { InstrumentIcon } from './instrument-icon';
 import { PhoneAccount } from './phone-account';
 import { PhonePositions } from './phone-positions';
+import { PriceFigure } from './price-figure';
 import { inputClass, wordInputClass } from './primitives';
 import { Watchlist } from './watchlist';
 
@@ -353,6 +354,7 @@ function QuickTrade({
           side="SELL"
           label={t('ticket.side.SELL')}
           price={quote === undefined ? null : formatPrice(quote.bid, symbol.pricePrecision)}
+          precision={symbol.pricePrecision}
           disabled={!ready}
           onClick={() => press('SELL')}
         />
@@ -394,6 +396,7 @@ function QuickTrade({
           side="BUY"
           label={t('ticket.side.BUY')}
           price={quote === undefined ? null : formatPrice(quote.ask, symbol.pricePrecision)}
+          precision={symbol.pricePrecision}
           disabled={!ready}
           onClick={() => press('BUY')}
         />
@@ -466,12 +469,14 @@ function SideButton({
   side,
   label,
   price,
+  precision,
   disabled,
   onClick,
 }: {
   side: 'BUY' | 'SELL';
   label: string;
   price: string | null;
+  precision: number;
   disabled: boolean;
   onClick: () => void;
 }) {
@@ -485,7 +490,9 @@ function SideButton({
         side === 'BUY' ? 'bg-terminal-long' : 'bg-terminal-short',
       )}
     >
-      <span className="numeric block text-sm">{price ?? '—'}</span>
+      <span className="block">
+        <PriceFigure value={price ?? '—'} precision={precision} />
+      </span>
       <span className="block text-label uppercase tracking-wider">{label}</span>
     </button>
   );

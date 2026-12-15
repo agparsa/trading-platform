@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceInPoints, triggerSide } from './points';
+import { distanceInPoints, pointsInFavour, triggerSide } from './points';
 
 describe('distanceInPoints', () => {
   it('counts a five-decimal FX move in points', () => {
@@ -50,5 +50,34 @@ describe('triggerSide', () => {
 
   it('has nothing to offer before the first quote arrives', () => {
     expect(triggerSide('BUY', undefined)).toBeNull();
+  });
+});
+
+describe('pointsInFavour', () => {
+  it('is positive for a BUY when the price has risen', () => {
+    expect(pointsInFavour('BUY', '1.08630', '1.08750', 5)).toBe(120);
+  });
+
+  it('is negative for a BUY when the price has fallen', () => {
+    expect(pointsInFavour('BUY', '1.08750', '1.08630', 5)).toBe(-120);
+  });
+
+  it('is positive for a SELL when the price has fallen', () => {
+    expect(pointsInFavour('SELL', '4583.58', '4580.08', 2)).toBe(350);
+  });
+
+  it('is zero, not minus zero, when the price has not moved', () => {
+    expect(Object.is(pointsInFavour('SELL', '1.08630', '1.08630', 5), 0)).toBe(true);
+  });
+
+  it('says nothing without a current price or with an unparseable figure', () => {
+    expect(pointsInFavour('BUY', '1.08630', null, 5)).toBeNull();
+    expect(pointsInFavour('BUY', '1.08630', undefined, 5)).toBeNull();
+    expect(pointsInFavour('BUY', 'nonsense', '1.08630', 5)).toBeNull();
+  });
+
+  it('refuses a precision that would produce a meaningless number', () => {
+    expect(pointsInFavour('BUY', '1.08630', '1.08750', -1)).toBeNull();
+    expect(pointsInFavour('BUY', '1.08630', '1.08750', 1.5)).toBeNull();
   });
 });

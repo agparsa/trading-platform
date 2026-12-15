@@ -37,6 +37,35 @@ export function distanceInPoints(
 }
 
 /**
+ * How many points an open position has moved in its own favour, signed: positive
+ * when the market has gone the trader's way, negative when it has gone against
+ * them, `null` when there is nothing to compare.
+ *
+ * A BUY gains as the price rises and a SELL as it falls. Shown beside the money
+ * P&L because points are the one figure that reads the same on every
+ * instrument and every lot size: forty points is forty points on a micro lot
+ * of EURUSD and on ten lots of gold.
+ */
+export function pointsInFavour(
+  side: 'BUY' | 'SELL',
+  entryPrice: string,
+  currentPrice: string | null | undefined,
+  precision: number,
+): number | null {
+  if (currentPrice === null || currentPrice === undefined) return null;
+  const entry = Number(entryPrice);
+  const current = Number(currentPrice);
+  if (!Number.isFinite(entry) || !Number.isFinite(current)) return null;
+  if (!Number.isInteger(precision) || precision < 0 || precision > 12) return null;
+
+  const moved = (side === 'BUY' ? current - entry : entry - current) * 10 ** precision;
+  if (!Number.isFinite(moved)) return null;
+  const rounded = Math.round(moved);
+  // -0 would print as "0" anyway, but a caller comparing with Object.is should not trip on it.
+  return rounded === 0 ? 0 : rounded;
+}
+
+/**
  * The quote side a resting order of `side` would actually fire against.
  *
  * A BUY fills at the ask and a SELL at the bid. Measuring both against the mid

@@ -119,6 +119,22 @@ afterEach(() => {
 });
 
 /**
+ * Points beside the money: a long from 4000.00 with gold at 4001.00 is 100
+ * points ahead, and the same move against a short is 100 behind.
+ */
+describe("points in the position's favour", () => {
+  it('signs the points by side and colours them as profit or loss', () => {
+    const short = { ...POSITION, id: 'pos-2', side: 'SELL' };
+    renderPanel([POSITION, short]);
+    expect(screen.getByRole('columnheader', { name: 'Pts' })).toBeTruthy();
+    const ahead = screen.getByText('+100');
+    const behind = screen.getByText('-100');
+    expect(ahead.className).toContain('text-terminal-profit');
+    expect(behind.className).toContain('text-terminal-short');
+  });
+});
+
+/**
  * The filter and the file read the same rows. What is pinned: typing narrows
  * the table; the count says so; the export writes the narrowed rows and no
  * other, with the server's own decimals; Escape clears it; and a ticked row

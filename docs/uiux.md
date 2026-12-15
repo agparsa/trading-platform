@@ -548,6 +548,37 @@ With nothing waiting for it, that Escape stayed pending and dismissed the
 too: an Escape pressed with nothing open, then the next "Close?" vanished.
 `terminal.tsx` now expires a shortcut that no panel takes after one frame.
 
+## 4e. Quoted like a dealing screen
+
+Three things the leading terminals put in front of a trader and this one did
+not:
+
+- **The pips, large.** The ticket's and the quick-trade box's Sell and Buy
+  prices print the two digits that move large, the lead small and a fractional
+  pip small and raised: `1.08` `75` `3` (`apps/web/src/lib/price-parts.ts`,
+  `apps/web/src/components/price-figure.tsx`). The text is the formatted price unchanged,
+  so a screen reader and a test still read `1.08753`.
+- **The instrument's figures over the chart.** The chart header showed the
+  bid alone, in grey. It now shows bid (coloured by the last tick) and ask,
+  then, as the panel widens, the spread in points, the day's change and the
+  day's high and low — the server's figures from `GET /market/stats`, the same
+  ones the watchlist's change column shows (`apps/web/src/components/instrument-stats.tsx`).
+- **The bar under the cursor.** Open, high, low and close of the hovered bar,
+  and its change, in the chart's top-left corner; with the cursor off the
+  chart, the bar in progress (`apps/web/src/components/bar-legend.tsx`). It does not catch
+  the pointer, so dragging a level still works through it.
+
+- **Points in the positions table.** A Pts column after the current price
+  says how many points each position has moved in its own favour since entry,
+  signed and coloured (`pointsInFavour` in `apps/web/src/lib/points.ts`,
+  tested). It reads the same on every instrument and lot size, where money does
+  not.
+- **The phone layout's Sell and Buy** print the price the same way as the
+  ticket's, pips large (`apps/web/src/components/phone-terminal.tsx`).
+
+The quick-trade box's spread is in points now too, as the header's is: twelve
+points reads the same on a currency pair and on gold.
+
 ## 5. What Phase 6 does not deliver
 
 Stated rather than stubbed. None of this is built:
