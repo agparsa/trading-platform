@@ -89,7 +89,14 @@ async function main(): Promise<void> {
   console.log(`\n  Verifying ${BASE} over HTTPS only — no credentials, no shell.\n`);
 
   // --- it is alive, and it is ours -----------------------------------------
-  const health = await get('/health');
+  /**
+   * Asked with a query no cache has seen. A CDN in front of the platform can
+   * hold a `/health` it stored before `no-store` existed — the hostre edge did
+   * on 17 Dec 2026, reporting the previous build for hours after a deploy —
+   * and a liveness answer read from a cache describes the cache. The plain
+   * path is asked too, below, so a stale copy is reported for what it is.
+   */
+  const health = await get(`/health?fresh=${Date.now()}`);
   if (health === null || health.status !== 200) {
     record('the API answers its liveness probe', false, `got ${health?.status ?? 'no answer'}`);
     return report();
@@ -113,6 +120,25 @@ async function main(): Promise<void> {
     'the answer is this platform, not something else on the name',
     healthBody !== null && 'ok' in healthBody && 'meta' in healthBody,
     'response carries the platform envelope (ok/meta)',
+  );
+
+  const plain = await get('/health');
+  const plainBuild = (json(plain?.body ?? '')?.['data'] as Record<string, unknown> | undefined)?.[
+    'build'
+  ];
+  const freshBuild = data?.['build'];
+  record(
+    'nothing in front of the platform serves a stored /health',
+    plain !== null && plainBuild === freshBuild,
+    plainBuild === freshBuild
+      ? `the plain path answers the live build${
+          plain?.headers.get('x-cache') ? ` (x-cache ${plain.headers.get('x-cache')})` : ''
+        }`
+      : `the plain path answered build ${String(plainBuild)} while the live one is ${String(
+          freshBuild,
+        )} — a CDN is serving a stored copy (x-cache ${String(
+          plain?.headers.get('x-cache'),
+        )}); purge /health there and exclude /health*, /ready, /api and /ws from its cache`,
   );
 
   // --- which build --------------------------------------------------------
