@@ -115,3 +115,22 @@ describe('health routes and the global prefix', () => {
     }
   });
 });
+
+describe('health answers are never cached', () => {
+  /**
+   * A CDN in front of the platform keeps any answer that does not forbid it.
+   * On 17 Dec 2026 the hostre edge served a stored `/health` with the previous
+   * build in it, long after the deploy: liveness read from a cache describes
+   * the cache. `/ready` is covered by terminus, which sends `no-cache, no-store`
+   * itself; every `health…` route must say `no-store` in its own decorators.
+   */
+  it('marks every health route no-store', () => {
+    const blocks = CONTROLLER.split(/(?=@Version\(VERSION_NEUTRAL\))/);
+    const health = blocks.filter((block) => /@Get\(\s*'health[^']*'\s*\)/.test(block));
+    expect(health.length).toBeGreaterThanOrEqual(4);
+    const uncached = health
+      .filter((block) => !/@Header\(\s*'Cache-Control',\s*'no-store'\s*\)/.test(block))
+      .map((block) => /@Get\(\s*'([^']*)'/.exec(block)?.[1]);
+    expect(uncached).toEqual([]);
+  });
+});

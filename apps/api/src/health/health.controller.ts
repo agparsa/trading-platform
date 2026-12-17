@@ -1,4 +1,4 @@
-import { Controller, Get, VERSION_NEUTRAL, Version } from '@nestjs/common';
+import { Controller, Get, Header, VERSION_NEUTRAL, Version } from '@nestjs/common';
 import { HealthCheck, HealthCheckService } from '@nestjs/terminus';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -68,6 +68,13 @@ export class HealthController {
    */
   @Version(VERSION_NEUTRAL)
   @Get('health')
+  /**
+   * Never stored. A CDN that keeps this answer (the hostre edge did, on 17 Dec
+   * 2026, with no Cache-Control to go on) reports the previous build after a
+   * deploy and a dead process as alive: a liveness probe read from a cache
+   * describes the cache.
+   */
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Liveness probe' })
   live(): { status: string; uptimeSeconds: number; build: string } {
     return {
@@ -110,6 +117,7 @@ export class HealthController {
    */
   @Version(VERSION_NEUTRAL)
   @Get('health/tenancy')
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Whether row-level security applies to this connection' })
   @HealthCheck()
   tenancy() {
@@ -126,6 +134,7 @@ export class HealthController {
    */
   @Version(VERSION_NEUTRAL)
   @Get('health/market')
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Market feed health and integrity-gate counters' })
   @HealthCheck()
   market() {
@@ -142,6 +151,7 @@ export class HealthController {
    */
   @Version(VERSION_NEUTRAL)
   @Get('health/jobs')
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Whether every scheduled job is still running on time' })
   @HealthCheck()
   jobs() {

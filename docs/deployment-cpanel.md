@@ -298,6 +298,10 @@ on 17 Dec 2026 when traders reported connection trouble:
   Once it is in place the clients upgrade to WebSocket on their next
   connection, with nothing to change here.
 
+- **Nothing on /health may be cached.** The edge stored `/health` (no
+  Cache-Control) and kept reporting the previous build after a deploy. Every
+  `health…` route now sends `Cache-Control: no-store` (tested in
+  `health-routes.test.ts`).
 - **Trust the edge.** Set
   `TRUSTED_PROXIES_FILE=./docker/nginx/trusted-proxies.cpanel-hostre.conf`, or
   every trader shares one rate limit — the edge's.
