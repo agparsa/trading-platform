@@ -70,10 +70,14 @@ export class RealtimeClient {
 
     const socket = io(this.url, {
       path: '/ws',
-      // `websocket` only. Long-polling on a phone means a request every few
-      // seconds over a mobile radio, which is the battery cost §42 asks to
-      // avoid, and it is the transport a poll loop was supposed to replace.
-      transports: ['websocket'],
+      // WebSocket first, and long-polling only when the upgrade fails.
+      // Polling on a phone means a request every few seconds over a mobile
+      // radio, the battery cost §42 asks to avoid, so it is never the first
+      // choice. But a CDN that does not carry the upgrade answers it with a
+      // 400, and a websocket-only client retried that for ever and showed no
+      // prices at all; a live app on polling beats a dead one on WebSocket.
+      transports: ['websocket', 'polling'],
+      tryAllTransports: true,
       auth: { token },
       reconnectionDelay: 500,
       reconnectionDelayMax: 5_000,

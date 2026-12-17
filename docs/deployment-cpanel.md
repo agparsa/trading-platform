@@ -266,3 +266,38 @@ pnpm pentest      # every attack in penetration-checklist.md, all expected to fa
 `pnpm smoke:ws` against the public hostname is the one that matters here. It is
 the only check that exercises the whole chain, and the WebSocket is the part of
 this arrangement most likely to be quietly broken.
+
+## Behind the hostre CDN (since December 2026)
+
+`devopss.ir` now resolves to the hostre edge (`2.24.146.174`, `x-served-by:
+hostre-edge`), with DNS on `ns1/ns2.hostre.net`. Two things follow, both found
+on 17 Dec 2026 when traders reported connection trouble:
+
+- **The edge does not pass the WebSocket upgrade.** `GET /ws/?transport=websocket`
+  through the edge answers 400; the same request straight to the origin
+  answers 101. The web and phone clients used to allow `websocket` only, so they
+  retried that 400 every few seconds and never showed live prices. They now fall
+  back to long-polling (`tryAllTransports`), which crosses the edge — verified,
+  including a 24-second held poll. The real fix is on the edge's `/ws` location:
+
+  ```nginx
+  location /ws {
+      proxy_pass https://2.25.204.68;
+      proxy_http_version 1.1;
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection "upgrade";
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_read_timeout 3600s;
+      proxy_send_timeout 3600s;
+      proxy_buffering off;
+      proxy_cache off;
+  }
+  ```
+
+  Once it is in place the clients upgrade to WebSocket on their next
+  connection, with nothing to change here.
+
+- **Trust the edge.** Set
+  `TRUSTED_PROXIES_FILE=./docker/nginx/trusted-proxies.cpanel-hostre.conf`, or
+  every trader shares one rate limit — the edge's.

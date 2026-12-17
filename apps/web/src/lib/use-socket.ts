@@ -95,7 +95,19 @@ export function useSocket(
 
     const socket = io(WS_URL, {
       path: '/ws',
-      transports: ['websocket'],
+      /**
+       * WebSocket first, long-polling only when the upgrade fails.
+       *
+       * A CDN in front of the platform that does not pass the WebSocket
+       * upgrade answers it with a 400, and a client that allowed only
+       * `websocket` retried that 400 every few seconds for ever: prices,
+       * P&L and positions never arrived, and the terminal said "reconnecting"
+       * all day. Polling is ordinary HTTP and crosses any proxy, so the
+       * terminal stays live — a little slower — until the CDN carries the
+       * socket, and then the next connection is a WebSocket again.
+       */
+      transports: ['websocket', 'polling'],
+      tryAllTransports: true,
       auth: { token },
       reconnectionDelay: 500,
       reconnectionDelayMax: 5_000,
