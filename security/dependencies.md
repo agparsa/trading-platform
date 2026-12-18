@@ -24,9 +24,10 @@ The Zod constrained-collection memory exhaustion advisory was reached only throu
 | `socket.io>engine.io`   | `^6.6.12` | Socket.IO resolves Engine.IO 6.6.11, which has a high advisory (GHSA-v775-f652-7rv6: denial of service via an unhandled upgrade error) fixed in 6.6.12, and a later advisory (GHSA-c8pq-854x-25q2) fixed in 6.6.13. The override is scoped to Socket.IO and stays on the 6.6 line; the WebSocket smoke checks pass with it.                    |
 | `ws@>=7.0.0 <7.5.14`    | `^7.5.14` | React Native's dev middleware resolves ws 7.5.13, which has a high advisory (GHSA-37g9-w4hg-h9qr: memory exhaustion through unbounded automatic pong replies) fixed in 7.5.14. The override only lifts copies below the patched release and stays on the 7.x line.                                                                             |
 | `ws@>=8.0.0 <8.23.0`    | `^8.23.0` | The Socket.IO client and Expo's CLI resolve ws 8.21.3 and 8.22.1, which have the same advisory (GHSA-37g9-w4hg-h9qr) fixed in 8.23.0. The override only lifts copies below the patched release and stays on the 8.x line.                                                                                                                      |
+| `vitest>vite`           | `^7.3.8`  | Vitest resolves Vite 7.3.7, which has a critical advisory (GHSA-p4f5-76q4-ffq7: a network-exposed development server permits remote code execution) fixed in 7.3.8. Vite is only a test-time dependency here; the override lifts the copy Vitest uses and stays on the 7.x line.                                                               |
 
 Overrides affect all packages in the workspace, so each has a recorded reason and is included in the package audit test.
 
 ## Remaining advisories
 
-No high or critical advisories remain. The sixteen moderate and two low findings are below the CI threshold and remain visible in `pnpm audit`; none are silenced with `auditConfig` ignores. Review them during normal dependency updates.
+No high or critical advisories remain. The twenty-one moderate and three low findings are below the CI threshold and remain visible in `pnpm audit`; none are silenced with `auditConfig` ignores. Review them during normal dependency updates.
