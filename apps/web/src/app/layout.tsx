@@ -1,9 +1,6 @@
 import type { Metadata, Viewport } from 'next';
-import '@fontsource/barlow/400.css';
-import '@fontsource/barlow/500.css';
-import '@fontsource/barlow/600.css';
-import '@fontsource/barlow/700.css';
-import '@fontsource/barlow/800.css';
+import '@fontsource-variable/inter';
+import '@fontsource/barlow-semi-condensed/400.css';
 import '@fontsource/barlow-semi-condensed/500.css';
 import '@fontsource/barlow-semi-condensed/600.css';
 import '@fontsource/barlow-semi-condensed/700.css';
@@ -21,8 +18,8 @@ export const viewport: Viewport = {
   // The browser's own chrome, per the system's scheme; the page's theme is
   // the trader's choice and set by the boot script below.
   themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#0f151d' },
-    { media: '(prefers-color-scheme: light)', color: '#edf1f5' },
+    { media: '(prefers-color-scheme: dark)', color: '#0c0e15' },
+    { media: '(prefers-color-scheme: light)', color: '#eef1f6' },
   ],
   width: 'device-width',
   initialScale: 1,
@@ -48,9 +45,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // `suppressHydrationWarning`: the boot script sets data-theme before React
     // hydrates, so the attribute differs from the server's markup by design —
     // as do `lang` and `dir`, which the locale script sets.
-    <html lang="en" dir="ltr" data-theme="dark" suppressHydrationWarning>
+    <html lang="en" dir="ltr" data-theme="light" suppressHydrationWarning>
       <head>
-        {/* Before the first paint, so a light-theme trader never sees a dark flash. */}
+        {/* Before the first paint, so a dark-theme trader never sees a light flash. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         {/* And the language: a Persian page is laid out right to left from its first paint. */}
         <script dangerouslySetInnerHTML={{ __html: LOCALE_BOOT_SCRIPT }} />

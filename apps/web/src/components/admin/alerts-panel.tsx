@@ -433,7 +433,7 @@ function RuleEditor({ rule, onDone }: { rule: AlertRuleRow | null; onDone: () =>
           variant="neutral"
           gate={save}
           disabled={problems.length > 0 || save.isPending}
-          className="border-transparent bg-terminal-accent font-medium text-terminal-bg hover:opacity-90"
+          className="border-transparent bg-terminal-accent font-medium text-terminal-bg hover:brightness-95"
           data-testid="alerts-save"
         >
           {save.isPending ? 'Saving…' : 'Save rule'}

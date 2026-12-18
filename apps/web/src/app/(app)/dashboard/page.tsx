@@ -73,7 +73,7 @@ export default function DashboardPage() {
             </Link>
             <Link
               href="/terminal"
-              className="rounded-md bg-terminal-accent px-3 py-1.5 text-caption font-medium text-terminal-bg hover:opacity-90"
+              className="rounded-md bg-terminal-accent px-3 py-1.5 text-caption font-medium text-terminal-bg hover:brightness-95"
               data-testid="dashboard-open-terminal"
             >
               {t('dash.openTerminal')}

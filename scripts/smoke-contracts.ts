@@ -469,6 +469,24 @@ async function setUp(prisma: PrismaClient, answers: Answers): Promise<World> {
       content: { panes: [] },
     }),
   );
+  // What the chart's drawing tools save per instrument, and read back.
+  answers.record(
+    'POST /charts/drawings/*',
+    await as.trader('POST', '/charts/drawings/EURUSD', {
+      content: {
+        version: 1,
+        drawings: [
+          {
+            id: 'contracts',
+            tool: 'hline',
+            a: { time: 1_800_000_000, price: 1.08 },
+            b: { time: 1_800_000_000, price: 1.08 },
+          },
+        ],
+      },
+    }),
+  );
+  answers.record('GET /charts/drawings/*', await as.trader('GET', '/charts/drawings/EURUSD'));
 
   // --- Money in: a payment the desk settles, a wallet, a transfer.
   const providers = (await as.trader('GET', '/payments/providers')) as { providers: string[] };

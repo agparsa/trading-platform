@@ -11,17 +11,29 @@ import {
   useState,
 } from 'react';
 import {
+  AreaSeries,
+  BarSeries,
   CandlestickSeries,
-  createChart,
+  CrosshairMode,
+  HistogramSeries,
+  LineSeries,
   LineStyle,
-  type CandlestickData,
+  PriceScaleMode,
+  createChart,
+  createTextWatermark,
   type AutoscaleInfo,
+  type CandlestickData,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
+  type ITextWatermarkPluginApi,
+  type SeriesType,
+  type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { cn } from '@tp/ui';
+import { toDecimal } from '@tp/financial-core';
+import type { MessageKey } from '@/lib/messages';
 import { markFor } from '@/lib/instrument-marks';
 import { price as formatPrice, signedMoney, toneClass, toneOf } from '@/lib/format';
 import {
@@ -30,6 +42,7 @@ import {
   isResolution,
   mergeBars,
   rangeOf,
+  resolutionMs,
   type ChartBar,
 } from '@tp/chart-core';
 import {
@@ -53,11 +66,29 @@ import {
   type LevelEdit,
 } from '@/lib/chart-levels';
 import { useTradingCommands } from '@/lib/chart-commands';
-import { documentPalette, levelColour } from '@/lib/chart-theme';
+import { documentPalette, levelColour, withAlpha, type ChartPalette } from '@/lib/chart-theme';
+import {
+  DEFAULT_WORKSPACE,
+  ONE_POINT_TOOLS,
+  STUDY_PERIOD,
+  rangeResolution,
+  rangeSpan,
+  readDrawings,
+  toggleStudy,
+  writeDrawings,
+  type ChartWorkspace,
+  type Drawing,
+  type DrawingTool,
+  type RangeId,
+  type StudyId,
+} from '@/lib/chart-workspace';
+import { bollinger, ema, rsi, sma } from '@/lib/indicators';
 import { useThemeVersion } from '@/lib/use-theme';
 import {
   useCandles,
+  useChartDrawings,
   useResolutions,
+  useSaveChartDrawings,
   type PendingOrderRow,
   type PositionRow,
   type SymbolRow,
@@ -66,27 +97,37 @@ import {
 } from '@/lib/queries';
 import { barKey, useRealtime } from '@/lib/realtime-store';
 import { EmptyState } from './primitives';
-import { InstrumentIcon } from './instrument-icon';
 import { useT } from '@/lib/use-locale';
 import { stepPrice } from '@/lib/price-step';
 import { useExplain } from '@/lib/error-words';
 import { useStale } from '@/lib/use-stale';
 import { useToasts } from '@/lib/toasts';
 import { playTradeSound } from '@/lib/trade-sounds';
+import { ChartToolbar, STUDY_LABEL } from './chart/chart-toolbar';
+import { DrawToolbar, type PointerTool } from './chart/draw-toolbar';
+import { RangeBar } from './chart/range-bar';
+import { ChartLegend, type LegendBar, type LegendStudy } from './chart/chart-legend';
+import { DrawingsPrimitive, type Measure } from './chart/drawings-primitive';
 
 /**
- * Price history.
+ * Price history, as a trading platform's chart workspace.
  *
  * Bars come from the server's own candles, with the in-progress bar merged in
  * from the `candle.update` stream. Nothing here is synthesised: when the server
  * has no bars for a window the panel says so rather than drawing a plausible
  * line.
  *
+ * Around the chart, TradingView's arrangement: timeframes, chart type, studies,
+ * a picture and full screen along the top; drawing tools down the left; the
+ * bar under the crosshair top left; ranges, the UTC clock and the price-scale
+ * switches along the foot. The studies and drawings are display only — chart
+ * coordinates, never prices that reach an order.
+ *
  * Rendered with `lightweight-charts` (Apache-2.0), behind the datafeed boundary
- * in `@tp/chart-core`. TradingView Advanced Charts — indicators, drawing tools,
- * order-from-chart — is licensed and not in this repository; its adapter is
- * written and tested in `lib/tradingview-datafeed.ts` and drops in without an
- * engine, API or WebSocket change. See docs/charting.md.
+ * in `@tp/chart-core`. TradingView Advanced Charts is licensed and not in this
+ * repository; its adapter is written and tested in
+ * `lib/tradingview-datafeed.ts` and drops in without an engine, API or
+ * WebSocket change. See docs/charting.md.
  */
 export function ChartPanel({
   symbol,
@@ -98,13 +139,15 @@ export function ChartPanel({
   currency,
   compact = false,
   overlay = null,
+  workspace = DEFAULT_WORKSPACE,
+  onWorkspaceChange,
 }: {
   /** Drawn over the chart's plot, such as the quick-trade box. */
   overlay?: React.ReactNode;
   /**
    * The phone's chart: the screen's own header already names the instrument,
    * so this one shows the range on screen and the timeframes, which scroll,
-   * and drops the caption a phone has no room to keep reading.
+   * and leaves out the drawing tools a fingertip cannot place.
    */
   compact?: boolean;
   symbol: SymbolRow | undefined;
@@ -114,6 +157,9 @@ export function ChartPanel({
   pendingOrders: readonly PendingOrderRow[];
   accountId: string | null;
   currency: string;
+  /** Chart type, studies and price scale: the trader's, saved with the layout. */
+  workspace?: ChartWorkspace;
+  onWorkspaceChange?: (workspace: ChartWorkspace) => void;
 }) {
   const history = useCandles(symbol?.code ?? null, resolution);
   const served = useResolutions();
@@ -130,24 +176,126 @@ export function ChartPanel({
     () => mergeBars((history.data ?? []) as ChartBar[], liveBars as Record<number, ChartBar>),
     [history.data, liveBars],
   );
+  const resolutions = served.data ?? RESOLUTIONS;
 
   const empty = !history.isLoading && bars.length === 0;
   const simulated = useMemo(() => showsSimulatedBars(bars as Array<{ source?: string }>), [bars]);
   const simulatedBadge = simulated ? (
     <span
-      className="shrink-0 rounded bg-terminal-warning/15 px-1 text-micro text-terminal-warning"
+      className="shrink-0 rounded bg-terminal-warning/10 px-1.5 py-0.5 text-micro font-medium text-terminal-warning"
       title={t('chart.simulatedTitle')}
       data-testid="chart-simulated"
     >
       {t('chart.simulated')}
     </span>
   ) : null;
+  const staleBadge = stale ? (
+    <span
+      className="shrink-0 rounded bg-terminal-warning/10 px-1.5 py-0.5 text-micro font-medium text-terminal-warning"
+      title={t('quote.staleTitle')}
+      data-testid="quote-stale"
+    >
+      {t('quote.stale')}
+    </span>
+  ) : null;
   const range = useMemo(() => (compact ? rangeOf(bars) : null), [compact, bars]);
 
+  // ─── The workspace around the chart ─────────────────────────────────────
+
+  const [tool, setTool] = useState<PointerTool>('cursor');
+  const [shownRange, setShownRange] = useState<{ id: RangeId; at: number } | null>(null);
+  const [autoScale, setAutoScale] = useState(true);
+  const [fullscreen, setFullscreen] = useState(false);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const commandsRef = useRef<ChartCommands | null>(null);
+
+  useEffect(() => {
+    const sync = () => setFullscreen(document.fullscreenElement === frameRef.current);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+
+  const changeResolution = useCallback(
+    (next: string) => {
+      setShownRange(null);
+      onResolutionChange(next);
+    },
+    [onResolutionChange],
+  );
+
+  const showRange = (id: RangeId) => {
+    const next = rangeResolution(id, resolutions, resolution);
+    if (next !== resolution) onResolutionChange(next);
+    setShownRange({ id, at: Date.now() });
+  };
+
+  const setWorkspace = (next: Partial<ChartWorkspace>) =>
+    onWorkspaceChange?.({ ...workspace, ...next });
+
+  // ─── Drawings, per instrument, saved as they change ─────────────────────
+
+  const code = symbol?.code ?? null;
+  const stored = useChartDrawings(compact ? null : code);
+  const saveDrawings = useSaveChartDrawings();
+  const [drawings, setDrawings] = useState<readonly Drawing[]>([]);
+  const [hidden, setHidden] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  /**
+   * Whose drawings are on screen. One effect for both cases, in order: a new
+   * instrument clears the last one's lines at once, and its own appear as
+   * soon as they are here — straight away when they were loaded before.
+   */
+  const loadedFor = useRef<string | null>(null);
+  const shownFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (shownFor.current !== code) {
+      shownFor.current = code;
+      loadedFor.current = null;
+      setConfirmClear(false);
+      setDrawings([]);
+    }
+    if (code === null || stored.data === undefined || loadedFor.current === code) return;
+    loadedFor.current = code;
+    setDrawings(readDrawings(stored.data.content));
+  }, [code, stored.data]);
+
+  /**
+   * Saved a moment after the last change, per instrument. A change still
+   * waiting when the trader moves to another instrument — or leaves the page —
+   * is sent then rather than dropped.
+   */
+  const pendingSave = useRef<{ symbol: string; content: unknown } | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mutateDrawings = saveDrawings.mutate;
+  const flushDrawings = useCallback(() => {
+    if (saveTimer.current !== null) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    const waiting = pendingSave.current;
+    pendingSave.current = null;
+    if (waiting !== null) mutateDrawings(waiting);
+  }, [mutateDrawings]);
+  useEffect(() => flushDrawings, [code, flushDrawings]);
+  const commitDrawings = useCallback(
+    (next: readonly Drawing[]) => {
+      setDrawings(next);
+      if (code === null) return;
+      if (saveTimer.current !== null) clearTimeout(saveTimer.current);
+      pendingSave.current = { symbol: code, content: writeDrawings(next) };
+      saveTimer.current = setTimeout(flushDrawings, 600);
+    },
+    [code, flushDrawings],
+  );
+
+  const timeframe = isResolution(resolution) ? RESOLUTION_LABEL[resolution] : resolution;
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-terminal-border px-3 py-1.5">
-        {compact ? (
+    <div
+      ref={frameRef}
+      className="tp-fullscreen flex h-full min-h-0 flex-col bg-terminal-surface"
+      data-testid="chart-panel"
+    >
+      {compact ? (
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-terminal-border px-3 py-1.5">
           <span className="numeric shrink-0 text-caption" data-testid="chart-range">
             {range === null ? null : (
               <>
@@ -159,105 +307,192 @@ export function ChartPanel({
             )}
             {simulatedBadge === null ? null : <> {simulatedBadge}</>}
           </span>
-        ) : (
-          <div className="flex items-center gap-2">
-            {symbol === undefined ? null : <InstrumentIcon code={symbol.code} size={20} />}
-            <span className="text-sm font-semibold text-terminal-text">{symbol?.code ?? '—'}</span>
-            {symbol === undefined ? null : (
-              <span className="hidden text-caption text-terminal-muted xl:inline">
-                {markFor(symbol.code).label}
-              </span>
-            )}
-            <span className="numeric text-sm font-medium text-terminal-text">
-              {quote === undefined || symbol === undefined
-                ? ''
-                : formatPrice(quote.bid, symbol.pricePrecision)}
-            </span>
-            {simulatedBadge}
-            {stale ? (
-              <span
-                className="rounded bg-terminal-warning/15 px-1 text-micro text-terminal-warning"
-                title={t('quote.staleTitle')}
-                data-testid="quote-stale"
+          <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+            {resolutions.map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => changeResolution(value)}
+                aria-pressed={value === resolution}
+                className={cn(
+                  'shrink-0 rounded-md px-2 py-0.5 text-caption font-medium transition-colors',
+                  value === resolution
+                    ? 'bg-terminal-accent/10 text-terminal-accent'
+                    : 'text-terminal-muted hover:text-terminal-text',
+                )}
               >
-                {t('quote.stale')}
-              </span>
-            ) : null}
+                {RESOLUTION_LABEL[value]}
+              </button>
+            ))}
           </div>
+        </div>
+      ) : (
+        <ChartToolbar
+          resolutions={resolutions}
+          resolution={resolution}
+          onResolutionChange={changeResolution}
+          chartType={workspace.chartType}
+          onChartType={(chartType) => setWorkspace({ chartType })}
+          studies={workspace.studies}
+          onToggleStudy={(id) => setWorkspace({ studies: toggleStudy(workspace.studies, id) })}
+          onSnapshot={() =>
+            commandsRef.current?.snapshot(
+              `${symbol?.code ?? 'chart'}-${timeframe}-${new Date().toISOString().slice(0, 16).replace(':', '')}.png`,
+            )
+          }
+          fullscreen={fullscreen}
+          onFullscreen={() => {
+            if (document.fullscreenElement !== null) void document.exitFullscreen();
+            else void frameRef.current?.requestFullscreen();
+          }}
+          badges={
+            <>
+              {simulatedBadge}
+              {staleBadge}
+            </>
+          }
+        />
+      )}
+
+      <div className="flex min-h-0 flex-1">
+        {compact ? null : (
+          <DrawToolbar
+            tool={tool}
+            onTool={setTool}
+            hidden={hidden}
+            onHidden={setHidden}
+            count={drawings.length}
+            onClear={() => setConfirmClear(true)}
+          />
         )}
-        <div
-          className={cn(
-            'flex items-center gap-0.5',
-            compact && 'min-w-0 overflow-x-auto [scrollbar-width:none]',
+        <div className="relative min-h-0 min-w-0 flex-1">
+          {symbol === undefined ? (
+            <EmptyState>{t('ticket.selectOne')}</EmptyState>
+          ) : (
+            <>
+              <Candles
+                bars={bars}
+                spec={symbol}
+                positions={positions}
+                pendingOrders={pendingOrders}
+                accountId={accountId}
+                currency={currency}
+                workspace={compact ? DEFAULT_WORKSPACE : workspace}
+                resolution={resolution}
+                timeframe={timeframe}
+                tool={compact ? 'cursor' : tool}
+                onToolDone={() => setTool('cursor')}
+                drawings={drawings}
+                hidden={hidden}
+                onDrawingsChange={commitDrawings}
+                range={shownRange}
+                commandsRef={commandsRef}
+                onAutoScale={setAutoScale}
+                legend={!compact}
+              />
+              {overlay}
+              {confirmClear ? (
+                <div
+                  role="alertdialog"
+                  aria-label={t('chart.clearDrawings', { count: drawings.length })}
+                  className="tp-menu-in tp-float absolute start-2 top-2 z-30 flex items-center gap-2 rounded-lg border border-terminal-border bg-terminal-surface px-3 py-2 text-caption"
+                >
+                  <span className="text-terminal-text">
+                    {t('chart.clearAsk', { count: drawings.length })}
+                  </span>
+                  <button
+                    type="button"
+                    className="rounded-md bg-terminal-short px-2.5 py-1 font-semibold text-terminal-bg hover:brightness-95"
+                    onClick={() => {
+                      commitDrawings([]);
+                      setConfirmClear(false);
+                    }}
+                  >
+                    {t('chart.clear')}
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-md px-2.5 py-1 text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text"
+                    onClick={() => setConfirmClear(false)}
+                  >
+                    {t('wallet.cancel')}
+                  </button>
+                </div>
+              ) : null}
+              {history.isLoading ? (
+                <LoadingBars label={t('chart.loading')} />
+              ) : empty ? (
+                <Overlay>
+                  {t('chart.noBars', {
+                    code: symbol.code,
+                    resolution: timeframe,
+                  })}
+                </Overlay>
+              ) : null}
+            </>
           )}
-        >
-          {compact ? null : (
-            <span
-              className="me-1 flex h-5 w-5 cursor-help items-center justify-center rounded-full text-micro text-terminal-muted ring-1 ring-inset ring-terminal-border"
-              title={t('chart.caption')}
-              aria-label={t('chart.caption')}
-              role="img"
-            >
-              i
-            </span>
-          )}
-          {(served.data ?? RESOLUTIONS).map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => onResolutionChange(value)}
-              className={cn(
-                'shrink-0 rounded px-2 py-0.5 text-caption transition-colors',
-                value === resolution
-                  ? 'bg-terminal-raised text-terminal-text'
-                  : 'text-terminal-muted hover:text-terminal-text',
-              )}
-            >
-              {RESOLUTION_LABEL[value]}
-            </button>
-          ))}
         </div>
       </div>
 
-      <div className="relative min-h-0 flex-1">
-        {symbol === undefined ? (
-          <EmptyState>{t('ticket.selectOne')}</EmptyState>
-        ) : (
-          <>
-            <Candles
-              bars={bars}
-              spec={symbol}
-              positions={positions}
-              pendingOrders={pendingOrders}
-              accountId={accountId}
-              currency={currency}
-            />
-            {overlay}
-            {history.isLoading ? (
-              <Overlay>{t('chart.loading')}</Overlay>
-            ) : empty ? (
-              <Overlay>
-                {t('chart.noBars', {
-                  code: symbol.code,
-                  resolution: isResolution(resolution) ? RESOLUTION_LABEL[resolution] : resolution,
-                })}
-              </Overlay>
-            ) : null}
-          </>
-        )}
-      </div>
+      {compact ? null : (
+        <RangeBar
+          range={shownRange?.id ?? null}
+          onRange={showRange}
+          scale={workspace.scale}
+          onScale={(scale) => setWorkspace({ scale })}
+          autoScale={autoScale}
+          onAutoScale={() => commandsRef.current?.autoScale()}
+        />
+      )}
     </div>
   );
+}
+
+/** What the panel's controls ask of the chart itself. */
+interface ChartCommands {
+  snapshot: (filename: string) => void;
+  autoScale: () => void;
 }
 
 /** Below this, stretching the series to fill the panel misrepresents the market. */
 const MIN_BARS_TO_FIT = 60;
 const DEFAULT_BAR_SPACING = 8;
 
+/** The studies' line colours, TradingView's defaults: drawn on the canvas, shown as swatches. */
+const STUDY_COLOUR: Readonly<Record<StudyId, string>> = {
+  ma: '#2962ff',
+  ema: '#f57c00',
+  bb: '#9c27b0',
+  volume: '#787b86',
+  rsi: '#7e57c2',
+};
+
 function Overlay({ children }: { children: React.ReactNode }) {
   return (
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-terminal-surface/80 text-center text-xs text-terminal-muted">
       {children}
+    </div>
+  );
+}
+
+/** While the bars load: a row of placeholder candles with a sheen running over them. */
+function LoadingBars({ label }: { label: string }) {
+  const heights = [38, 52, 44, 66, 58, 74, 62, 80, 70, 56, 64, 48, 60, 72, 54];
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-terminal-surface/85"
+      role="status"
+    >
+      <div aria-hidden className="flex h-24 items-end gap-1.5">
+        {heights.map((height, index) => (
+          <span
+            key={index}
+            className="tp-skeleton w-2"
+            style={{ height: `${height}%`, animationDelay: `${index * 60}ms` }}
+          />
+        ))}
+      </div>
+      <span className="text-caption text-terminal-muted">{label}</span>
     </div>
   );
 }
@@ -276,6 +511,18 @@ function Candles({
   pendingOrders,
   accountId,
   currency,
+  workspace,
+  resolution,
+  timeframe,
+  tool,
+  onToolDone,
+  drawings,
+  hidden,
+  onDrawingsChange,
+  range,
+  commandsRef,
+  onAutoScale,
+  legend,
 }: {
   bars: readonly ChartBar[];
   spec: SymbolRow;
@@ -283,6 +530,18 @@ function Candles({
   pendingOrders: readonly PendingOrderRow[];
   accountId: string | null;
   currency: string;
+  workspace: ChartWorkspace;
+  resolution: string;
+  timeframe: string;
+  tool: PointerTool;
+  onToolDone: () => void;
+  drawings: readonly Drawing[];
+  hidden: boolean;
+  onDrawingsChange: (drawings: readonly Drawing[]) => void;
+  range: { id: RangeId; at: number } | null;
+  commandsRef: React.MutableRefObject<ChartCommands | null>;
+  onAutoScale: (on: boolean) => void;
+  legend: boolean;
 }) {
   const t = useT();
   const onThisChart = useMemo(
@@ -291,58 +550,19 @@ function Candles({
   );
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  /**
+   * The candles. Always on the chart, whatever the chart type: every level,
+   * chip and drawing is placed against this series, and the other types are
+   * drawn over it while its own bodies are made transparent.
+   */
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const altRef = useRef<ISeriesApi<SeriesType> | null>(null);
+  const studiesRef = useRef<Partial<Record<StudyId, ISeriesApi<SeriesType>[]>>>({});
+  const primitiveRef = useRef<DrawingsPrimitive | null>(null);
+  const watermarkRef = useRef<ITextWatermarkPluginApi<Time> | null>(null);
   // Which series is on screen, so a symbol or resolution change resets the view
   // and a new bar does not.
   const seriesKeyRef = useRef<string>('');
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (container === null) return;
-
-    const palette = documentPalette();
-    const chart = createChart(container, {
-      layout: {
-        background: { color: 'transparent' },
-        textColor: palette.text,
-        fontFamily:
-          "ui-monospace, 'SF Mono', 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace",
-        fontSize: 11,
-        attributionLogo: false,
-      },
-      grid: {
-        vertLines: { color: palette.grid },
-        horzLines: { color: palette.grid },
-      },
-      crosshair: { mode: 0 },
-      rightPriceScale: { borderColor: palette.grid },
-      timeScale: {
-        borderColor: palette.grid,
-        // Intraday bars are meaningless without the time of day on the axis.
-        timeVisible: true,
-        secondsVisible: false,
-      },
-      autoSize: true,
-    });
-
-    const series = chart.addSeries(CandlestickSeries, {
-      upColor: palette.up,
-      downColor: palette.down,
-      borderVisible: false,
-      wickUpColor: palette.up,
-      wickDownColor: palette.down,
-    });
-
-    chartRef.current = chart;
-    seriesRef.current = series;
-
-    return () => {
-      chart.remove();
-      chartRef.current = null;
-      seriesRef.current = null;
-      seriesKeyRef.current = '';
-    };
-  }, []);
 
   /**
    * The theme changed: repaint in its colours. The chart draws on a canvas and
@@ -354,42 +574,272 @@ function Candles({
     // Re-read when the theme changes; the version is the only signal.
     [themeVersion],
   );
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (container === null) return;
+
+    const colours = documentPalette();
+    const chart = createChart(container, chartOptions(colours));
+    const series = chart.addSeries(CandlestickSeries, {
+      ...candleColours(colours, true),
+      borderVisible: false,
+      // The bid and ask lines carry the market's price on the axis.
+      lastValueVisible: false,
+      priceLineVisible: false,
+    });
+    const primitive = new DrawingsPrimitive();
+    series.attachPrimitive(primitive);
+    const firstPane = chart.panes()[0];
+    watermarkRef.current =
+      firstPane === undefined
+        ? null
+        : createTextWatermark(firstPane, { horzAlign: 'center', vertAlign: 'center', lines: [] });
+
+    chartRef.current = chart;
+    seriesRef.current = series;
+    primitiveRef.current = primitive;
+
+    commandsRef.current = {
+      snapshot: (filename) => {
+        const shot = chart.takeScreenshot(true, false);
+        // The chart's background is the panel's, which a picture does not
+        // have: painted in, so the file reads on its own.
+        const canvas = document.createElement('canvas');
+        canvas.width = shot.width;
+        canvas.height = shot.height;
+        const context = canvas.getContext('2d');
+        if (context === null) return;
+        context.fillStyle = documentPalette().surface;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(shot, 0, 0);
+        canvas.toBlob((blob) => {
+          if (blob === null) return;
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = filename;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1_000);
+        }, 'image/png');
+      },
+      autoScale: () => {
+        chart.priceScale('right').applyOptions({ autoScale: true });
+        onAutoScaleRef.current(true);
+      },
+    };
+
+    return () => {
+      commandsRef.current = null;
+      chart.remove();
+      chartRef.current = null;
+      seriesRef.current = null;
+      altRef.current = null;
+      studiesRef.current = {};
+      primitiveRef.current = null;
+      watermarkRef.current = null;
+      seriesKeyRef.current = '';
+    };
+    // Made once; everything after is applied to it.
+  }, []);
+  const onAutoScaleRef = useRef(onAutoScale);
+  onAutoScaleRef.current = onAutoScale;
+
   useEffect(() => {
     const chart = chartRef.current;
     const series = seriesRef.current;
     if (chart === null || series === null) return;
-    chart.applyOptions({
-      layout: { textColor: palette.text },
-      grid: { vertLines: { color: palette.grid }, horzLines: { color: palette.grid } },
-      rightPriceScale: { borderColor: palette.grid },
-      timeScale: { borderColor: palette.grid },
+    chart.applyOptions(chartOptions(palette));
+    series.applyOptions(candleColours(palette, workspace.chartType === 'candles'));
+    applyAltColours(altRef.current, workspace.chartType, palette);
+  }, [palette, workspace.chartType]);
+
+  // The instrument's name, faintly, behind the bars.
+  useEffect(() => {
+    watermarkRef.current?.applyOptions({
+      lines: [
+        {
+          text: spec.code,
+          color: withAlpha(palette.text, 0.09),
+          fontSize: 56,
+          fontStyle: '700',
+          fontFamily: "'Inter Variable', ui-sans-serif, sans-serif",
+        },
+        {
+          text: `${markFor(spec.code).label} · ${timeframe}`,
+          color: withAlpha(palette.text, 0.11),
+          fontSize: 15,
+          fontStyle: '500',
+          fontFamily: "'Inter Variable', ui-sans-serif, sans-serif",
+        },
+      ],
     });
-    series.applyOptions({
-      upColor: palette.up,
-      downColor: palette.down,
-      wickUpColor: palette.up,
-      wickDownColor: palette.down,
-    });
-  }, [palette]);
+  }, [spec.code, timeframe, palette]);
 
   // Price formatting follows the instrument, so gold does not render to five
   // decimals and a currency pair does not round away four of them.
   useEffect(() => {
-    seriesRef.current?.applyOptions({
+    const format = {
+      priceFormat: {
+        type: 'price' as const,
+        precision: spec.pricePrecision,
+        minMove: Number(spec.tickSize),
+      },
+    };
+    seriesRef.current?.applyOptions(format);
+    altRef.current?.applyOptions(format);
+    for (const id of ['ma', 'ema', 'bb'] as const) {
+      for (const line of studiesRef.current[id] ?? []) line.applyOptions(format);
+    }
+  }, [spec.pricePrecision, spec.tickSize, spec.code, workspace.chartType, workspace.studies]);
+
+  /**
+   * The chart type. The candles stay (see `seriesRef`); a bar, line or area
+   * series is laid over them when one of those is chosen.
+   */
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (chart === null) return;
+    if (altRef.current !== null) {
+      chart.removeSeries(altRef.current);
+      altRef.current = null;
+    }
+    const quiet = { lastValueVisible: false, priceLineVisible: false };
+    if (workspace.chartType === 'bars') {
+      altRef.current = chart.addSeries(BarSeries, { ...quiet, thinBars: false });
+    } else if (workspace.chartType === 'line') {
+      altRef.current = chart.addSeries(LineSeries, { ...quiet, lineWidth: 2 });
+    } else if (workspace.chartType === 'area') {
+      altRef.current = chart.addSeries(AreaSeries, { ...quiet, lineWidth: 2 });
+    }
+    applyAltColours(altRef.current, workspace.chartType, documentPalette());
+    altRef.current?.applyOptions({
       priceFormat: {
         type: 'price',
         precision: spec.pricePrecision,
         minMove: Number(spec.tickSize),
       },
     });
-  }, [spec.pricePrecision, spec.tickSize, spec.code]);
+    seriesRef.current?.applyOptions(
+      candleColours(documentPalette(), workspace.chartType === 'candles'),
+    );
+    // Bars are set by the data effect below, which this change also re-runs.
+  }, [workspace.chartType]);
+
+  /** The studies: added and removed as they are switched, fed by the data effect. */
+  const studyKey = workspace.studies.join(',');
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (chart === null) return;
+    const current = studiesRef.current;
+    for (const id of Object.keys(current) as StudyId[]) {
+      if (workspace.studies.includes(id)) continue;
+      for (const series of current[id] ?? []) chart.removeSeries(series);
+      delete current[id];
+    }
+    const line = (colour: string, style: LineStyle = LineStyle.Solid) => ({
+      color: colour,
+      lineWidth: 1 as const,
+      lineStyle: style,
+      lastValueVisible: false,
+      priceLineVisible: false,
+      crosshairMarkerVisible: false,
+    });
+    for (const id of workspace.studies) {
+      if (current[id] !== undefined) continue;
+      if (id === 'ma' || id === 'ema') {
+        current[id] = [chart.addSeries(LineSeries, line(STUDY_COLOUR[id]))];
+      } else if (id === 'bb') {
+        current[id] = [
+          chart.addSeries(LineSeries, line(STUDY_COLOUR.bb)),
+          chart.addSeries(LineSeries, line(STUDY_COLOUR.bb, LineStyle.Dashed)),
+          chart.addSeries(LineSeries, line(STUDY_COLOUR.bb)),
+        ];
+      } else if (id === 'volume') {
+        const volume = chart.addSeries(HistogramSeries, {
+          priceScaleId: 'volume',
+          priceFormat: { type: 'volume' },
+          lastValueVisible: false,
+          priceLineVisible: false,
+        });
+        chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
+        current[id] = [volume];
+      } else if (id === 'rsi') {
+        const strength = chart.addSeries(
+          LineSeries,
+          {
+            ...line(STUDY_COLOUR.rsi),
+            priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
+            // The whole 0–100 range, so 70 and 30 are always where they read.
+            autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
+          },
+          1,
+        );
+        for (const level of [70, 30]) {
+          strength.createPriceLine({
+            price: level,
+            color: withAlpha(documentPalette().text, 0.6),
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: false,
+            title: '',
+          });
+        }
+        chart.panes()[1]?.setHeight(110);
+        current[id] = [strength];
+      }
+    }
+    // Keyed by the joined list; the array itself is new on every render.
+  }, [studyKey]);
+
+  /** Every study's values, index for index with the bars. Display only. */
+  const studyValues = useMemo(() => {
+    const closes = bars.map((bar) => Number(bar.close));
+    return {
+      ma: workspace.studies.includes('ma') ? sma(closes, STUDY_PERIOD.ma) : null,
+      ema: workspace.studies.includes('ema') ? ema(closes, STUDY_PERIOD.ema) : null,
+      bb: workspace.studies.includes('bb') ? bollinger(closes, STUDY_PERIOD.bb, 2) : null,
+      rsi: workspace.studies.includes('rsi') ? rsi(closes, STUDY_PERIOD.rsi) : null,
+    };
+    // Keyed by the joined list; the array itself is new on every render.
+  }, [bars, studyKey]);
 
   useEffect(() => {
     const series = seriesRef.current;
     const chart = chartRef.current;
     if (series === null || chart === null) return;
 
-    series.setData(bars.map(toCandlestickData));
+    const candles = bars.map(toCandlestickData);
+    series.setData(candles);
+    const alt = altRef.current;
+    if (alt !== null) {
+      alt.setData(
+        workspace.chartType === 'bars'
+          ? candles
+          : candles.map((bar) => ({ time: bar.time, value: bar.close })),
+      );
+    }
+
+    const times = candles.map((bar) => bar.time);
+    const lineOf = (values: readonly (number | null)[]) =>
+      values.flatMap((value, index) => (value === null ? [] : [{ time: times[index]!, value }]));
+    const studies = studiesRef.current;
+    if (studyValues.ma !== null) studies.ma?.[0]?.setData(lineOf(studyValues.ma));
+    if (studyValues.ema !== null) studies.ema?.[0]?.setData(lineOf(studyValues.ema));
+    if (studyValues.bb !== null) {
+      const bands = studyValues.bb;
+      studies.bb?.[0]?.setData(lineOf(bands.map((band) => band?.upper ?? null)));
+      studies.bb?.[1]?.setData(lineOf(bands.map((band) => band?.middle ?? null)));
+      studies.bb?.[2]?.setData(lineOf(bands.map((band) => band?.lower ?? null)));
+    }
+    if (studyValues.rsi !== null) studies.rsi?.[0]?.setData(lineOf(studyValues.rsi));
+    studies.volume?.[0]?.setData(
+      bars.map((bar, index) => ({
+        time: times[index]!,
+        value: Number(bar.volume),
+        color: withAlpha(Number(bar.close) >= Number(bar.open) ? palette.up : palette.down, 0.32),
+      })),
+    );
 
     const key = `${spec.code}:${bars.length === 0 ? '' : String(bars[0]?.time)}`;
     if (seriesKeyRef.current === key) return;
@@ -406,7 +856,203 @@ function Candles({
       chart.timeScale().applyOptions({ barSpacing: DEFAULT_BAR_SPACING });
       chart.timeScale().scrollToRealTime();
     }
-  }, [bars, spec.code]);
+  }, [bars, spec.code, studyValues, workspace.chartType, palette, studyKey]);
+
+  /** A range from the foot bar, once its timeframe's bars are here. */
+  const shownRangeAt = useRef(0);
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (chart === null || range === null || range.at === shownRangeAt.current) return;
+    if (bars.length === 0) return;
+    shownRangeAt.current = range.at;
+    const span = rangeSpan(range.id);
+    const last = Math.floor(bars[bars.length - 1]!.time / 1000);
+    if (span === null) {
+      chart.timeScale().fitContent();
+      return;
+    }
+    chart.timeScale().setVisibleRange({
+      from: Math.max(Math.floor(bars[0]!.time / 1000), last - span / 1000) as UTCTimestamp,
+      to: last as UTCTimestamp,
+    });
+  }, [range, bars, resolution]);
+
+  // The price scale: normal, percent from the first bar on screen, or logarithmic.
+  useEffect(() => {
+    chartRef.current?.priceScale('right').applyOptions({
+      mode:
+        workspace.scale === 'log'
+          ? PriceScaleMode.Logarithmic
+          : workspace.scale === 'percent'
+            ? PriceScaleMode.Percentage
+            : PriceScaleMode.Normal,
+    });
+  }, [workspace.scale]);
+
+  // ─── Legend ────────────────────────────────────────────────────────────────
+
+  /** The bar under the crosshair, by its time in seconds; `null` is the newest. */
+  const [hoverTime, setHoverTime] = useState<number | null>(null);
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (chart === null || !legend) return;
+    const onMove = (param: { time?: Time }) => {
+      const time = param.time === undefined ? null : Number(param.time);
+      setHoverTime((now) => (now === time ? now : time));
+    };
+    chart.subscribeCrosshairMove(onMove);
+    return () => chart.unsubscribeCrosshairMove(onMove);
+  }, [legend]);
+
+  const legendData = useMemo(() => {
+    if (!legend || bars.length === 0) return { bar: null, studies: [] as LegendStudy[] };
+    let index = bars.length - 1;
+    if (hoverTime !== null) {
+      const found = bars.findIndex((bar) => Math.floor(bar.time / 1000) === hoverTime);
+      if (found >= 0) index = found;
+    }
+    const bar = bars[index]!;
+    const precision = spec.pricePrecision;
+    let shown: LegendBar | null = null;
+    try {
+      const open = toDecimal(bar.open);
+      const change = toDecimal(bar.close).minus(open);
+      const percent = open.isZero() ? null : change.div(open).mul(100);
+      const sign = change.isNegative() ? '−' : '+';
+      shown = {
+        open: formatPrice(bar.open, precision),
+        high: formatPrice(bar.high, precision),
+        low: formatPrice(bar.low, precision),
+        close: formatPrice(bar.close, precision),
+        volume: bar.volume,
+        change: `${sign}${formatPrice(change.abs().toFixed(precision), precision)}`,
+        changePercent: percent === null ? '—' : `${sign}${percent.abs().toFixed(2)}%`,
+        up: !change.isNegative(),
+      };
+    } catch {
+      shown = null;
+    }
+    const value = (number: number | null | undefined) =>
+      number === null || number === undefined
+        ? '—'
+        : formatPrice(number.toFixed(precision), precision);
+    const studies: LegendStudy[] = [];
+    for (const id of workspace.studies) {
+      const label =
+        STUDY_PERIOD[id] === 0 ? t(STUDY_LABEL[id]) : `${t(STUDY_LABEL[id])} ${STUDY_PERIOD[id]}`;
+      if (id === 'ma' && studyValues.ma !== null) {
+        studies.push({
+          id,
+          label,
+          colour: STUDY_COLOUR.ma,
+          values: [value(studyValues.ma[index])],
+        });
+      } else if (id === 'ema' && studyValues.ema !== null) {
+        studies.push({
+          id,
+          label,
+          colour: STUDY_COLOUR.ema,
+          values: [value(studyValues.ema[index])],
+        });
+      } else if (id === 'bb' && studyValues.bb !== null) {
+        const band = studyValues.bb[index];
+        studies.push({
+          id,
+          label,
+          colour: STUDY_COLOUR.bb,
+          values: [value(band?.upper), value(band?.middle), value(band?.lower)],
+        });
+      } else if (id === 'rsi' && studyValues.rsi !== null) {
+        const strength = studyValues.rsi[index];
+        studies.push({
+          id,
+          label,
+          colour: STUDY_COLOUR.rsi,
+          values: [strength === null || strength === undefined ? '—' : strength.toFixed(2)],
+        });
+      } else if (id === 'volume') {
+        studies.push({
+          id,
+          label,
+          colour: STUDY_COLOUR.volume,
+          values: [compactVolume(bar.volume)],
+        });
+      }
+    }
+    return { bar: shown, studies };
+  }, [legend, bars, hoverTime, spec.pricePrecision, workspace.studies, studyValues, t]);
+
+  // ─── Drawings ──────────────────────────────────────────────────────────────
+
+  const [draft, setDraft] = useState<Drawing | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [measure, setMeasure] = useState<Measure | null>(null);
+  const measuring = useRef(false);
+  const drawState = useRef({ tool, draft, drawings, selected });
+  drawState.current = { tool, draft, drawings, selected };
+
+  useEffect(() => {
+    primitiveRef.current?.update({
+      drawings,
+      draft,
+      selected,
+      hidden,
+      measure,
+      colours: {
+        line: palette.accent,
+        selected: palette.accent,
+        text: palette.ink,
+        surface: palette.surface,
+        up: palette.up,
+        down: palette.down,
+      },
+      barSeconds: resolutionMs(resolution) / 1000,
+      precision: spec.pricePrecision,
+    });
+  }, [drawings, draft, selected, hidden, measure, palette, resolution, spec.pricePrecision]);
+
+  // A tool put down or swapped for another leaves nothing half-made.
+  useEffect(() => {
+    setDraft(null);
+    if (tool !== 'measure') {
+      measuring.current = false;
+      setMeasure(null);
+    }
+  }, [tool]);
+  useEffect(() => {
+    if (selected !== null && !drawings.some((drawing) => drawing.id === selected)) {
+      setSelected(null);
+    }
+  }, [drawings, selected]);
+
+  const removeSelected = useCallback(() => {
+    const id = drawState.current.selected;
+    if (id === null) return;
+    onDrawingsChange(drawState.current.drawings.filter((drawing) => drawing.id !== id));
+    setSelected(null);
+  }, [onDrawingsChange]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target !== null && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (event.key === 'Escape') {
+        setDraft(null);
+        measuring.current = false;
+        setMeasure(null);
+        if (drawState.current.tool !== 'cursor') onToolDone();
+        setSelected(null);
+      } else if (
+        (event.key === 'Delete' || event.key === 'Backspace') &&
+        drawState.current.selected !== null
+      ) {
+        event.preventDefault();
+        removeSelected();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onToolDone, removeSelected]);
 
   // ─── Levels ────────────────────────────────────────────────────────────────
 
@@ -505,31 +1151,41 @@ function Candles({
   dragRef.current = drag;
 
   /**
-   * The ask, as its own line. The candles are bid prices — what a sell gets —
-   * so without it a buy filled above every candle on screen looks like a bad
-   * fill, when the gap is the spread. One line, moved on every quote rather
-   * than redrawn.
+   * The bid and the ask, each as its own line with its price on the axis, as
+   * TradeLocker draws them: the bid in the signal blue, the ask in red. The
+   * candles are bid prices — what a sell gets — so without the ask a buy
+   * filled above every candle on screen looks like a bad fill, when the gap is
+   * the spread. Two lines, moved on every quote rather than redrawn.
    */
+  const bidLineRef = useRef<IPriceLine | null>(null);
   const askLineRef = useRef<IPriceLine | null>(null);
   useEffect(() => {
     const series = seriesRef.current;
     if (series === null || quote === undefined) return;
-    const options = {
-      price: Number(quote.ask),
-      color: palette.text,
+    const line = (price: string, colour: string, title: string) => ({
+      price: Number(price),
+      color: colour,
       lineWidth: 1 as const,
       lineStyle: LineStyle.Dotted,
       axisLabelVisible: true,
-      title: t('chart.ask'),
-    };
-    if (askLineRef.current === null) askLineRef.current = series.createPriceLine(options);
-    else askLineRef.current.applyOptions(options);
-  }, [quote, palette, t]);
+      axisLabelColor: colour,
+      axisLabelTextColor: '#ffffff',
+      title,
+    });
+    const bid = line(quote.bid, palette.accent, '');
+    const ask = line(quote.ask, palette.down, '');
+    if (bidLineRef.current === null) bidLineRef.current = series.createPriceLine(bid);
+    else bidLineRef.current.applyOptions(bid);
+    if (askLineRef.current === null) askLineRef.current = series.createPriceLine(ask);
+    else askLineRef.current.applyOptions(ask);
+  }, [quote, palette]);
   useEffect(
     () => () => {
-      // Not a stale ask from the last instrument while the next one loads.
-      if (askLineRef.current !== null) seriesRef.current?.removePriceLine(askLineRef.current);
-      askLineRef.current = null;
+      // Not a stale quote from the last instrument while the next one loads.
+      for (const ref of [bidLineRef, askLineRef]) {
+        if (ref.current !== null) seriesRef.current?.removePriceLine(ref.current);
+        ref.current = null;
+      }
     },
     [spec.code],
   );
@@ -919,9 +1575,164 @@ function Candles({
     };
   }, [levelUnder, hasTarget, byId, ordersById, spec, quote, submitLevel, levels, openEditor]);
 
+  /**
+   * The drawing tools' own pointer handling.
+   *
+   * Listened for in the capture phase, so it hears a press before the
+   * library's canvas and the level drag above do: with a tool in hand, a
+   * press places a point and goes no further — the chart does not pan under
+   * it and no stop line is grabbed. With the crosshair, a press on a drawing
+   * selects it, and anything else carries on to the chart as before.
+   */
+  useEffect(() => {
+    const container = containerRef.current;
+    if (container === null) return;
+    const local = (event: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    };
+    /** Inside the main pane's plot: not the price axis, not the RSI pane, not the time axis. */
+    const inPlot = (x: number, y: number) => {
+      const chart = chartRef.current;
+      if (chart === null) return false;
+      const height = chart.panes()[0]?.getHeight() ?? 0;
+      const width = container.clientWidth - chart.priceScale('right').width();
+      return x >= 0 && x <= width && y >= 0 && y <= height;
+    };
+    let frame = 0;
+
+    const onDown = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      const primitive = primitiveRef.current;
+      if (primitive === null) return;
+      const { x, y } = local(event);
+      if (!inPlot(x, y)) return;
+      const { tool: current, draft: pending } = drawState.current;
+
+      if (current === 'cursor') {
+        const hit = primitive.hit(x, y);
+        if (hit !== null && levelUnder(y) === null) {
+          setSelected(hit);
+          event.stopPropagation();
+          event.preventDefault();
+        } else {
+          setSelected(null);
+        }
+        return;
+      }
+
+      event.stopPropagation();
+      event.preventDefault();
+      const point = primitive.pointAt(x, y);
+      if (point === null) return;
+
+      if (current === 'measure') {
+        if (measuring.current) {
+          measuring.current = false;
+          setMeasure((now) => (now === null ? now : { ...now, b: point }));
+        } else {
+          measuring.current = true;
+          setMeasure({ a: point, b: point });
+        }
+        return;
+      }
+
+      const drawingTool = current as DrawingTool;
+      if (ONE_POINT_TOOLS.includes(drawingTool)) {
+        const id = crypto.randomUUID();
+        onDrawingsChange([
+          ...drawState.current.drawings,
+          { id, tool: drawingTool, a: point, b: point },
+        ]);
+        setSelected(id);
+        onToolDone();
+        return;
+      }
+      if (pending === null) {
+        setDraft({ id: crypto.randomUUID(), tool: drawingTool, a: point, b: point });
+        return;
+      }
+      const done = { ...pending, b: point };
+      onDrawingsChange([...drawState.current.drawings, done]);
+      setDraft(null);
+      setSelected(done.id);
+      onToolDone();
+    };
+
+    const onMove = (event: PointerEvent) => {
+      const { tool: current, draft: pending } = drawState.current;
+      if (current === 'cursor') return;
+      if (pending === null && !measuring.current) return;
+      const { x, y } = local(event);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const point = primitiveRef.current?.pointAt(x, y) ?? null;
+        if (point === null) return;
+        if (measuring.current) setMeasure((now) => (now === null ? now : { ...now, b: point }));
+        else setDraft((now) => (now === null ? now : { ...now, b: point }));
+      });
+    };
+
+    // A drag of the price axis turns autoscale off; the foot bar's switch says so.
+    const onUp = () => {
+      const chart = chartRef.current;
+      if (chart !== null) onAutoScaleRef.current(chart.priceScale('right').options().autoScale);
+    };
+
+    container.addEventListener('pointerdown', onDown, { capture: true });
+    container.addEventListener('pointermove', onMove, { capture: true });
+    container.addEventListener('pointerup', onUp);
+    return () => {
+      cancelAnimationFrame(frame);
+      container.removeEventListener('pointerdown', onDown, { capture: true });
+      container.removeEventListener('pointermove', onMove, { capture: true });
+      container.removeEventListener('pointerup', onUp);
+    };
+  }, [levelUnder, onDrawingsChange, onToolDone]);
+
+  const selectedDrawing =
+    selected === null ? undefined : drawings.find((drawing) => drawing.id === selected);
+
   return (
     <div className="relative h-full w-full">
-      <div ref={containerRef} className="h-full w-full touch-none" />
+      <div
+        ref={containerRef}
+        className={cn('h-full w-full touch-none', tool === 'cursor' ? null : 'cursor-crosshair')}
+        data-tool={tool}
+      />
+      {legend ? (
+        <ChartLegend
+          code={spec.code}
+          description={markFor(spec.code).label}
+          timeframe={timeframe}
+          bar={legendData.bar}
+          studies={legendData.studies}
+        />
+      ) : null}
+      {selectedDrawing === undefined ? null : (
+        <div
+          className="tp-menu-in tp-float absolute bottom-8 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-terminal-border bg-terminal-surface py-1 pe-1 ps-3 text-caption"
+          data-testid="drawing-selected"
+        >
+          <span className="text-terminal-text">{t(DRAWING_LABEL[selectedDrawing.tool])}</span>
+          <button
+            type="button"
+            onClick={removeSelected}
+            className="ms-1 rounded-md px-2 py-0.5 text-terminal-short transition-colors hover:bg-terminal-short/10"
+            title={t('chart.deleteDrawingKey')}
+          >
+            {t('chart.deleteDrawing')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelected(null)}
+            aria-label={t('wallet.cancel')}
+            className="flex h-6 w-6 items-center justify-center rounded-md text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
+          >
+            ×
+          </button>
+        </div>
+      )}
       <LevelTags
         chartRef={chartRef}
         seriesRef={seriesRef}
@@ -1004,6 +1815,104 @@ function toCandlestickData(bar: ChartBar): CandlestickData<UTCTimestamp> {
     close: Number(bar.close),
   };
 }
+
+/** The chart's frame in the theme's colours: TradingView's spacing and type. */
+function chartOptions(palette: ChartPalette) {
+  return {
+    layout: {
+      background: { color: 'transparent' },
+      textColor: palette.text,
+      fontFamily: "'Barlow Semi Condensed', 'Inter Variable', ui-sans-serif, sans-serif",
+      fontSize: 12,
+      attributionLogo: false,
+      panes: {
+        separatorColor: palette.border,
+        separatorHoverColor: withAlpha(palette.accent, 0.25),
+        enableResize: true,
+      },
+    },
+    grid: {
+      vertLines: { color: palette.grid },
+      horzLines: { color: palette.grid },
+    },
+    crosshair: {
+      mode: CrosshairMode.Normal,
+      vertLine: {
+        color: withAlpha(palette.text, 0.7),
+        width: 1 as const,
+        style: LineStyle.Dashed,
+        labelBackgroundColor: palette.ink,
+      },
+      horzLine: {
+        color: withAlpha(palette.text, 0.7),
+        width: 1 as const,
+        style: LineStyle.Dashed,
+        labelBackgroundColor: palette.ink,
+      },
+    },
+    rightPriceScale: { borderColor: palette.border, scaleMargins: { top: 0.1, bottom: 0.08 } },
+    timeScale: {
+      borderColor: palette.border,
+      // Intraday bars are meaningless without the time of day on the axis.
+      timeVisible: true,
+      secondsVisible: false,
+      rightOffset: 6,
+    },
+    autoSize: true,
+  };
+}
+
+/** The candles' colours — or none, when another chart type is drawn over them. */
+function candleColours(palette: ChartPalette, visible: boolean) {
+  const none = 'rgba(0, 0, 0, 0)';
+  return {
+    upColor: visible ? palette.up : none,
+    downColor: visible ? palette.down : none,
+    wickUpColor: visible ? palette.up : none,
+    wickDownColor: visible ? palette.down : none,
+  };
+}
+
+function applyAltColours(
+  series: ISeriesApi<SeriesType> | null,
+  type: ChartWorkspace['chartType'],
+  palette: ChartPalette,
+): void {
+  if (series === null) return;
+  if (type === 'bars') series.applyOptions({ upColor: palette.up, downColor: palette.down });
+  else if (type === 'line') series.applyOptions({ color: palette.accent });
+  else if (type === 'area') {
+    series.applyOptions({
+      lineColor: palette.accent,
+      topColor: withAlpha(palette.accent, 0.28),
+      bottomColor: withAlpha(palette.accent, 0.02),
+    });
+  }
+}
+
+/** 1234567 → "1.23M": a volume read at a glance. Display only. */
+function compactVolume(volume: string | null | undefined): string {
+  const value = Number(volume);
+  if (volume === null || volume === undefined || !Number.isFinite(value)) return '—';
+  const units: Array<[number, string]> = [
+    [1e9, 'B'],
+    [1e6, 'M'],
+    [1e3, 'K'],
+  ];
+  for (const [size, unit] of units) {
+    if (Math.abs(value) >= size) return `${(value / size).toFixed(2)}${unit}`;
+  }
+  return value.toFixed(value % 1 === 0 ? 0 : 2);
+}
+
+const DRAWING_LABEL: Readonly<Record<DrawingTool, MessageKey>> = {
+  trend: 'chart.tool.trend',
+  ray: 'chart.tool.ray',
+  hline: 'chart.tool.hline',
+  vline: 'chart.tool.vline',
+  rect: 'chart.tool.rect',
+  fib: 'chart.tool.fib',
+};
 
 /** A position's stop or target: drawn with a tag and a zone, not canvas text. */
 function isTaggedLevel(level: ChartLevel): boolean {
@@ -1721,7 +2630,7 @@ function LevelEditor({
         <span className="flex-1" />
         <button
           type="button"
-          className="rounded px-3 py-1 font-semibold transition-colors enabled:bg-terminal-accent enabled:text-terminal-bg enabled:hover:opacity-90 disabled:bg-terminal-raised disabled:text-terminal-muted"
+          className="rounded px-3 py-1 font-semibold transition-colors enabled:bg-terminal-accent enabled:text-terminal-bg enabled:hover:brightness-95 disabled:bg-terminal-raised disabled:text-terminal-muted"
           onClick={save}
           disabled={!dirty || invalid || saving}
           data-testid="sltp-save"

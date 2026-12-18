@@ -2,7 +2,7 @@
 
 import { InstrumentIcon } from './instrument-icon';
 import { marketNotice } from '../lib/market-state';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { entrySideOf } from '@tp/financial-core';
 import { cn } from '@tp/ui';
 import { price as formatPrice, signedChange } from '@/lib/format';
@@ -18,6 +18,8 @@ import {
   viewFor,
 } from '@/lib/watchlist-prefs';
 import { inlineStartVolume, stepVolume, volumeProblem } from '@/lib/ticket';
+import { markFor } from '@/lib/instrument-marks';
+import { useTickDirection } from '@/lib/use-tick-direction';
 import { EmptyState, inputClass } from './primitives';
 import { useT } from '@/lib/use-locale';
 
@@ -143,24 +145,41 @@ export function Watchlist({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-1 border-b border-terminal-border px-2 py-1.5">
-        <input
-          className={cn(inputClass, 'py-1 text-xs')}
-          placeholder={t('wl.search')}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          aria-label={t('wl.searchLabel')}
-        />
+      <div className="flex shrink-0 items-center gap-1.5 px-2 pb-1.5 pt-2">
+        <label className="relative min-w-0 flex-1">
+          <svg
+            aria-hidden
+            viewBox="0 0 20 20"
+            className="pointer-events-none absolute start-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-terminal-muted"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          >
+            <circle cx="8.5" cy="8.5" r="5.5" />
+            <path d="m13 13 4 4" />
+          </svg>
+          <input
+            className={cn(
+              inputClass,
+              'rounded-md border-transparent bg-terminal-raised py-1.5 ps-8 font-sans text-caption focus:border-terminal-accent',
+            )}
+            placeholder={t('wl.search')}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            aria-label={t('wl.searchLabel')}
+          />
+        </label>
         <button
           type="button"
           onClick={() => setFavouritesOnly((on) => !on)}
           aria-pressed={favouritesOnly}
           title={favouritesOnly ? t('wl.favouritesOn') : t('wl.favouritesOff')}
           className={cn(
-            'shrink-0 rounded border px-2 py-1 text-xs transition-colors',
+            'flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-caption transition-colors',
             favouritesOnly
-              ? 'border-terminal-warning/60 text-terminal-warning'
-              : 'border-terminal-border text-terminal-muted hover:text-terminal-text',
+              ? 'bg-terminal-warning/10 text-terminal-warning'
+              : 'text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text',
           )}
         >
           ★
@@ -171,10 +190,10 @@ export function Watchlist({
           aria-pressed={movers}
           title={movers ? t('wl.moversOn', { count: TOP_MOVERS }) : t('wl.moversOff')}
           className={cn(
-            'shrink-0 rounded border px-2 py-1 text-xs transition-colors',
+            'h-7 shrink-0 rounded-md px-2 text-caption font-medium transition-colors',
             movers
-              ? 'border-terminal-accent/60 text-terminal-accent'
-              : 'border-terminal-border text-terminal-muted hover:text-terminal-text',
+              ? 'bg-terminal-accent/10 text-terminal-accent'
+              : 'text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text',
           )}
         >
           {t('wl.movers')}
@@ -185,7 +204,7 @@ export function Watchlist({
         <div
           role="group"
           aria-label={t('wl.category')}
-          className="flex shrink-0 gap-1 overflow-x-auto border-b border-terminal-border px-2 py-1"
+          className="flex shrink-0 gap-1 overflow-x-auto border-b border-terminal-border px-2 pb-2 [scrollbar-width:none]"
         >
           {[null, ...categories].map((name) => {
             const on = name === activeCategory;
@@ -196,10 +215,10 @@ export function Watchlist({
                 onClick={() => setCategory(name)}
                 aria-pressed={on}
                 className={cn(
-                  'shrink-0 rounded px-2 py-0.5 text-caption transition-colors',
+                  'shrink-0 rounded-full border px-2.5 py-0.5 text-caption font-medium transition-colors',
                   on
-                    ? 'bg-terminal-raised text-terminal-text'
-                    : 'text-terminal-muted hover:text-terminal-text',
+                    ? 'border-terminal-text bg-terminal-text text-terminal-surface'
+                    : 'border-terminal-border text-terminal-muted hover:border-terminal-muted hover:text-terminal-text',
                 )}
               >
                 {name ?? t('wl.all')}
@@ -215,17 +234,12 @@ export function Watchlist({
         ) : (
           <table className="w-full border-collapse text-xs">
             <thead className="sticky top-0 z-10 bg-terminal-surface">
-              <tr className="text-start text-label text-terminal-muted">
-                <th className="py-1.5 ps-1.5 pe-1 font-medium">{t('col.symbol')}</th>
+              <tr className="border-b border-terminal-border text-start text-label text-terminal-muted">
+                <th className="py-1.5 ps-2 pe-1 font-medium">{t('col.symbol')}</th>
                 <th className="px-1 py-1.5 text-end font-medium">{t('col.bid')}</th>
                 <th className="px-1 py-1.5 text-end font-medium">{t('col.ask')}</th>
                 <th className="py-1.5 ps-1 pe-2 text-end font-medium" title={t('wl.changeTitle')}>
                   {t('wl.change')}
-                </th>
-                {/* Reference, and first to yield: the ticket shows the spread too,
-                    and only the widest layout has room for a fifth column. */}
-                <th className="hidden px-3 py-1.5 text-end font-medium 2xl:table-cell">
-                  {t('col.spread')}
                 </th>
               </tr>
             </thead>
@@ -306,7 +320,8 @@ function WatchlistRow({
   // A closed market or a missing quote has no price to deal at; the cell stays
   // a price, not a button that the server would only refuse.
   const tradeable = onTrade !== undefined && symbol.sessionOpen && quote !== undefined;
-  const direction = useTickDirection(quote?.bid);
+  const bidTick = useTickDirection(quote?.bid, 600);
+  const askTick = useTickDirection(quote?.ask, 600);
   const t = useT();
   const changePercent = stats?.changePercent ?? null;
   // Fewer decimals as the move grows, so the column keeps one width: "+0.01%",
@@ -315,10 +330,10 @@ function WatchlistRow({
   const change = signedChange(changePercent, changeSize >= 100 ? 0 : changeSize >= 10 ? 1 : 2);
   const changeTone =
     change.direction === 'up'
-      ? 'text-terminal-long'
+      ? 'bg-terminal-long/10 text-terminal-long'
       : change.direction === 'down'
-        ? 'text-terminal-short'
-        : 'text-terminal-muted';
+        ? 'bg-terminal-short/10 text-terminal-short'
+        : 'bg-terminal-raised text-terminal-muted';
 
   const ticketId = `row-ticket-${symbol.code}`;
 
@@ -326,18 +341,21 @@ function WatchlistRow({
     <Fragment>
       <tr
         onClick={() => onSelect(symbol.code)}
+        aria-selected={selected}
         className={cn(
-          'cursor-pointer border-t border-terminal-border/60 transition-colors',
-          selected ? 'bg-terminal-raised' : 'hover:bg-terminal-raised/50',
+          'cursor-pointer border-b border-terminal-border/60 transition-colors duration-150',
+          selected
+            ? 'bg-terminal-accent/5 shadow-[inset_2px_0_0_var(--color-terminal-accent)]'
+            : 'hover:bg-terminal-raised',
         )}
       >
         {/* Tight padding throughout, because every column must fit the panel:
           the change column is last, and when it was cut off the number
           "Movers" ranks by sat behind a scroll bar. A session label wraps
           under the code rather than widening the column. */}
-        <td className="py-1.5 ps-1.5 pe-1">
+        <td className="py-1.5 ps-2 pe-1 2xl:py-2">
           <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
-            <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
               <button
                 type="button"
                 onClick={(event) => {
@@ -377,10 +395,15 @@ function WatchlistRow({
                 // On a desktop panel the icon appears where it fits: it was
                 // a text badge, hidden below xl for the same reason.
                 <span className="hidden xl:inline-flex">
-                  <InstrumentIcon code={symbol.code} size={16} />
+                  <InstrumentIcon code={symbol.code} size={20} />
                 </span>
               )}
-              <span className="font-medium text-terminal-text">{symbol.code}</span>
+              <span className="flex flex-col leading-tight">
+                <span className="font-semibold text-terminal-text">{symbol.code}</span>
+                <span className="hidden max-w-20 truncate text-micro text-terminal-muted 2xl:block">
+                  {markFor(symbol.code).label}
+                </span>
+              </span>
               {onTrade === undefined ? null : (
                 <button
                   type="button"
@@ -422,43 +445,42 @@ function WatchlistRow({
             )}
           </div>
         </td>
-        <td
-          className={cn(
-            'numeric px-1 py-1.5 text-end transition-colors duration-300',
-            direction === 'up' && 'text-terminal-long',
-            direction === 'down' && 'text-terminal-short',
-            direction === null && 'text-terminal-text',
-          )}
-        >
-          {tradeable ? (
-            <PriceButton
-              side="SELL"
-              code={symbol.code}
-              price={formatPrice(quote.bid, symbol.pricePrecision)}
-              onTrade={onTrade}
-            />
-          ) : quote === undefined ? (
-            '—'
-          ) : (
-            formatPrice(quote.bid, symbol.pricePrecision)
-          )}
+        {/* The bid sells and the ask buys, in the sides' own colours as the
+            ticket's buttons are; a tick washes the cell the way it moved. */}
+        <td className="numeric px-1 py-1.5 text-end font-medium text-terminal-short 2xl:text-body">
+          <TickWash tick={bidTick}>
+            {tradeable ? (
+              <PriceButton
+                side="SELL"
+                code={symbol.code}
+                price={formatPrice(quote.bid, symbol.pricePrecision)}
+                onTrade={onTrade}
+              />
+            ) : quote === undefined ? (
+              <span className="text-terminal-muted">—</span>
+            ) : (
+              formatPrice(quote.bid, symbol.pricePrecision)
+            )}
+          </TickWash>
         </td>
-        <td className="numeric px-1 py-1.5 text-end text-terminal-text">
-          {tradeable ? (
-            <PriceButton
-              side="BUY"
-              code={symbol.code}
-              price={formatPrice(quote.ask, symbol.pricePrecision)}
-              onTrade={onTrade}
-            />
-          ) : quote === undefined ? (
-            '—'
-          ) : (
-            formatPrice(quote.ask, symbol.pricePrecision)
-          )}
+        <td className="numeric px-1 py-1.5 text-end font-medium text-terminal-long 2xl:text-body">
+          <TickWash tick={askTick}>
+            {tradeable ? (
+              <PriceButton
+                side="BUY"
+                code={symbol.code}
+                price={formatPrice(quote.ask, symbol.pricePrecision)}
+                onTrade={onTrade}
+              />
+            ) : quote === undefined ? (
+              <span className="text-terminal-muted">—</span>
+            ) : (
+              formatPrice(quote.ask, symbol.pricePrecision)
+            )}
+          </TickWash>
         </td>
         <td
-          className={cn('py-1.5 ps-1 pe-2 text-end', changeTone)}
+          className="py-1.5 ps-1 pe-2 text-end"
           title={
             stats === undefined || stats.reference === null
               ? t('wl.noReference')
@@ -472,10 +494,14 @@ function WatchlistRow({
         >
           {/* An em dash, never a zero. "No reference yet" and "unchanged" are
             different claims and only one of them is ever true here. */}
-          <span className="numeric">{change.text}</span>
-        </td>
-        <td className="numeric hidden px-3 py-1.5 text-end text-terminal-muted 2xl:table-cell">
-          {quote === undefined ? '—' : formatPrice(quote.spread, symbol.pricePrecision)}
+          <span
+            className={cn(
+              'numeric inline-block min-w-10 rounded px-1 py-0.5 text-center text-label font-semibold',
+              changeTone,
+            )}
+          >
+            {change.text}
+          </span>
         </td>
       </tr>
       {opened && onTrade !== undefined ? (
@@ -530,8 +556,8 @@ function RowTicket({
   const lots = volume.trim();
 
   return (
-    <tr id={id} className="border-t border-terminal-border/60 bg-terminal-raised/40">
-      <td colSpan={5} className="px-2 py-1.5">
+    <tr id={id} className="tp-enter border-b border-terminal-border/60 bg-terminal-raised/60">
+      <td colSpan={4} className="px-2 py-2">
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -590,8 +616,8 @@ function RowTicket({
                 className={cn(
                   'flex-1 rounded px-1 py-1 text-caption font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
                   side === 'BUY'
-                    ? 'bg-terminal-long text-terminal-bg hover:opacity-90'
-                    : 'bg-terminal-short text-terminal-bg hover:opacity-90',
+                    ? 'bg-terminal-long text-terminal-bg hover:brightness-95'
+                    : 'bg-terminal-short text-terminal-bg hover:brightness-95',
                 )}
               >
                 {t(side === 'BUY' ? 'wl.buy' : 'wl.sell')}
@@ -654,26 +680,30 @@ function PriceButton({
 }
 
 /**
- * Which way the last tick went, for a brief moment.
- *
- * Direction is derived from two consecutive server prices, so it says nothing
- * the server did not. It clears itself: a stale green row would suggest the
- * market is still moving up when it has stopped.
+ * A price cell's wash: the cell flashes the way the price just moved, and
+ * replays on every move — two identical animations, swapped per tick, so the
+ * element is never remounted and a focused price button keeps its focus.
  */
-function useTickDirection(value: string | undefined): 'up' | 'down' | null {
-  const previous = useRef<string | undefined>(undefined);
-  const [direction, setDirection] = useState<'up' | 'down' | null>(null);
-
-  useEffect(() => {
-    if (value === undefined) return;
-    const before = previous.current;
-    previous.current = value;
-    if (before === undefined || before === value) return;
-
-    setDirection(Number(value) > Number(before) ? 'up' : 'down');
-    const timer = setTimeout(() => setDirection(null), 400);
-    return () => clearTimeout(timer);
-  }, [value]);
-
-  return direction;
+function TickWash({
+  tick,
+  children,
+}: {
+  tick: { direction: 'up' | 'down' | null; tick: number };
+  children: React.ReactNode;
+}) {
+  const parity = tick.tick % 2 === 0 ? '' : '-alt';
+  return (
+    <span
+      className={cn(
+        'inline-block rounded xl:px-0.5',
+        tick.direction === 'up'
+          ? `tp-tick-up${parity}`
+          : tick.direction === 'down'
+            ? `tp-tick-down${parity}`
+            : null,
+      )}
+    >
+      {children}
+    </span>
+  );
 }

@@ -30,6 +30,8 @@ import { BOOK_SORTS, pickBook, sortBook, type BookSort } from '@/lib/book-view';
 import { ShortcutAction, needsConfirmation } from '@/lib/shortcuts';
 import type { TradingPreferences } from '@/lib/trading-preferences';
 import { ExportBar } from './export-bar';
+import { InstrumentIcon } from './instrument-icon';
+import { Dropdown, MenuItem } from './menu';
 import { LevelField, levelEntryFromPrice, type LevelEntry } from './level-field';
 import { priceFromEntry, type LevelContext } from '@/lib/level-entry';
 import { Button, EmptyState, SideBadge, inputClass } from './primitives';
@@ -315,9 +317,63 @@ export function PositionsPanel({
         filename="open-positions"
         columns={OPEN_POSITION_COLUMNS}
         rows={exportRows}
+        actions={
+          /* The book's own actions, as TradeLocker keeps them under one
+             "Close all ▾": all of it, the part in profit, or the part at a
+             loss — each asked before it is sent. */
+          <Dropdown
+            align="end"
+            disabled={closeAll.isPending}
+            buttonClassName="flex h-7 items-center gap-1 rounded-md border border-terminal-short/40 px-2.5 text-caption font-medium text-terminal-short transition-colors hover:bg-terminal-short/10 disabled:opacity-40"
+            testId="close-menu"
+            label={
+              <>
+                {t('pos.closeAllCount', { count: positions.length })}
+                <span aria-hidden className="text-micro">
+                  ▾
+                </span>
+              </>
+            }
+          >
+            {(close) => (
+              <>
+                <MenuItem
+                  disabled={profitable.length === 0}
+                  onSelect={() => {
+                    close();
+                    setNotice(null);
+                    setPrompt({ kind: 'SOME', positionIds: profitable });
+                  }}
+                >
+                  {t('pos.closeProfitable', { count: profitable.length })}
+                </MenuItem>
+                <MenuItem
+                  disabled={losing.length === 0}
+                  onSelect={() => {
+                    close();
+                    setNotice(null);
+                    setPrompt({ kind: 'SOME', positionIds: losing });
+                  }}
+                >
+                  {t('pos.closeLosing', { count: losing.length })}
+                </MenuItem>
+                <MenuItem
+                  tone="danger"
+                  onSelect={() => {
+                    close();
+                    setNotice(null);
+                    setPrompt({ kind: 'ALL', count: positions.length });
+                  }}
+                >
+                  {t('pos.closeAllCount', { count: positions.length })}
+                </MenuItem>
+              </>
+            )}
+          </Dropdown>
+        }
       >
         <input
-          className={cn(inputClass, 'w-40 py-0.5 text-caption')}
+          className={cn(inputClass, 'w-40 rounded-md py-1 font-sans text-caption')}
           placeholder={t('pos.filterPlaceholder')}
           aria-label={t('pos.filter')}
           value={filter}
@@ -326,14 +382,10 @@ export function PositionsPanel({
             if (event.key === 'Escape') setFilter('');
           }}
         />
-      </ExportBar>
-      {/* The book's own actions: order it, and close all of it, or the part in
-          profit, or the part at a loss — each asked before it is sent. */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-terminal-border px-3 py-1.5">
         <label className="flex items-center gap-1.5 text-caption text-terminal-muted">
           {t('pos.sort')}
           <select
-            className="rounded border border-terminal-border bg-terminal-bg px-1.5 py-0.5 text-caption text-terminal-text"
+            className="rounded-md border border-terminal-border bg-terminal-bg py-1 ps-2 text-caption text-terminal-text"
             value={sort}
             onChange={(event) => setSort(event.target.value as BookSort)}
           >
@@ -344,41 +396,7 @@ export function PositionsPanel({
             ))}
           </select>
         </label>
-        <span className="flex-1" />
-        <Button
-          variant="ghost"
-          className="px-2 py-0.5"
-          disabled={closeAll.isPending || profitable.length === 0}
-          onClick={() => {
-            setNotice(null);
-            setPrompt({ kind: 'SOME', positionIds: profitable });
-          }}
-        >
-          {t('pos.closeProfitable', { count: profitable.length })}
-        </Button>
-        <Button
-          variant="ghost"
-          className="px-2 py-0.5"
-          disabled={closeAll.isPending || losing.length === 0}
-          onClick={() => {
-            setNotice(null);
-            setPrompt({ kind: 'SOME', positionIds: losing });
-          }}
-        >
-          {t('pos.closeLosing', { count: losing.length })}
-        </Button>
-        <Button
-          variant="danger"
-          className="px-2 py-0.5"
-          disabled={closeAll.isPending}
-          onClick={() => {
-            setNotice(null);
-            setPrompt({ kind: 'ALL', count: positions.length });
-          }}
-        >
-          {t('pos.closeAllCount', { count: positions.length })}
-        </Button>
-      </div>
+      </ExportBar>
       {selected.length === 0 ? null : (
         <div
           className="flex items-center gap-3 border-b border-terminal-border bg-terminal-raised/40 px-3 py-1.5"
@@ -461,7 +479,7 @@ export function PositionsPanel({
 
               return (
                 <Fragment key={position.id}>
-                  <tr className="border-t border-terminal-border/60 hover:bg-terminal-raised/40">
+                  <tr className="border-t border-terminal-border/60 transition-colors hover:bg-terminal-raised">
                     <td className="px-2 py-1.5">
                       <input
                         type="checkbox"
@@ -474,10 +492,18 @@ export function PositionsPanel({
                       />
                     </td>
                     <td className="px-2 py-1.5">
-                      <span className="block font-semibold leading-tight text-terminal-text">
-                        {position.symbol}
+                      <span className="flex items-center gap-2">
+                        <InstrumentIcon code={position.symbol} size={22} />
+                        <span>
+                          <span className="block font-semibold leading-tight text-terminal-text">
+                            {position.symbol}
+                          </span>
+                          <CopyRef
+                            full={position.id}
+                            label={refs.get(position.id) ?? position.id}
+                          />
+                        </span>
                       </span>
-                      <CopyRef full={position.id} label={refs.get(position.id) ?? position.id} />
                     </td>
                     <td className="px-2 py-1.5">
                       <span className="inline-flex items-center gap-1.5">

@@ -83,3 +83,18 @@ function untilOpen(opensAt: number, nowMs: number): string {
   const clock = when.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return `Opens ${weekday} at ${clock}.`;
 }
+
+/**
+ * The distance to a moment, for a countdown chip: "45m", "6h 12m", "2d 4h".
+ * `null` once it has passed — the next status read has the new state, and a
+ * countdown that runs backwards reads like a fault.
+ */
+export function countdown(atMs: number, nowMs: number = Date.now()): string | null {
+  const minutes = Math.ceil((atMs - nowMs) / 60_000);
+  if (minutes <= 0) return null;
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}m`;
+  const days = Math.floor(hours / 24);
+  return hours % 24 === 0 ? `${days}d` : `${days}d ${hours % 24}h`;
+}

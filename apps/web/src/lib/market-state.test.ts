@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MarketStatusDto } from '@tp/shared-types';
-import { marketNotice } from './market-state';
+import { countdown, marketNotice } from './market-state';
 
 const NOW = Date.UTC(2026, 8, 12, 12, 0);
 const status = (over: Partial<MarketStatusDto>): MarketStatusDto => ({
@@ -65,5 +65,22 @@ describe('marketNotice', () => {
     );
     expect(new Set(labels).size).toBe(6);
     for (const label of labels) expect(label).toMatch(/^[a-z -]{1,12}$/);
+  });
+});
+
+describe('countdown', () => {
+  const now = Date.UTC(2026, 11, 18, 12, 0, 0);
+  it('reads in minutes, then hours and minutes, then days and hours', () => {
+    expect(countdown(now + 45 * 60_000, now)).toBe('45m');
+    expect(countdown(now + (6 * 60 + 12) * 60_000, now)).toBe('6h 12m');
+    expect(countdown(now + 3 * 3_600_000, now)).toBe('3h');
+    expect(countdown(now + (2 * 24 + 4) * 3_600_000, now)).toBe('2d 4h');
+  });
+  it('rounds a part-minute up, so it never says 0m while time is left', () => {
+    expect(countdown(now + 20_000, now)).toBe('1m');
+  });
+  it('is nothing once the moment has passed', () => {
+    expect(countdown(now, now)).toBeNull();
+    expect(countdown(now - 60_000, now)).toBeNull();
   });
 });

@@ -24,6 +24,7 @@ import {
 } from '@/lib/queries';
 import { trailLines } from '@/lib/order-trail';
 import { ExportBar } from './export-bar';
+import { SymbolMark } from './instrument-icon';
 import { EmptyState, SideBadge } from './primitives';
 import { CLOSE_REASON_WORDS, ORDER_STATUS_WORDS, ORDER_TYPE_WORDS } from '@/lib/server-words';
 import { useT } from '@/lib/use-locale';
@@ -110,7 +111,9 @@ export function HistoryPanel({
           {rows.map((trade) => (
             <tr key={trade.id} className="border-t border-terminal-border/60">
               <Cell muted>{utcTime(trade.exitTime)}</Cell>
-              <Cell>{trade.symbol}</Cell>
+              <Cell>
+                <SymbolMark code={trade.symbol} />
+              </Cell>
               <td className="px-2 py-1.5">
                 <SideBadge side={trade.side} />
               </td>
@@ -173,7 +176,9 @@ export function HistoryPanel({
           {rows.map((position) => (
             <tr key={position.id} className="border-t border-terminal-border/60">
               <Cell muted>{position.closedAt === null ? '—' : utcTime(position.closedAt)}</Cell>
-              <Cell>{position.symbol}</Cell>
+              <Cell>
+                <SymbolMark code={position.symbol} />
+              </Cell>
               <td className="px-2 py-1.5">
                 <SideBadge side={position.side} />
               </td>
@@ -273,7 +278,9 @@ function OrderRowWithTrail({
     <>
       <tr className="border-t border-terminal-border/60">
         <Cell muted>{utcTime(order.createdAt)}</Cell>
-        <Cell>{order.symbol}</Cell>
+        <Cell>
+          <SymbolMark code={order.symbol} />
+        </Cell>
         <td className="px-2 py-1.5">
           <SideBadge side={order.side} />
         </td>

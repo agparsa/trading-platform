@@ -43,11 +43,11 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-label={unread === 0 ? t('bell.title') : t('bell.unread', { unread }, false)}
         className={cn(
-          'relative flex items-center rounded p-1 leading-none transition-colors',
+          'relative flex h-8 w-8 items-center justify-center rounded-md leading-none transition-colors hover:bg-terminal-raised',
           unread > 0 ? 'text-terminal-warning' : 'text-terminal-muted hover:text-terminal-text',
         )}
       >
-        <NavIcon name="notifications" className="h-4 w-4" />
+        <NavIcon name="notifications" className="h-[18px] w-[18px]" />
         {unread === 0 ? null : (
           <span className="numeric absolute -end-1 -top-1 rounded-full bg-terminal-warning px-1 text-micro font-medium text-terminal-bg">
             {unread > 9 ? '9+' : unread}
@@ -56,7 +56,7 @@ export function NotificationBell() {
       </button>
 
       {!open ? null : (
-        <div className="absolute end-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded border border-terminal-border bg-terminal-surface shadow-lg shadow-black/40">
+        <div className="tp-menu-in tp-float absolute end-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-terminal-border bg-terminal-surface">
           <div className="flex items-center justify-between border-b border-terminal-border px-3 py-1.5">
             <span className="text-label uppercase tracking-wider text-terminal-muted">
               {t('bell.title')}

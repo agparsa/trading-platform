@@ -231,7 +231,8 @@ export function QuickTradeBox({
     return (
       <button
         type="button"
-        className="absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-full border border-terminal-border bg-terminal-surface/95 px-3 py-1 text-caption text-terminal-muted shadow-lg backdrop-blur hover:text-terminal-text"
+        className="tp-float absolute start-2 z-20 rounded-full border border-terminal-border bg-terminal-surface/95 px-3 py-1 text-caption font-medium text-terminal-muted backdrop-blur hover:text-terminal-text"
+        style={{ top: 'calc(var(--tp-legend-h, 2.5rem) + 0.75rem)' }}
         onClick={() => setCollapsed(false)}
         data-testid="quick-trade-show"
       >
@@ -244,7 +245,7 @@ export function QuickTradeBox({
   return (
     <div
       ref={box.ref}
-      className="absolute z-20 w-[18rem] select-none rounded-lg border border-terminal-border bg-terminal-surface/95 shadow-xl backdrop-blur"
+      className="tp-float tp-enter absolute z-20 w-[18rem] select-none rounded-xl border border-terminal-border bg-terminal-surface/95 backdrop-blur"
       style={box.style}
       data-testid="quick-trade-box"
     >
@@ -562,7 +563,7 @@ function SideButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'flex flex-col items-center gap-0.5 rounded-md px-2 py-1.5 text-center font-medium text-terminal-bg shadow-sm transition-[filter,opacity] hover:brightness-110 active:brightness-95 disabled:cursor-not-allowed disabled:opacity-50',
+        'flex flex-col items-center gap-0.5 rounded-md px-2 py-1.5 text-center font-medium text-terminal-bg shadow-sm transition-[filter] hover:brightness-95 active:brightness-90 disabled:cursor-not-allowed disabled:opacity-50',
         side === 'BUY' ? 'bg-terminal-long' : 'bg-terminal-short',
         armed && 'ring-1 ring-terminal-warning/70',
       )}
@@ -602,8 +603,9 @@ function useStoredFlag(key: string): [boolean, (on: boolean) => void] {
 }
 
 /**
- * Where the box sits: top centre until the trader drags it, then where they
- * left it — kept inside the chart and remembered for their next visit.
+ * Where the box sits: top left, under the chart's legend, as TradingView and
+ * TradeLocker put their buy and sell — until the trader drags it, then where
+ * they left it, kept inside the chart and remembered for their next visit.
  */
 function useDraggable(key: string) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -618,7 +620,7 @@ function useDraggable(key: string) {
         setPlace({ x: parsed.x, y: parsed.y });
       }
     } catch {
-      // Nothing remembered: top centre.
+      // Nothing remembered: under the legend.
     }
   }, [key]);
 
@@ -657,7 +659,7 @@ function useDraggable(key: string) {
 
   const style: React.CSSProperties =
     place === null
-      ? { left: '50%', top: 8, transform: 'translateX(-50%)' }
+      ? { left: 8, top: 'calc(var(--tp-legend-h, 2.5rem) + 0.75rem)' }
       : // Kept on the chart even when it is smaller than when the box was left.
         {
           left: `min(${place.x}px, calc(100% - 19rem))`,

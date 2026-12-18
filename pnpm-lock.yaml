@@ -555,9 +555,9 @@ importers:
 
   apps/web:
     dependencies:
-      '@fontsource/barlow':
-        specifier: 5.2.5
-        version: 5.2.5
+      '@fontsource-variable/inter':
+        specifier: 5.2.8
+        version: 5.2.8
       '@fontsource/barlow-semi-condensed':
         specifier: 5.2.5
         version: 5.2.5
@@ -1984,11 +1984,11 @@ packages:
     resolution: {integrity: sha512-EbxYllZ7/ozONVZd425cm4XnolfW+AmSFT5aP7Jdno6oc3WrYQcHz2CO20z/2rwWwYgztmV2PXvYH+BQ8YFjqg==}
     hasBin: true
 
+  '@fontsource-variable/inter@5.2.8':
+    resolution: {integrity: sha512-kOfP2D+ykbcX/P3IFnokOhVRNoTozo5/JxhAIVYLpea/UBmCQ/YWPBfWIDuBImXX/15KH+eKh4xpEUyS2sQQGQ==}
+
   '@fontsource/barlow-semi-condensed@5.2.5':
     resolution: {integrity: sha512-yvn+s0nk+jmxvZfUfYXYRZ4iuUwXzanc22vPL8VAAVfK0yWhAI7tJoBzkSkq11ap3fi6EAhb3fLjkDj5iY5DpA==}
-
-  '@fontsource/barlow@5.2.5':
-    resolution: {integrity: sha512-p+2XXEM7v85kbn0Dh8g0YLMjTCDiRCAi9nHik6w/2owZ9CkT1yYGGgaUMshJRqykh7efv1gE0QxAkOhZHd8tEg==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -7853,9 +7853,9 @@ snapshots:
       chalk: 4.1.2
       js-yaml: 4.3.2
 
-  '@fontsource/barlow-semi-condensed@5.2.5': {}
+  '@fontsource-variable/inter@5.2.8': {}
 
-  '@fontsource/barlow@5.2.5': {}
+  '@fontsource/barlow-semi-condensed@5.2.5': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

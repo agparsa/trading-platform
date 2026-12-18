@@ -14,7 +14,7 @@ import { useAdminBranding, useSaveBranding } from '@/lib/admin-queries';
 import { ErrorLine, Loading } from './shared';
 
 /** The platform's own accents — what an empty field means. */
-const DEFAULT_ACCENT = { dark: '#5b9cff', light: '#1c5bc8' } as const;
+const DEFAULT_ACCENT = { dark: '#4c8dff', light: '#1f4fd4' } as const;
 
 interface Draft {
   name: string;
@@ -169,7 +169,7 @@ export function BrandingPanel() {
             variant="neutral"
             gate={save}
             disabled={!changed || blocked || save.isPending}
-            className="border-transparent bg-terminal-accent font-medium text-terminal-bg hover:opacity-90"
+            className="border-transparent bg-terminal-accent font-medium text-terminal-bg hover:brightness-95"
             data-testid="branding-save"
           >
             {save.isPending ? 'Saving…' : 'Save branding'}
@@ -255,9 +255,9 @@ function Preview({
   const hex = accent.trim().toLowerCase();
   const colour = isHexColour(hex) ? hex : DEFAULT_ACCENT[theme];
   const page = BRAND_BACKGROUND[theme];
-  const surface = theme === 'dark' ? '#12161d' : '#ffffff';
-  const text = theme === 'dark' ? '#e6e9ef' : '#111720';
-  const muted = theme === 'dark' ? '#8b94a3' : '#556070';
+  const surface = theme === 'dark' ? '#151924' : '#ffffff';
+  const text = theme === 'dark' ? '#d1d4dc' : '#131722';
+  const muted = theme === 'dark' ? '#8a90a2' : '#62656f';
   return (
     <div
       className="rounded-lg border border-terminal-border p-4"

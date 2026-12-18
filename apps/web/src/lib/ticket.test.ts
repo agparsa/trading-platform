@@ -10,6 +10,7 @@ import {
   validateStopLimitPrices,
   validateTicket,
   volumeProblem,
+  volumeChips,
   largeOrder,
 } from './ticket';
 import type { AccountSummary, SymbolRow } from './queries';
@@ -93,6 +94,23 @@ describe('inlineStartVolume', () => {
     expect(inlineStartVolume(WHOLE_LOTS, '0.10')).toBe('1');
     expect(inlineStartVolume(XAUUSD, '75')).toBe('0.01');
     expect(inlineStartVolume(XAUUSD, 'lots')).toBe('0.01');
+  });
+});
+
+describe('volumeChips', () => {
+  it('offers the round sizes the instrument takes, at its own precision', () => {
+    expect(volumeChips(XAUUSD)).toEqual(['0.01', '0.10', '0.50', '1.00']);
+    expect(volumeChips(WHOLE_LOTS)).toEqual(['1', '2', '5', '10']);
+  });
+
+  it('starts from the instrument’s minimum and offers nothing above its maximum', () => {
+    expect(volumeChips({ ...XAUUSD, minVolume: '0.05', volumeStep: '0.05' })).toEqual([
+      '0.05',
+      '0.10',
+      '0.50',
+      '1.00',
+    ]);
+    expect(volumeChips({ ...WHOLE_LOTS, maxVolume: '3' })).toEqual(['1', '2']);
   });
 });
 

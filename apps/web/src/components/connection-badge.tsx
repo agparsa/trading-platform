@@ -14,11 +14,11 @@ const LABEL: Record<ConnectionStatus, MessageKey> = {
 };
 
 const STYLE: Record<ConnectionStatus, string> = {
-  idle: 'border-terminal-border bg-terminal-raised text-terminal-muted',
-  connecting: 'border-terminal-warning/40 bg-terminal-warning/10 text-terminal-warning',
-  live: 'border-terminal-long/40 bg-terminal-long/10 text-terminal-long',
-  reconnecting: 'border-terminal-warning/40 bg-terminal-warning/10 text-terminal-warning',
-  offline: 'border-terminal-short/40 bg-terminal-short/10 text-terminal-short',
+  idle: 'bg-terminal-raised text-terminal-muted',
+  connecting: 'bg-terminal-warning/10 text-terminal-warning',
+  live: 'bg-terminal-long/10 text-terminal-long',
+  reconnecting: 'bg-terminal-warning/10 text-terminal-warning',
+  offline: 'bg-terminal-short/10 text-terminal-short',
 };
 
 /**
@@ -35,16 +35,24 @@ export function ConnectionBadge() {
 
   return (
     <span
-      className={cn('rounded border px-2 py-0.5 text-caption', STYLE[status])}
+      className={cn(
+        'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-caption font-medium',
+        STYLE[status],
+      )}
       title={t('conn.frames', { frames })}
     >
-      <span
-        className={cn(
-          'me-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle',
-          status === 'live' ? 'bg-terminal-long' : 'bg-current',
-          status === 'connecting' || status === 'reconnecting' ? 'animate-pulse' : '',
-        )}
-      />
+      <span aria-hidden className="relative flex h-1.5 w-1.5">
+        {status === 'live' ? (
+          <span className="tp-ping absolute inline-flex h-full w-full rounded-full bg-terminal-long" />
+        ) : null}
+        <span
+          className={cn(
+            'relative inline-flex h-1.5 w-1.5 rounded-full',
+            status === 'live' ? 'bg-terminal-long' : 'bg-current',
+            status === 'connecting' || status === 'reconnecting' ? 'animate-pulse' : '',
+          )}
+        />
+      </span>
       {t(LABEL[status])}
     </span>
   );

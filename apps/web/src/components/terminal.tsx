@@ -20,7 +20,7 @@ import {
 import { ShortcutAction, isTradingAction } from '@/lib/shortcuts';
 import { useTradingPreferences } from '@/lib/use-trading-preferences';
 import { useTradingShortcuts } from '@/lib/use-trading-shortcuts';
-import { AccountStrip } from './account-strip';
+import { AccountSummaryBar } from './account-summary';
 import { AccountTypeBadge } from './account-type-badge';
 import { Wordmark } from './brand';
 import { ChartPanel } from './chart-panel';
@@ -39,12 +39,17 @@ import { NotificationBell } from './notification-bell';
 import { TerminalRail } from './shell/terminal-rail';
 import { ShortcutHelp } from './shortcut-help';
 import { Toasts } from './toasts';
+import { InstrumentHeader } from './instrument-header';
+import { InstrumentIcon } from './instrument-icon';
 import { Panel, Tabs } from './primitives';
 import { Watchlist } from './watchlist';
 import { PhoneTerminal } from './phone-terminal';
 import { PHONE_QUERY, useMediaQuery } from '@/lib/use-media-query';
 import { useBrandName } from '@/lib/branding';
 import { useT } from '@/lib/use-locale';
+import { readWorkspace, writeWorkspace, type ChartWorkspace } from '@/lib/chart-workspace';
+import { accountView } from '@/lib/account-view';
+import { money } from '@/lib/format';
 
 type BottomTab = 'open' | 'pending' | 'alerts' | 'finance' | 'logs' | HistoryTab;
 
@@ -84,6 +89,8 @@ export function Terminal() {
   const saveLayout = useSaveChartLayout();
   const restored = useRef(false);
   const [bottomTab, setBottomTab] = useState<BottomTab>('open');
+  /** Chart type, studies and price scale: the layout's `content`. */
+  const [workspace, setWorkspace] = useState<ChartWorkspace>(() => readWorkspace(null));
 
   useEffect(() => {
     if (restored.current) return;
@@ -93,6 +100,7 @@ export function Terminal() {
     if (layout === null) return;
     setResolution(layout.resolution);
     setSelectedSymbol(layout.symbol);
+    setWorkspace(readWorkspace(layout.content));
   }, [savedLayout.data, savedLayout.isPending]);
 
   /**
@@ -115,9 +123,9 @@ export function Terminal() {
         symbol: selectedSymbol,
         resolution,
         accountId,
-        // The arrangement itself is the renderer's, and this renderer has none
-        // to give yet — see docs/uiux.md. The columns are what is restored.
-        content: {},
+        // The chart's own arrangement — type, studies, scale. Drawings are
+        // saved per instrument, apart from the layout (see ChartPanel).
+        content: writeWorkspace(workspace),
         isDefault: true,
       });
     }, 2_000);
@@ -127,7 +135,7 @@ export function Terminal() {
      * every render, so listing it would re-arm the timer each time and the
      * save would never fire.
      */
-  }, [selectedSymbol, resolution, accountId, saveLayout.mutate]);
+  }, [selectedSymbol, resolution, accountId, workspace, saveLayout.mutate]);
 
   const symbols = useSymbols();
   const accounts = useAccounts();
@@ -309,25 +317,12 @@ export function Terminal() {
         {...(user?.email === undefined ? {} : { signOutTitle: user.email })}
       />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-terminal-border bg-terminal-surface px-3 py-1.5">
-          <Wordmark name={brandName} className="text-base" />
-          <AccountSwitch account={account} />
+        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-terminal-border bg-terminal-surface px-4">
+          <Wordmark name={brandName} className="text-lg" />
+          <span aria-hidden className="h-6 w-px bg-terminal-border" />
+          <AccountSwitch account={account} accountId={accountId} />
           <ConnectionBadge />
           <span className="flex-1" />
-          {/* The watchlist is a desktop panel; on a narrow screen this is how a
-            trader changes instrument. */}
-          <select
-            className="numeric rounded border border-terminal-border bg-terminal-bg px-2 py-1 text-caption text-terminal-text lg:hidden"
-            value={selectedSymbol ?? ''}
-            onChange={(event) => setSelectedSymbol(event.target.value)}
-            aria-label={t('terminal.instrument')}
-          >
-            {tradeableSymbols.map((symbol) => (
-              <option key={symbol.code} value={symbol.code}>
-                {symbol.code}
-              </option>
-            ))}
-          </select>
           <NotificationBell />
           {/*
           Both panels have pages of their own, at /settings and /security. They
@@ -342,157 +337,170 @@ export function Terminal() {
             oneClickAllowed={oneClickAllowed}
           />
           <SecuritySettings />
-          <span className="hidden text-caption text-terminal-muted 2xl:inline">
-            {user?.email ?? ''}
-          </span>
+          <UserChip email={user?.email ?? ''} />
         </header>
 
-        <main className="grid min-h-0 flex-1 grid-cols-1 gap-px overflow-y-auto bg-terminal-border lg:grid-cols-[280px_minmax(0,1fr)_280px] lg:overflow-hidden xl:grid-cols-[310px_minmax(0,1fr)_300px] 2xl:grid-cols-[380px_minmax(0,1fr)_320px]">
-          <Panel
-            title={t('terminal.watchlist')}
-            className={`${pane} order-3 max-h-80 lg:order-none lg:max-h-none`}
-          >
-            <Watchlist
-              symbols={tradeableSymbols}
-              selected={selectedSymbol}
-              onSelect={setSelectedSymbol}
-              defaultVolume={preferences.defaultVolume}
-              onTrade={(code, side, volume) => {
-                setSelectedSymbol(code);
-                setStaged({ side, at: Date.now(), ...(volume === undefined ? {} : { volume }) });
-              }}
-            />
-          </Panel>
-
-          <div className="order-1 flex min-h-[32rem] flex-col gap-px lg:order-none lg:min-h-0">
-            <Panel className={`${pane} min-h-[240px] flex-[5]`} bodyClassName="overflow-hidden">
-              <ChartPanel
-                symbol={activeSymbol}
-                resolution={resolution}
-                onResolutionChange={setResolution}
-                positions={positions}
-                pendingOrders={pending}
-                accountId={accountId}
-                currency={currency}
-                overlay={
-                  activeSymbol === undefined ? null : (
-                    <QuickTradeBox
-                      key={activeSymbol.code}
-                      symbol={activeSymbol}
-                      account={account}
-                      accountId={accountId}
-                      preferences={preferences}
-                      oneClickAllowed={oneClickAllowed}
-                      onPreferencesChange={updatePreferences}
-                      onStage={(side, volume, levels) =>
-                        setStaged({ side, at: Date.now(), volume, ...levels })
-                      }
-                    />
-                  )
-                }
+        <TerminalGrid
+          watchlist={
+            <Panel title={t('terminal.watchlist')} className={pane}>
+              <Watchlist
+                symbols={tradeableSymbols}
+                selected={selectedSymbol}
+                onSelect={setSelectedSymbol}
+                defaultVolume={preferences.defaultVolume}
+                onTrade={(code, side, volume) => {
+                  setSelectedSymbol(code);
+                  setStaged({ side, at: Date.now(), ...(volume === undefined ? {} : { volume }) });
+                }}
               />
             </Panel>
-
-            <Panel
-              className={`${pane} min-h-[180px] flex-[3]`}
-              title={t('terminal.activity')}
-              actions={
-                <Tabs<BottomTab>
-                  active={bottomTab}
-                  onChange={setBottomTab}
-                  tabs={[
-                    {
-                      id: 'open',
-                      label: 'Positions',
-                      labelKey: 'tab.positions',
-                      count: positions.length,
-                    },
-                    {
-                      id: 'pending',
-                      label: 'Pending',
-                      labelKey: 'tab.pending',
-                      count: pending.length,
-                    },
-                    { id: 'today', label: 'Today', labelKey: 'tab.today' },
-                    { id: 'trades', label: 'Trades', labelKey: 'tab.trades' },
-                    { id: 'closed', label: 'Closed', labelKey: 'tab.closed' },
-                    { id: 'orders', label: 'Orders', labelKey: 'tab.orders' },
-                    { id: 'alerts', label: 'Alerts', labelKey: 'tab.alerts' },
-                    { id: 'finance', label: 'Finance', labelKey: 'tab.finance' },
-                    { id: 'logs', label: 'Logs', labelKey: 'tab.logs' },
-                  ]}
+          }
+          chart={
+            <section className="flex h-full min-h-0 flex-col bg-terminal-surface">
+              <InstrumentHeader symbol={activeSymbol} account={account} />
+              <div className="min-h-0 flex-1">
+                <ChartPanel
+                  symbol={activeSymbol}
+                  resolution={resolution}
+                  onResolutionChange={setResolution}
+                  positions={positions}
+                  pendingOrders={pending}
+                  accountId={accountId}
+                  currency={currency}
+                  workspace={workspace}
+                  onWorkspaceChange={setWorkspace}
+                  overlay={
+                    activeSymbol === undefined ? null : (
+                      <QuickTradeBox
+                        key={activeSymbol.code}
+                        symbol={activeSymbol}
+                        account={account}
+                        accountId={accountId}
+                        preferences={preferences}
+                        oneClickAllowed={oneClickAllowed}
+                        onPreferencesChange={updatePreferences}
+                        onStage={(side, volume, levels) =>
+                          setStaged({ side, at: Date.now(), volume, ...levels })
+                        }
+                      />
+                    )
+                  }
                 />
+              </div>
+            </section>
+          }
+          order={
+            <Panel
+              title={t('terminal.order')}
+              className={pane}
+              actions={
+                activeSymbol === undefined ? null : (
+                  <span className="flex items-center gap-1.5 text-caption font-semibold text-terminal-text">
+                    <InstrumentIcon code={activeSymbol.code} size={16} />
+                    {activeSymbol.code}
+                  </span>
+                )
               }
             >
-              {bottomTab === 'logs' ? (
-                /*
-                 * Every order's events on the account, in one list. Orders shows
-                 * one trail at a time; this is the whole account's.
-                 */
-                <LogsPanel accountId={accountId} />
-              ) : bottomTab === 'finance' ? (
-                /*
-                 * The balance's own history. Trades and Closed show what the
-                 * positions did; this shows what reached the balance — and
-                 * deposits, transfers, fees and adjustments, which no position
-                 * explains.
-                 */
-                <FinancePanel accountId={accountId} />
-              ) : bottomTab === 'alerts' ? (
-                /*
-                 * A tab of its own, next to pending orders rather than inside
-                 * them. They look alike on screen and are not alike at all: a
-                 * pending order *does* something when the price gets there, an
-                 * alert only says so. One list would invite a trader to read a
-                 * line as an instruction they had given.
-                 */
-                <AlertsPanel symbols={tradeableSymbols} activeSymbol={activeSymbol?.code ?? null} />
-              ) : bottomTab === 'pending' ? (
-                <PendingPanel orders={pending} symbols={tradeableSymbols} accountId={accountId} />
-              ) : bottomTab === 'open' ? (
-                <PositionsPanel
-                  positions={positions}
-                  symbols={tradeableSymbols}
-                  accountId={accountId}
-                  currency={currency}
-                  snapshot={accountState.data}
-                  preferences={preferences}
-                  shortcut={shortcut}
-                  onShortcutHandled={() => setShortcut(null)}
-                />
-              ) : (
-                <HistoryPanel
-                  tab={bottomTab}
-                  accountId={accountId}
-                  symbols={tradeableSymbols}
-                  currency={currency}
-                />
-              )}
+              <OrderTicket
+                symbol={activeSymbol}
+                account={account}
+                accountId={accountId}
+                preferences={preferences}
+                shortcut={shortcut}
+                onShortcutHandled={() => setShortcut(null)}
+                staged={staged}
+                onStagedHandled={clearStaged}
+              />
             </Panel>
-          </div>
-
-          <Panel
-            title={t('terminal.order')}
-            className={`${pane} order-2 min-h-[22rem] lg:order-none lg:min-h-0`}
-          >
-            <OrderTicket
-              symbol={activeSymbol}
-              account={account}
-              accountId={accountId}
-              preferences={preferences}
-              shortcut={shortcut}
-              onShortcutHandled={() => setShortcut(null)}
-              staged={staged}
-              onStagedHandled={clearStaged}
-            />
-          </Panel>
-        </main>
-
-        <AccountStrip
-          accountId={accountId}
-          account={account}
-          openPositions={openPositions.data?.length}
-          openOrders={pendingOrders.data?.length}
+          }
+          activity={
+            <section
+              className="flex h-full min-h-0 flex-col bg-terminal-surface"
+              aria-label={t('terminal.activity')}
+            >
+              <div className="flex h-11 shrink-0 items-stretch gap-3 border-b border-terminal-border ps-1">
+                <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
+                  <Tabs<BottomTab>
+                    variant="bar"
+                    active={bottomTab}
+                    onChange={setBottomTab}
+                    tabs={[
+                      {
+                        id: 'open',
+                        label: 'Positions',
+                        labelKey: 'tab.positions',
+                        count: positions.length,
+                      },
+                      {
+                        id: 'pending',
+                        label: 'Pending',
+                        labelKey: 'tab.pending',
+                        count: pending.length,
+                      },
+                      { id: 'today', label: 'Today', labelKey: 'tab.today' },
+                      { id: 'trades', label: 'Trades', labelKey: 'tab.trades' },
+                      { id: 'closed', label: 'Closed', labelKey: 'tab.closed' },
+                      { id: 'orders', label: 'Orders', labelKey: 'tab.orders' },
+                      { id: 'alerts', label: 'Alerts', labelKey: 'tab.alerts' },
+                      { id: 'finance', label: 'Finance', labelKey: 'tab.finance' },
+                      { id: 'logs', label: 'Logs', labelKey: 'tab.logs' },
+                    ]}
+                  />
+                </div>
+                <AccountSummaryBar accountId={accountId} account={account} />
+              </div>
+              <div className="min-h-0 flex-1 overflow-auto">
+                {bottomTab === 'logs' ? (
+                  /*
+                   * Every order's events on the account, in one list. Orders shows
+                   * one trail at a time; this is the whole account's.
+                   */
+                  <LogsPanel accountId={accountId} />
+                ) : bottomTab === 'finance' ? (
+                  /*
+                   * The balance's own history. Trades and Closed show what the
+                   * positions did; this shows what reached the balance — and
+                   * deposits, transfers, fees and adjustments, which no position
+                   * explains.
+                   */
+                  <FinancePanel accountId={accountId} />
+                ) : bottomTab === 'alerts' ? (
+                  /*
+                   * A tab of its own, next to pending orders rather than inside
+                   * them. They look alike on screen and are not alike at all: a
+                   * pending order *does* something when the price gets there, an
+                   * alert only says so. One list would invite a trader to read a
+                   * line as an instruction they had given.
+                   */
+                  <AlertsPanel
+                    symbols={tradeableSymbols}
+                    activeSymbol={activeSymbol?.code ?? null}
+                  />
+                ) : bottomTab === 'pending' ? (
+                  <PendingPanel orders={pending} symbols={tradeableSymbols} accountId={accountId} />
+                ) : bottomTab === 'open' ? (
+                  <PositionsPanel
+                    positions={positions}
+                    symbols={tradeableSymbols}
+                    accountId={accountId}
+                    currency={currency}
+                    snapshot={accountState.data}
+                    preferences={preferences}
+                    shortcut={shortcut}
+                    onShortcutHandled={() => setShortcut(null)}
+                  />
+                ) : (
+                  <HistoryPanel
+                    tab={bottomTab}
+                    accountId={accountId}
+                    symbols={tradeableSymbols}
+                    currency={currency}
+                  />
+                )}
+              </div>
+            </section>
+          }
         />
       </div>
 
@@ -505,20 +513,174 @@ export function Terminal() {
   );
 }
 
+const ACTIVITY_HEIGHT_KEY = 'tp:terminal:activity-height';
+
 /**
- * The account in the top bar: its number and whether it is demo or live,
- * with a selector when the trader has more than one. A dropdown with one
- * option suggests a choice that does not exist, so one account is a label.
+ * The desk's four panes: the watchlist on the left, the chart in the middle,
+ * the order ticket on the right, and the activity panel across the foot —
+ * full width, so its tabs and the account figures beside them have the room
+ * TradeLocker gives them.
+ *
+ * The seam between the top row and the activity panel is a handle: drag it,
+ * or focus it and use the arrow keys, to give the chart or the table more
+ * room. The height is kept per browser.
  */
-function AccountSwitch({ account }: { account: AccountSummary | undefined }) {
+function TerminalGrid({
+  watchlist,
+  chart,
+  order,
+  activity,
+}: {
+  watchlist: React.ReactNode;
+  chart: React.ReactNode;
+  order: React.ReactNode;
+  activity: React.ReactNode;
+}) {
+  const t = useT();
+  const main = useRef<HTMLElement>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(ACTIVITY_HEIGHT_KEY));
+      if (Number.isFinite(saved) && saved >= MIN_ACTIVITY) setHeight(saved);
+    } catch {
+      // Storage refused: the default height it is.
+    }
+  }, []);
+  const clamp = useCallback((value: number) => {
+    const room = main.current?.clientHeight ?? 800;
+    return Math.round(Math.min(Math.max(value, MIN_ACTIVITY), Math.max(MIN_ACTIVITY, room - 320)));
+  }, []);
+  const keep = useCallback((value: number) => {
+    setHeight(value);
+    try {
+      window.localStorage.setItem(ACTIVITY_HEIGHT_KEY, String(value));
+    } catch {
+      // Not kept; the session still has it.
+    }
+  }, []);
+
+  const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const box = main.current?.getBoundingClientRect();
+    if (box === undefined) return;
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    const move = (moved: PointerEvent) => keep(clamp(box.bottom - moved.clientY));
+    const stop = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', stop);
+      handle.removeEventListener('pointercancel', stop);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', stop);
+    handle.addEventListener('pointercancel', stop);
+  };
+
+  const current = height ?? null;
+  /** The main area's height, so the handle can say where it is as a share of it. */
+  const [room, setRoom] = useState(800);
+  useEffect(() => {
+    const element = main.current;
+    if (element === null) return;
+    const measure = () => setRoom(element.clientHeight || 800);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const share = Math.round(((current ?? room * 0.34) / room) * 100);
+  /** Published for what floats above the activity panel: the toasts. */
+  const activityHeight = Math.round(current ?? Math.max(room * 0.34, 192));
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--tp-activity-h', `${activityHeight}px`);
+    return () => {
+      root.style.removeProperty('--tp-activity-h');
+    };
+  }, [activityHeight]);
+  return (
+    <main
+      ref={main}
+      className="grid min-h-0 flex-1 grid-cols-[264px_minmax(0,1fr)_288px] gap-px overflow-hidden bg-terminal-border xl:grid-cols-[296px_minmax(0,1fr)_312px] 2xl:grid-cols-[336px_minmax(0,1fr)_340px]"
+      style={{
+        gridTemplateRows:
+          current === null ? 'minmax(0, 1fr) minmax(12rem, 34%)' : `minmax(0, 1fr) ${current}px`,
+      }}
+    >
+      <div className="flex min-h-0 flex-col bg-terminal-surface">{watchlist}</div>
+      <div className="min-h-0 overflow-hidden">{chart}</div>
+      <div className="flex min-h-0 flex-col bg-terminal-surface">{order}</div>
+      <div className="relative col-span-3 min-h-0">
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label={t('terminal.resize')}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={share}
+          aria-valuetext={`${share}%`}
+          tabIndex={0}
+          onPointerDown={startDrag}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            const now = current ?? (main.current?.clientHeight ?? 800) * 0.34;
+            keep(clamp(now + (event.key === 'ArrowUp' ? 24 : -24)));
+          }}
+          className="group absolute inset-x-0 -top-1 z-20 flex h-2 cursor-row-resize items-center justify-center focus:outline-none"
+        >
+          <span className="h-0.5 w-12 rounded-full bg-transparent transition-colors group-hover:bg-terminal-accent group-focus-visible:bg-terminal-accent" />
+        </div>
+        {activity}
+      </div>
+    </main>
+  );
+}
+
+/** The activity panel never shrinks below a header and three rows. */
+const MIN_ACTIVITY = 168;
+
+/** The signed-in person, as a monogram; the address on hover. */
+function UserChip({ email }: { email: string }) {
+  if (email === '') return null;
+  return (
+    <span
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-terminal-accent/10 text-caption font-bold uppercase text-terminal-accent"
+      title={email}
+      aria-label={email}
+      role="img"
+    >
+      {email.slice(0, 1)}
+    </span>
+  );
+}
+
+/**
+ * The account in the top bar, as TradeLocker shows it: its number, demo or
+ * live, and its equity — the figure a trader checks most — with a selector
+ * when there is more than one account. A dropdown with one option suggests a
+ * choice that does not exist, so one account is a label.
+ */
+function AccountSwitch({
+  account,
+  accountId,
+}: {
+  account: AccountSummary | undefined;
+  accountId: string | null;
+}) {
   const t = useT();
   const { selectAccount } = useSession();
   const accounts = useAccounts().data ?? [];
+  const snapshot = useAccountState(accountId);
+  const live = useRealtime((state) => state.account);
+  const state = accountView(accountId, snapshot.data, live);
   return (
-    <span className="flex items-center gap-2 rounded-md border border-terminal-border bg-terminal-bg px-2 py-1">
+    <span className="flex h-8 items-center gap-2.5 rounded-md border border-terminal-border bg-terminal-raised ps-2.5 pe-1">
+      <AccountTypeBadge type={account?.type} />
       {accounts.length > 1 ? (
         <select
-          className="numeric bg-transparent text-caption font-semibold text-terminal-text outline-none"
+          className="numeric bg-transparent py-1 text-caption font-semibold text-terminal-text outline-none"
           value={account?.id ?? ''}
           onChange={(event) => selectAccount(event.target.value)}
           aria-label={t('account.account')}
@@ -534,7 +696,12 @@ function AccountSwitch({ account }: { account: AccountSummary | undefined }) {
           {account === undefined ? '—' : `#${account.number}`}
         </span>
       )}
-      <AccountTypeBadge type={account?.type} />
+      <span className="numeric hidden rounded bg-terminal-surface px-2 py-0.5 text-caption font-semibold text-terminal-text xl:inline">
+        <span className="me-1.5 font-sans text-micro font-medium uppercase tracking-wide text-terminal-muted">
+          {t('account.equity')}
+        </span>
+        {money(state?.equity, state?.currency ?? account?.currency ?? 'USD')}
+      </span>
     </span>
   );
 }

@@ -57,9 +57,9 @@ export function TerminalRail({
                   aria-label={label}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'relative flex h-9 w-10 items-center justify-center rounded-md transition-colors',
+                    'relative flex h-9 w-10 items-center justify-center rounded-lg transition-colors duration-150',
                     active
-                      ? 'bg-terminal-raised text-terminal-accent'
+                      ? 'bg-terminal-accent/10 text-terminal-accent'
                       : 'text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text',
                   )}
                 >

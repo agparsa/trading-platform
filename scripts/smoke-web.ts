@@ -1584,14 +1584,15 @@ async function main(): Promise<void> {
     await auditAccessibility(page, 'the settings screen');
 
     /**
-     * The light theme, chosen the way a trader chooses it and then audited
-     * like the dark one. Contrast is the thing a second palette breaks, and
-     * axe measures contrast; a theme only looked at in screenshots is a theme
-     * whose muted text was never measured. The choice is per browser, so it is
-     * put back afterwards for the rest of the walk.
+     * The dark theme, chosen the way a trader chooses it and then audited
+     * like the light one, which is the default (18 December: the day desk of
+     * TradingView, TradeLocker and Bitget). Contrast is the thing a second
+     * palette breaks, and axe measures contrast; a theme only looked at in
+     * screenshots is a theme whose muted text was never measured. The choice
+     * is per browser, so it is put back afterwards for the rest of the walk.
      */
     {
-      await page.getByRole('radio', { name: 'Light' }).click();
+      await page.getByRole('radio', { name: 'Dark' }).click();
       const applied = await page.locator('html').getAttribute('data-theme');
       // A reload proves the boot script, not only the click handler, sets it.
       await page.reload();
@@ -1600,16 +1601,27 @@ async function main(): Promise<void> {
         'getComputedStyle(document.body).backgroundColor',
       );
       ok(
-        applied === 'light' && afterReload === 'light' && background === 'rgb(237, 241, 245)',
-        'the light theme is chosen in settings, survives a reload, and repaints the page',
+        applied === 'dark' && afterReload === 'dark' && background === 'rgb(12, 14, 21)',
+        'the dark theme is chosen in settings, survives a reload, and repaints the page',
         `${applied} → ${afterReload}, body ${background}`,
       );
-      await auditAccessibility(page, 'the settings screen, light');
+      await auditAccessibility(page, 'the settings screen, dark');
       await visit(page, '/terminal', { url: '/terminal' });
-      await screenshot(page, 'terminal-light');
-      await auditAccessibility(page, 'the terminal, light');
+      await screenshot(page, 'terminal-dark');
+      await auditAccessibility(page, 'the terminal, dark');
       await visit(page, '/settings', { url: '/settings', text: /One-click/i });
-      await page.getByRole('radio', { name: 'Dark' }).click();
+      await page.getByRole('radio', { name: 'Light' }).click();
+      await page
+        .waitForFunction("document.documentElement.dataset.theme === 'light'", undefined, {
+          timeout: 5_000,
+        })
+        .catch(() => undefined);
+      const back = await page.evaluate<string>('getComputedStyle(document.body).backgroundColor');
+      ok(
+        back === 'rgb(238, 241, 246)',
+        'the light theme, the default, comes back when chosen again',
+        `body ${back}`,
+      );
     }
 
     /**
@@ -2040,11 +2052,13 @@ async function main(): Promise<void> {
      */
     {
       // The position is in gold; its levels are drawn on gold's chart.
+      // On the code itself: the row selects, its prices stage orders.
       await page
         .getByTestId('watchlist-rows')
         .locator('tr', { hasText: 'XAUUSD' })
         .first()
-        .click({ position: { x: 120, y: 10 } });
+        .getByText('XAUUSD', { exact: true })
+        .click();
       const stopTag = page.locator('[data-testid="level-tag"][data-kind="STOP_LOSS"]').first();
       const tagged = await stopTag
         .waitFor({ timeout: 10_000 })
@@ -3164,6 +3178,8 @@ async function main(): Promise<void> {
       'an unreadable accent is refused with its ratio, and cannot be saved',
     );
     await adminPage.getByTestId('branding-accent-dark').fill('#33cc99');
+    // And the day desk's, which a visitor sees first: the light theme is the default.
+    await adminPage.getByTestId('branding-accent-light').fill('#0f6b55');
     await adminPage.getByTestId('branding-name').fill('Smoke Markets');
     await adminPage.getByTestId('branding-email').fill('help@smoke.example');
     await adminPage.getByTestId('branding-save').click();
@@ -3201,7 +3217,7 @@ async function main(): Promise<void> {
       ok(
         named &&
           help.includes('help@smoke.example') &&
-          accent === '#33cc99' &&
+          accent === '#0f6b55' &&
           title === 'Smoke Markets',
         'a signed-out visitor sees the firm’s name, colour and support address',
         `name ${String(named)}, help "${help}", accent ${String(accent)}, title "${title}"`,
@@ -3211,7 +3227,12 @@ async function main(): Promise<void> {
     {
       // Back to the default look, through the page: the server's cache is
       // dropped by its own write, not by a row changed behind its back.
-      for (const id of ['branding-accent-dark', 'branding-name', 'branding-email']) {
+      for (const id of [
+        'branding-accent-dark',
+        'branding-accent-light',
+        'branding-name',
+        'branding-email',
+      ]) {
         await adminPage.getByTestId(id).fill('');
       }
       await adminPage.getByTestId('branding-save').click();

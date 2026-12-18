@@ -139,10 +139,10 @@ export function TradingSettings({
         type="button"
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          'rounded border px-2 py-1 text-caption transition-colors',
+          'flex h-8 items-center gap-1.5 rounded-md px-2.5 text-caption font-medium transition-colors',
           armed
-            ? 'border-terminal-warning bg-terminal-warning/15 text-terminal-warning'
-            : 'border-terminal-border text-terminal-muted hover:text-terminal-text',
+            ? 'bg-terminal-warning/10 text-terminal-warning ring-1 ring-inset ring-terminal-warning/40'
+            : 'text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text',
         )}
         title={armed ? t('trade.armedTitle') : t('trade.inputTitle')}
         aria-expanded={open}
@@ -151,7 +151,7 @@ export function TradingSettings({
       </button>
 
       {!open ? null : (
-        <div className="absolute end-0 top-8 z-30 w-72 rounded border border-terminal-border bg-terminal-surface p-3 shadow-xl">
+        <div className="tp-menu-in tp-float absolute end-0 top-full z-30 mt-2 w-72 rounded-lg border border-terminal-border bg-terminal-surface p-3">
           {body}
         </div>
       )}

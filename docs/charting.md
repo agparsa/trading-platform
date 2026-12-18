@@ -48,8 +48,28 @@ Two behaviours are deliberate:
   bars draws three enormous blocks and reads as a market that moves in steps; a
   fresh instance holds a normal bar width and sits at the right edge instead.
 
-What it does not have: indicators, drawing tools, and order-from-chart. Those are
-the reason for the licensed library.
+Since 18 December 2026 it also has a starter workspace around it, in
+TradingView's arrangement (`components/chart/`):
+
+- **Chart types:** candles, bars, line and area.
+- **Studies:** MA 20, EMA 50, Bollinger 20/2, volume, and RSI 14 in a pane of
+  its own. The maths is `lib/indicators.ts` (tested).
+- **Drawing tools:** trend line, ray, horizontal and vertical lines,
+  rectangle, Fibonacci retracement, and a measure ruler. They are painted by a
+  series primitive (`chart/drawings-primitive.ts`), so they move in the same
+  frame as the candles.
+- **Around the plot:** an OHLC legend for the bar under the crosshair, ranges
+  (1D to 1Y, All), a UTC clock, percent, log and auto price scales, a picture
+  of the chart, full screen, and the bid and ask as lines with their prices on
+  the axis.
+
+Studies and drawings are **display only**. They are chart coordinates — JS
+numbers made at the rendering boundary — and never price an order.
+
+What it still does not have is the depth of the licensed library: hundreds of
+studies with settings, a full drawing set, alerts on drawings, and
+order-from-chart beyond the levels this panel already drags. Those remain the
+reason for the licensed library.
 
 ## On the phone
 
@@ -242,12 +262,21 @@ restored once on load, and the save is armed only after that restore has run:
 saving first would overwrite the layout with the default state on every page
 load, which is the failure that turns "remembered" into "reset".
 
-`content` is `{}` from this renderer, because `lightweight-charts` has no
-arrangement to give — no studies, no drawings. The storage is ready for one.
+`content` is the chart workspace (`lib/chart-workspace.ts`): the chart type,
+the studies switched on and the price scale, versioned and read back as
+untrusted, so a layout from an older build opens on the defaults for whatever
+it lacks. Drawings are saved per instrument through `/charts/drawings/:symbol`,
+debounced, as the table above intends.
 
-### Still blocked
+### What changed, and what is still blocked
 
-Indicators and the drawing set are what the licensed library is _for_. Building
-them on `lightweight-charts` primitives would be writing a second charting
-library and throwing it away when the licence arrives. They wait; the storage
-that will hold them does not.
+The plan was to wait for the licensed library for any indicators and drawings,
+so as not to build a second charting library and throw it away. On 18 December
+the owner asked for the terminal to look and work like TradingView and
+TradeLocker now, so a **starter set** was built on `lightweight-charts`
+primitives (above). It is small on purpose — five studies with fixed settings,
+seven tools — and it sits behind the same datafeed boundary, so the licensed
+library still drops in without an engine, API or WebSocket change.
+
+The depth of the licensed library is still blocked on the licence: study
+settings and templates, the full drawing set and drawing alerts.

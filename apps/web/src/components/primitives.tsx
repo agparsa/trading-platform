@@ -37,8 +37,8 @@ export function Panel({
       )}
     >
       {title === undefined ? null : (
-        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-terminal-border px-3 py-2">
-          <h2 className="text-xs font-semibold text-terminal-text">{title}</h2>
+        <header className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-terminal-border px-3 py-1.5">
+          <h2 className="text-body font-semibold text-terminal-text">{title}</h2>
           {actions}
         </header>
       )}
@@ -53,11 +53,17 @@ export function Tabs<T extends string>({
   tabs,
   active,
   onChange,
+  variant = 'pill',
 }: {
   /** `labelKey` translates the label; without one it is shown as written. */
   tabs: ReadonlyArray<{ id: T; label: string; labelKey?: MessageKey; count?: number }>;
   active: T;
   onChange: (id: T) => void;
+  /**
+   * `bar` is a panel's own tab strip, as TradeLocker's activity panel draws
+   * one: full-height tabs, the underline on the strip's bottom edge.
+   */
+  variant?: 'pill' | 'bar';
 }) {
   const t = useT();
   /**
@@ -84,8 +90,13 @@ export function Tabs<T extends string>({
         : { left, width },
     );
   });
+  const strip = variant === 'bar';
   return (
-    <div ref={row} role="tablist" className="relative flex items-center gap-1">
+    <div
+      ref={row}
+      role="tablist"
+      className={cn('relative flex items-center', strip ? 'h-full gap-0' : 'gap-1')}
+    >
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -94,20 +105,27 @@ export function Tabs<T extends string>({
           aria-selected={tab.id === active}
           onClick={() => onChange(tab.id)}
           className={cn(
-            'rounded px-2.5 py-1 text-xs transition-colors',
+            'flex shrink-0 items-center whitespace-nowrap transition-colors',
+            strip ? 'h-full px-3 text-caption font-medium' : 'rounded px-2.5 py-1 text-xs',
             tab.id === active
-              ? 'font-semibold text-terminal-text'
-              : 'text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text',
+              ? strip
+                ? 'text-terminal-text'
+                : 'font-semibold text-terminal-text'
+              : strip
+                ? 'text-terminal-muted hover:text-terminal-text'
+                : 'text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text',
           )}
         >
           {tab.labelKey === undefined ? tab.label : t(tab.labelKey)}
           {tab.count === undefined ? null : (
             <span
               className={cn(
-                'ms-1.5 rounded px-1 text-label',
+                'ms-1.5 rounded-full px-1.5 text-label',
                 tab.id === active && tab.count > 0
-                  ? 'bg-terminal-accent/15 text-terminal-accent'
-                  : 'text-terminal-muted',
+                  ? 'bg-terminal-accent/10 text-terminal-accent'
+                  : strip
+                    ? 'bg-terminal-raised text-terminal-muted'
+                    : 'text-terminal-muted',
               )}
             >
               <span className="numeric">{tab.count}</span>
@@ -118,8 +136,15 @@ export function Tabs<T extends string>({
       {bar === null ? null : (
         <span
           aria-hidden
-          className="tp-slide pointer-events-none absolute -bottom-0.5 left-0 h-0.5 rounded-full bg-terminal-accent"
-          style={{ width: bar.width - 12, transform: `translateX(${bar.left + 6}px)` }}
+          className={cn(
+            'tp-slide pointer-events-none absolute left-0 rounded-full bg-terminal-accent',
+            strip ? 'bottom-0 h-0.5' : '-bottom-0.5 h-0.5',
+          )}
+          style={
+            strip
+              ? { width: bar.width - 16, transform: `translateX(${bar.left + 8}px)` }
+              : { width: bar.width - 12, transform: `translateX(${bar.left + 6}px)` }
+          }
         />
       )}
     </div>
@@ -184,9 +209,11 @@ export function Button({
     neutral:
       'border border-terminal-border bg-terminal-raised text-terminal-text hover:border-terminal-muted',
     // The signal colour: the one action a panel exists for (apply, save).
-    primary: 'bg-terminal-accent font-semibold text-terminal-bg hover:opacity-90',
-    long: 'bg-terminal-long text-terminal-bg hover:opacity-90',
-    short: 'bg-terminal-short text-terminal-bg hover:opacity-90',
+    // Pressable fills darken on hover rather than fade: a fade would let the
+    // page through and take the label below 4.5:1 on the day desk.
+    primary: 'bg-terminal-accent font-semibold text-terminal-bg hover:brightness-95',
+    long: 'bg-terminal-long text-terminal-bg hover:brightness-95',
+    short: 'bg-terminal-short text-terminal-bg hover:brightness-95',
     ghost: 'text-terminal-muted hover:text-terminal-text',
     danger: 'border border-terminal-short/40 text-terminal-short hover:bg-terminal-short/10',
   };

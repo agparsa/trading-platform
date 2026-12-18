@@ -24,6 +24,7 @@ export function ExportBar({
   columns,
   rows,
   children,
+  actions,
 }: {
   label: string;
   filename: string;
@@ -31,27 +32,32 @@ export function ExportBar({
   rows: ReadonlyArray<readonly string[]>;
   /** Controls beside the label — a filter box, say. */
   children?: React.ReactNode;
+  /** Controls at the far end, before the export — the table's own actions. */
+  actions?: React.ReactNode;
 }) {
   const t = useT();
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-terminal-border px-3 py-1.5">
-      <div className="flex items-center gap-3">
-        <span className="text-label text-terminal-muted">{label}</span>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-label font-medium text-terminal-muted">{label}</span>
         {children}
       </div>
-      <Button
-        variant="ghost"
-        className="px-2 py-0.5"
-        disabled={rows.length === 0}
-        onClick={() =>
-          downloadCsv(
-            toCsv(columns, rows),
-            `${filename}-${new Date().toISOString().slice(0, 10)}.csv`,
-          )
-        }
-      >
-        {t('export.csv')}
-      </Button>
+      <div className="flex items-center gap-1">
+        {actions}
+        <Button
+          variant="ghost"
+          className="px-2 py-0.5"
+          disabled={rows.length === 0}
+          onClick={() =>
+            downloadCsv(
+              toCsv(columns, rows),
+              `${filename}-${new Date().toISOString().slice(0, 10)}.csv`,
+            )
+          }
+        >
+          {t('export.csv')}
+        </Button>
+      </div>
     </div>
   );
 }

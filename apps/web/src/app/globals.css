@@ -1,37 +1,42 @@
 @import 'tailwindcss';
 
 /*
- * Terminal palette: GoTrade.io's instrument panel, the same as the phone app.
+ * Terminal palette: the trading desk of TradingView, TradeLocker and Bitget —
+ * white panels on a cool grey page by day, ink-blue panels at night.
  *
- * Cool slate rather than black, so surfaces separate by value. One signal
- * colour, the amber of the GoTrade mark, means "selected" or "the primary
- * action"; green and red stay buy and sell, blue stays money made, and
- * warning is orange so it is never mistaken for the signal.
+ * Panels separate by hairline borders, not shadows. One signal colour, a
+ * clear blue, means "selected", "focused" or "the primary action"; green and
+ * red are buy and sell and money made and lost, as every platform a trader
+ * has used colours them; orange is a warning and nothing else.
+ *
+ * Text colours clear 4.5:1 on every surface they sit on. The chart's candles
+ * use the brighter `candle-*` pair, which is drawn on a canvas and never
+ * carries words.
  */
 /* `light:` — for the few colours that are not theme tokens (instrument marks). */
 @custom-variant light (&:where([data-theme='light'], [data-theme='light'] *));
 
 @theme {
-  --color-terminal-bg: #0f151d;
-  --color-terminal-surface: #161e28;
-  --color-terminal-raised: #1e2834;
-  --color-terminal-border: #243041;
-  --color-terminal-text: #e8eef5;
-  --color-terminal-muted: #8c9bb0;
-  --color-terminal-long: #16c784;
-  --color-terminal-short: #ff6369;
-  --color-terminal-warning: #fb923c;
-  /*
-   * Money made: a position in profit, a take-profit line. Blue, apart from the
-   * buy side's green and the signal's amber, so a figure that is up reads as
-   * "up" rather than as "a buy".
-   */
-  --color-terminal-profit: #38bdf8;
+  /* The night desk (data-theme="dark"). The day desk is below. */
+  --color-terminal-bg: #0c0e15;
+  --color-terminal-surface: #151924;
+  --color-terminal-raised: #1e2230;
+  --color-terminal-border: #262b3b;
+  --color-terminal-text: #d1d4dc;
+  --color-terminal-muted: #8a90a2;
+  --color-terminal-long: #22ab94;
+  --color-terminal-short: #ff5b66;
+  --color-terminal-warning: #f7a600;
+  /* Money made: a position in profit, a take-profit line — the buy side's green. */
+  --color-terminal-profit: #22ab94;
   /*
    * The signal: what is selected, what can be pressed first, what has the
-   * focus. The mark's amber. Dark text (`text-terminal-bg`) reads on it.
+   * focus. Blue. Page-coloured text (`text-terminal-bg`) reads on it.
    */
-  --color-terminal-accent: #ffb84d;
+  --color-terminal-accent: #4c8dff;
+  /* The chart's candles and the tick washes: vivid, never text. */
+  --color-terminal-candle-up: #089981;
+  --color-terminal-candle-down: #f23645;
   /* The name's five colours (GoTrade's own set), for the wordmark and the sign-in lights. */
   --color-terminal-brand-blue: #4f8cff;
   --color-terminal-brand-coral: #ff6b6b;
@@ -40,9 +45,14 @@
   --color-terminal-brand-violet: #a28bff;
 
   --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace;
-  /* Words in Barlow; figures in its semi-condensed cut, with tabular digits (.numeric). */
-  --font-sans: 'Barlow', ui-sans-serif, system-ui, sans-serif;
-  --font-figures: 'Barlow Semi Condensed', 'Barlow', ui-sans-serif, system-ui, sans-serif;
+  /*
+   * Words in Inter, the interface face of the platforms traders know; figures
+   * in Barlow Semi Condensed, a DIN-like cut with tabular digits (.numeric),
+   * as exchanges set their prices.
+   */
+  --font-sans:
+    'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-figures: 'Barlow Semi Condensed', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
 
   /*
    * The type scale below Tailwind's own `text-xs` (12px), where a dense
@@ -67,36 +77,46 @@
 }
 
 /*
- * Light theme: the same names, other values, chosen per device (lib/theme.ts)
- * and set on <html data-theme> before the first paint.
+ * The day desk: the same names, other values, chosen per device (lib/theme.ts)
+ * and set on <html data-theme> before the first paint. The default.
  *
- * Every colour clears 4.5:1 as text on the page, a panel and a raised row —
- * the long and short greens and reds are darker than the dark theme's,
- * because #26a69a on white is 2.9:1. `scripts/theme-tokens.test.ts` fails if
- * a colour exists in one theme and not the other.
+ * Every text colour clears 4.5:1 on a panel and a raised row, and on its own
+ * 15% tint there (the badges and pills) — the greens and reds are deeper than
+ * the candles', because TradingView's #089981 on white is 3.6:1.
+ * `scripts/theme-tokens.test.ts` fails if a colour exists in one theme and
+ * not the other.
  */
 :root[data-theme='light'] {
-  --color-terminal-bg: #edf1f5;
+  --color-terminal-bg: #eef1f6;
   --color-terminal-surface: #ffffff;
-  --color-terminal-raised: #e6ebf1;
-  --color-terminal-border: #d0d8e2;
-  --color-terminal-text: #0e1622;
-  --color-terminal-muted: #4a586b;
-  --color-terminal-long: #086257;
-  --color-terminal-short: #c0282d;
-  --color-terminal-warning: #9a3a06;
-  --color-terminal-profit: #0369a1;
-  --color-terminal-accent: #a34c08;
+  --color-terminal-raised: #f2f4f8;
+  --color-terminal-border: #e0e3eb;
+  --color-terminal-text: #131722;
+  --color-terminal-muted: #62656f;
+  --color-terminal-long: #006b52;
+  --color-terminal-short: #b81f33;
+  --color-terminal-warning: #964200;
+  --color-terminal-profit: #006b52;
+  --color-terminal-accent: #1f4fd4;
+  --color-terminal-candle-up: #089981;
+  --color-terminal-candle-down: #f23645;
   --color-terminal-brand-blue: #1d4ed8;
   --color-terminal-brand-coral: #c2272e;
   --color-terminal-brand-amber: #9a4a06;
   --color-terminal-brand-teal: #0b6f66;
   --color-terminal-brand-violet: #6d28d9;
+  /* The chart's own grid, fainter than a panel border. */
+  --tp-chart-grid: #f0f3fa;
+  --tp-shadow-pop: 0 12px 32px -8px rgb(19 23 34 / 0.18), 0 2px 6px rgb(19 23 34 / 0.06);
+  --tp-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2362656f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 
 :root {
   color-scheme: dark;
+  --tp-chart-grid: #1c2130;
+  --tp-shadow-pop: 0 16px 40px -10px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.35);
+  --tp-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a90a2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --tp-bg: var(--color-terminal-bg);
   --tp-surface: var(--color-terminal-surface);
   --tp-surface-raised: var(--color-terminal-raised);
@@ -116,6 +136,52 @@ body {
   background: var(--tp-bg);
   color: var(--tp-text);
   font-family: var(--font-sans);
+  /* Inter's single-storey a and open digits: the screen face, not the print one. */
+  font-feature-settings:
+    'cv11' 1,
+    'ss01' 1;
+}
+
+/* Selected text in the signal colour, faintly. */
+::selection {
+  background: color-mix(in srgb, var(--color-terminal-accent) 24%, transparent);
+}
+
+/*
+ * Thin scroll bars in the panel's own colours. A grey OS bar down the middle
+ * of a white watchlist is the first thing that makes a terminal look like a
+ * web page.
+ */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-terminal-muted) 45%, transparent) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-terminal-muted) 40%, transparent);
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--color-terminal-muted) 70%, transparent);
+}
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/*
+ * A keyboard user can always see where they are: a ring in the signal colour
+ * on whatever has the focus, and only for the keyboard — a click does not
+ * leave one behind.
+ */
+:where(button, a, [role='button'], [role='tab'], summary):focus-visible {
+  outline: 2px solid var(--color-terminal-accent);
+  outline-offset: 1px;
 }
 
 /*
@@ -212,7 +278,7 @@ summary {
  */
 @keyframes tp-flash-profit {
   from {
-    background-color: rgb(56 189 248 / 0.28);
+    background-color: color-mix(in srgb, var(--color-terminal-candle-up) 14%, transparent);
   }
   to {
     background-color: transparent;
@@ -220,7 +286,7 @@ summary {
 }
 @keyframes tp-flash-loss {
   from {
-    background-color: rgb(255 99 105 / 0.28);
+    background-color: color-mix(in srgb, var(--color-terminal-candle-down) 14%, transparent);
   }
   to {
     background-color: transparent;
@@ -446,7 +512,7 @@ summary {
  */
 select {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238c9bb0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: var(--tp-chevron);
   background-repeat: no-repeat;
   background-position: right 0.5rem center;
   padding-inline-end: 1.6rem;
@@ -462,4 +528,151 @@ input[type='checkbox'] {
   width: 0.875rem;
   height: 0.875rem;
   cursor: pointer;
+}
+
+/*
+ * A price that just ticked: its cell washes in the direction it moved and
+ * fades. The figure keeps its own colour; the wash is the motion, and the
+ * eye catches it without reading.
+ */
+@keyframes tp-tick-up {
+  from {
+    background-color: color-mix(in srgb, var(--color-terminal-candle-up) 10%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@keyframes tp-tick-down {
+  from {
+    background-color: color-mix(in srgb, var(--color-terminal-candle-down) 10%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.tp-tick-up {
+  animation: tp-tick-up 0.6s ease-out;
+}
+.tp-tick-down {
+  animation: tp-tick-down 0.6s ease-out;
+}
+
+/* Loading: a sheen runs across a placeholder shaped like what is coming. */
+@keyframes tp-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+.tp-skeleton {
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--color-terminal-raised) 0%,
+    color-mix(in srgb, var(--color-terminal-raised) 35%, var(--color-terminal-surface)) 50%,
+    var(--color-terminal-raised) 100%
+  );
+  background-size: 200% 100%;
+  animation: tp-shimmer 1.4s ease-in-out infinite;
+}
+
+/* A menu or a popover opening from the button that asked for it. */
+@keyframes tp-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.tp-menu-in {
+  transform-origin: top;
+  animation: tp-menu-in 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Floating surfaces — menus, popovers, the quick-trade box — lift off the page. */
+.tp-float {
+  box-shadow: var(--tp-shadow-pop);
+}
+
+/* The live dot: a ring breathes out from it while frames are arriving. */
+@keyframes tp-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  80%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+.tp-ping {
+  animation: tp-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* A panel's content arriving: a short fade up, once. */
+@keyframes tp-enter {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.tp-enter {
+  animation: tp-enter 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-tick-up,
+  .tp-tick-down,
+  .tp-menu-in,
+  .tp-ping,
+  .tp-enter,
+  .tp-skeleton {
+    animation: none;
+  }
+}
+
+/* The chart in full screen fills it, in the panel's colour rather than black. */
+.tp-fullscreen:fullscreen {
+  background: var(--color-terminal-surface);
+}
+
+/* The same washes under a second name: swapped per tick, they replay without a remount. */
+@keyframes tp-tick-up-alt {
+  from {
+    background-color: color-mix(in srgb, var(--color-terminal-candle-up) 10%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@keyframes tp-tick-down-alt {
+  from {
+    background-color: color-mix(in srgb, var(--color-terminal-candle-down) 10%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.tp-tick-up-alt {
+  animation: tp-tick-up-alt 0.6s ease-out;
+}
+.tp-tick-down-alt {
+  animation: tp-tick-down-alt 0.6s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-tick-up-alt,
+  .tp-tick-down-alt {
+    animation: none;
+  }
 }

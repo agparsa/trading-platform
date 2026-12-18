@@ -8,8 +8,8 @@ describe('branding contrast', () => {
   });
 
   it("accepts the platform's own accents on their own themes", () => {
-    expect(accentProblem('#5b9cff', 'dark')).toBeNull();
-    expect(accentProblem('#1c5bc8', 'light')).toBeNull();
+    expect(accentProblem('#4c8dff', 'dark')).toBeNull();
+    expect(accentProblem('#1f4fd4', 'light')).toBeNull();
   });
 
   it('refuses a dark accent on the dark theme and a light one on the light theme, saying by how much', () => {
@@ -28,6 +28,6 @@ describe('branding contrast', () => {
   });
 
   it('keeps the backgrounds the web theme paints', () => {
-    expect(BRAND_BACKGROUND).toEqual({ dark: '#0f151d', light: '#edf1f5' });
+    expect(BRAND_BACKGROUND).toEqual({ dark: '#0c0e15', light: '#eef1f6' });
   });
 });

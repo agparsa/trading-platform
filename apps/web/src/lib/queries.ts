@@ -1341,6 +1341,41 @@ export function useSaveChartLayout() {
   });
 }
 
+/**
+ * What this person has drawn on one instrument — per instrument, not per
+ * layout, because a trendline drawn on gold is about gold. The content is the
+ * chart's own (`lib/chart-workspace.ts` reads it); the server keeps it as is.
+ */
+export function useChartDrawings(symbol: string | null) {
+  const { api, accessToken } = useSession();
+  return useQuery({
+    queryKey: ['charts', 'drawings', symbol],
+    queryFn: () =>
+      api.get<{ symbol: string; content: unknown; updatedAt: string }>(
+        `/charts/drawings/${encodeURIComponent(symbol ?? '')}`,
+      ),
+    enabled: accessToken !== null && symbol !== null,
+    // Only this person changes them, from this screen, which updates the cache.
+    staleTime: Infinity,
+  });
+}
+
+export function useSaveChartDrawings() {
+  const { api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { symbol: string; content: unknown }) =>
+      api.post<{ symbol: string; content: unknown; updatedAt: string }>(
+        `/charts/drawings/${encodeURIComponent(input.symbol)}`,
+        { content: input.content },
+        { idempotencyKey: crypto.randomUUID() },
+      ),
+    onSuccess: (saved, variables) => {
+      client.setQueryData(['charts', 'drawings', variables.symbol], saved);
+    },
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Price alerts
 // ---------------------------------------------------------------------------

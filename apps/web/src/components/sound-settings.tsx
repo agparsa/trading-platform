@@ -92,8 +92,10 @@ export function SoundSettings() {
             key={sample.id}
             type="button"
             className={cn(
-              'min-h-8 rounded border border-terminal-border px-2 text-caption text-terminal-text',
-              !enabled && 'opacity-50',
+              'min-h-8 rounded border border-terminal-border px-2 text-caption',
+              // Quieter while sounds are off, but still a readable control —
+              // the preview plays either way, so it is not disabled.
+              enabled ? 'text-terminal-text' : 'text-terminal-muted',
             )}
             onClick={() => playScore(sample.id, volume)}
           >

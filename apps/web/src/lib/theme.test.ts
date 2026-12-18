@@ -11,17 +11,17 @@ import {
 const store = (value: string | null) => ({ getItem: () => value });
 
 describe('the theme choice', () => {
-  it('is dark when nothing was chosen, or when what is stored is not a choice', () => {
-    expect(loadThemeChoice(undefined)).toBe('dark');
-    expect(loadThemeChoice(store(null))).toBe('dark');
-    expect(loadThemeChoice(store('purple'))).toBe('dark');
+  it('is light when nothing was chosen, or when what is stored is not a choice', () => {
+    expect(loadThemeChoice(undefined)).toBe('light');
+    expect(loadThemeChoice(store(null))).toBe('light');
+    expect(loadThemeChoice(store('purple'))).toBe('light');
     expect(
       loadThemeChoice({
         getItem: () => {
           throw new Error('blocked');
         },
       }),
-    ).toBe('dark');
+    ).toBe('light');
   });
 
   it('round-trips each of the three', () => {
@@ -74,9 +74,9 @@ describe('the boot script', () => {
     }
   });
 
-  it('is dark when nothing is stored, something else is, or storage is refused', () => {
-    expect(run(null, false)).toBe('dark');
-    expect(run('purple', false)).toBe('dark');
-    expect(run('light', false, true)).toBe('dark');
+  it('is light when nothing is stored, something else is, or storage is refused', () => {
+    expect(run(null, true)).toBe('light');
+    expect(run('purple', true)).toBe('light');
+    expect(run('dark', true, true)).toBe('light');
   });
 });

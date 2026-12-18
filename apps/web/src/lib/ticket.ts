@@ -56,6 +56,20 @@ export function volumeProblem(spec: SymbolRow, volume: string): string | null {
 }
 
 /**
+ * The quick sizes under the ticket's volume, as an exchange's lot chips: the
+ * first four of the usual round sizes that this instrument accepts — its own
+ * minimum, step and maximum decide, by the same check the API runs. Gold
+ * offers 0.01, 0.10, 0.50 and 1.00; an index traded in whole lots 1, 2, 5, 10.
+ */
+export function volumeChips(spec: SymbolRow): string[] {
+  const candidates = ['0.01', '0.1', '0.5', '1', '2', '5', '10', '25', '50', '100'];
+  const sizes = [spec.minVolume, ...candidates]
+    .filter((size) => volumeProblem(spec, size) === null)
+    .map((size) => toDecimal(size).toFixed(spec.volumePrecision));
+  return [...new Set(sizes)].slice(0, 4);
+}
+
+/**
  * The volume a watchlist row's own ticket opens with.
  *
  * The trader's default where it is a volume this instrument accepts, and the

@@ -15,6 +15,7 @@ import {
 } from '@/lib/queries';
 import { useRealtime } from '@/lib/realtime-store';
 import { Button, EmptyState, SideBadge, inputClass } from './primitives';
+import { SymbolMark } from './instrument-icon';
 import { useT } from '@/lib/use-locale';
 
 /**
@@ -116,7 +117,9 @@ export function PendingPanel({
                     <td className="numeric px-2 py-1.5 text-terminal-muted">
                       {utcTime(order.createdAt)}
                     </td>
-                    <td className="px-2 py-1.5 font-medium text-terminal-text">{order.symbol}</td>
+                    <td className="px-2 py-1.5 font-medium text-terminal-text">
+                      <SymbolMark code={order.symbol} />
+                    </td>
                     <td className="px-2 py-1.5">
                       <SideBadge side={order.side} />
                     </td>

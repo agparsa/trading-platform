@@ -95,7 +95,7 @@ export function AppShell({
         <NotificationBell />
         <Link
           href="/terminal"
-          className="hidden rounded-md bg-terminal-accent px-3 py-1.5 text-caption font-medium text-terminal-bg hover:opacity-90 sm:inline-flex"
+          className="hidden rounded-md bg-terminal-accent px-3 py-1.5 text-caption font-medium text-terminal-bg hover:brightness-95 sm:inline-flex"
         >
           {t('nav.terminal')}
         </Link>

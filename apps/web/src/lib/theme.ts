@@ -1,8 +1,9 @@
 /**
  * Light or dark, chosen per device.
  *
- * The terminal is dark by default — it is looked at for hours — and a trader
- * in a bright room, or one who reads better on a light page, can switch. The
+ * The terminal is light by default — the day desk of the platforms traders
+ * already use (TradingView, TradeLocker, Bitget) — and a trader who works at
+ * night, or reads better on a dark page, can switch. The
  * choice changes the page's colours and nothing else, so it lives beside the
  * other per-device preferences rather than on the server: a theme is not an
  * account setting any more than window size is.
@@ -10,7 +11,7 @@
  * `system` follows the operating system's own setting and keeps following it.
  *
  * The stored value is untrusted on the way back in: anything that is not one
- * of the three names is "no choice", which is dark.
+ * of the three names is "no choice", which is light.
  */
 
 export type ThemeChoice = 'dark' | 'light' | 'system';
@@ -25,12 +26,12 @@ export function isThemeChoice(value: unknown): value is ThemeChoice {
 }
 
 export function loadThemeChoice(storage: Pick<Storage, 'getItem'> | undefined): ThemeChoice {
-  if (storage === undefined) return 'dark';
+  if (storage === undefined) return 'light';
   try {
     const raw = storage.getItem(THEME_STORAGE_KEY);
-    return isThemeChoice(raw) ? raw : 'dark';
+    return isThemeChoice(raw) ? raw : 'light';
   } catch {
-    return 'dark';
+    return 'light';
   }
 }
 
@@ -55,12 +56,12 @@ export function resolveTheme(choice: ThemeChoice, systemPrefersDark: boolean): T
 /**
  * The script that sets the theme before the first paint.
  *
- * Without it a light-theme trader sees a dark page flash on every load, for as
+ * Without it a dark-theme trader sees a light page flash on every load, for as
  * long as React takes to hydrate. It is the same rule as `resolveTheme`, in
  * the only form that can run before the bundle: a string in the document head.
  * `theme.test.ts` runs it against both answers to keep the two in step.
  */
-export const THEME_BOOT_SCRIPT = `(function(){try{var c=localStorage.getItem('${THEME_STORAGE_KEY}');var d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var t=c==='light'?'light':c==='system'?(d?'dark':'light'):'dark';document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='dark';}})();`;
+export const THEME_BOOT_SCRIPT = `(function(){try{var c=localStorage.getItem('${THEME_STORAGE_KEY}');var d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var t=c==='dark'?'dark':c==='system'?(d?'dark':'light'):'light';document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='light';}})();`;
 
 /** Puts a theme on the page: the attribute the stylesheet and the chart both read. */
 export function applyTheme(root: HTMLElement, theme: Theme): void {

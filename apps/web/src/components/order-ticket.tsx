@@ -15,6 +15,7 @@ import {
   riskPercent,
   stepVolume,
   validateTicket,
+  volumeChips,
 } from '@/lib/ticket';
 import { validateRestingPrice, validateStopLimitPrices } from '@/lib/ticket';
 import {
@@ -106,6 +107,8 @@ export function OrderTicket({
   const [trailing, setTrailing] = useState('');
   const [takeProfit, setTakeProfit] = useState('');
   const [submitError, setSubmitError] = useState<readonly string[]>([]);
+  /** The trailing stop's fold: open while asked for, or while one is set. */
+  const [advanced, setAdvanced] = useState(false);
   /** A one-click order awaiting the confirmation the trader asked to keep. */
   const [pendingConfirm, setPendingConfirm] = useState<'BUY' | 'SELL' | null>(null);
 
@@ -521,8 +524,8 @@ export function OrderTicket({
   };
 
   return (
-    <div className="flex flex-col gap-3 p-3">
-      <div className="flex flex-wrap items-center gap-1">
+    <div className="flex min-h-full flex-col gap-3 p-3">
+      <div className="flex items-center gap-0.5 rounded-lg bg-terminal-raised p-0.5">
         {ORDER_TYPES.map((value) => (
           <button
             key={value}
@@ -531,9 +534,9 @@ export function OrderTicket({
             aria-pressed={value === orderType}
             title={t(ORDER_TYPE_HINT[value])}
             className={cn(
-              'flex-1 whitespace-nowrap rounded px-1 py-1 text-caption transition-colors',
+              'flex-1 whitespace-nowrap rounded-md px-1 py-1.5 text-label font-semibold transition-all duration-150',
               value === orderType
-                ? 'bg-terminal-raised text-terminal-text'
+                ? 'bg-terminal-surface text-terminal-text shadow-sm'
                 : 'text-terminal-muted hover:text-terminal-text',
             )}
           >
@@ -562,7 +565,7 @@ export function OrderTicket({
           twice.
         */}
         <span
-          className="numeric absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded border border-terminal-border bg-terminal-surface px-1.5 text-micro text-terminal-muted"
+          className="numeric absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded-full border border-terminal-border bg-terminal-surface px-2 text-micro font-medium text-terminal-muted shadow-sm"
           title={t('ticket.spreadTitle')}
           data-testid="ticket-spread"
         >
@@ -578,33 +581,54 @@ export function OrderTicket({
           </span>
         }
       >
-        <div className="flex gap-1">
-          <Button
+        <div className="flex h-9 items-stretch overflow-hidden rounded-md border border-terminal-border bg-terminal-bg transition-colors focus-within:border-terminal-accent">
+          <button
             type="button"
-            variant="neutral"
+            className="w-9 shrink-0 text-base text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
             onClick={() => setVolume(stepVolume(symbol, volume, -1))}
             aria-label={t('ticket.decrease')}
           >
             −
-          </Button>
+          </button>
           <input
-            className={inputClass}
+            className="numeric min-w-0 flex-1 bg-transparent text-center text-sm font-semibold text-terminal-text outline-none"
             value={volume}
             inputMode="decimal"
             readOnly={riskMode}
             aria-label={t('ticket.volume')}
             onChange={(event) => setVolume(event.target.value)}
           />
-          <Button
+          <button
             type="button"
-            variant="neutral"
+            className="w-9 shrink-0 text-base text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
             onClick={() => setVolume(stepVolume(symbol, volume, 1))}
             aria-label={t('ticket.increase')}
           >
             +
-          </Button>
+          </button>
         </div>
       </Field>
+      {/* Quick sizes this instrument takes, as an exchange's lot chips. */}
+      <div className="-mt-1 grid grid-cols-4 gap-1">
+        {volumeChips(symbol).map((size) => (
+          <button
+            key={size}
+            type="button"
+            disabled={riskMode}
+            onClick={() => setVolume(size)}
+            aria-pressed={volume.trim() === size}
+            aria-label={t('ticket.chip', { size })}
+            className={cn(
+              'numeric rounded-md border py-1 text-caption font-medium transition-colors disabled:opacity-40',
+              volume.trim() === size
+                ? 'border-terminal-accent bg-terminal-accent/10 text-terminal-accent'
+                : 'border-terminal-border text-terminal-muted hover:border-terminal-muted hover:text-terminal-text',
+            )}
+          >
+            {size}
+          </button>
+        ))}
+      </div>
 
       {/*
         Size by risk. The volume above follows from the money named here and
@@ -738,17 +762,36 @@ export function OrderTicket({
         exit price seen, at this distance, and never moves back; it anchors on
         the exit price at the fill — for a resting order, whenever that is.
         Whether the firm allows a trail is the server's decision on the order.
+        Folded away until asked for, as exchanges keep their advanced options;
+        open whenever one is set, so a trail is never sent unseen.
       */}
-      <Field label={t('ticket.trailing')} hint={<span title={t('ticket.trailingTitle')}>?</span>}>
-        <input
-          className={inputClass}
-          value={trailing}
-          placeholder="—"
-          inputMode="decimal"
-          aria-label={t('ticket.trailing')}
-          onChange={(event) => setTrailing(event.target.value)}
-        />
-      </Field>
+      <details
+        className="group rounded-lg border border-terminal-border"
+        open={advanced || trailing.trim() !== ''}
+        onToggle={(event) => setAdvanced(event.currentTarget.open)}
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-caption font-medium text-terminal-muted transition-colors hover:text-terminal-text [&::-webkit-details-marker]:hidden">
+          {t('ticket.advanced')}
+          <span aria-hidden className="transition-transform duration-200 group-open:rotate-180">
+            ▾
+          </span>
+        </summary>
+        <div className="border-t border-terminal-border p-3">
+          <Field
+            label={t('ticket.trailing')}
+            hint={<span title={t('ticket.trailingTitle')}>?</span>}
+          >
+            <input
+              className={inputClass}
+              value={trailing}
+              placeholder="—"
+              inputMode="decimal"
+              aria-label={t('ticket.trailing')}
+              onChange={(event) => setTrailing(event.target.value)}
+            />
+          </Field>
+        </div>
+      </details>
 
       {/*
         Every rule the order would break, as the server sees it now — not the
@@ -780,7 +823,7 @@ export function OrderTicket({
       )}
 
       <dl
-        className="space-y-1 rounded border border-terminal-border bg-terminal-bg px-2.5 py-2 text-caption"
+        className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-lg bg-terminal-raised px-3 py-2.5 text-caption"
         title={t('ticket.costsNote')}
       >
         <EstimateRow label={t('ticket.estMargin')} value={estimate.margin} />
@@ -855,83 +898,98 @@ export function OrderTicket({
 
       <CommandLog commands={commands} />
 
-      {priceError === null ? null : (
-        <p className="text-caption text-terminal-short">{priceError}</p>
-      )}
-      {validation.error === null ? null : (
-        <p className="text-caption text-terminal-short">{validation.error}</p>
-      )}
-      {submitError.length === 0 ? null : (
-        <ul className="space-y-0.5 text-caption text-terminal-short" role="alert">
-          {submitError.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
+      {/*
+        The send button stays in view at the foot of the panel, with whatever
+        stands in its way above it, however far the fields above have scrolled.
+      */}
+      <div className="sticky bottom-0 -mx-3 -mb-3 mt-auto flex flex-col gap-2 border-t border-terminal-border bg-terminal-surface p-3">
+        {priceError === null ? null : (
+          <p className="text-caption text-terminal-short">{priceError}</p>
+        )}
+        {validation.error === null ? null : (
+          <p className="text-caption text-terminal-short">{validation.error}</p>
+        )}
+        {submitError.length === 0 ? null : (
+          <ul className="space-y-0.5 text-caption text-terminal-short" role="alert">
+            {submitError.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        )}
 
-      {pendingConfirm === null ? (
-        <Button
-          variant={side === 'BUY' ? 'long' : 'short'}
-          disabled={!canSubmit}
-          onClick={() => void submit()}
-          className="py-2 text-sm"
-        >
-          {busy
-            ? t('ticket.submitting')
-            : `${t(SIDE_WORD[side])} ${symbol.code}${
-                orderType === 'MARKET' ? '' : ` ${t(ORDER_TYPE_LABEL[orderType])}`
-              }`}
-        </Button>
-      ) : (
-        /*
-         * The confirmation a keyboard order asked for.
-         *
-         * It states the whole order — side, volume, instrument — rather than
-         * "Are you sure?". A trader confirming a keystroke they may have half
-         * pressed needs to see what they are agreeing to, not be asked whether
-         * they meant something the dialog will not name.
-         */
-        <div className="rounded border border-terminal-warning/60 bg-terminal-warning/10 p-2">
-          <p className="mb-2 text-caption text-terminal-text" data-testid="ticket-confirm">
-            {t('ticket.confirm.send')}{' '}
-            <span className="font-medium">
-              {t(SIDE_WORD[pendingConfirm])} <span className="numeric">{volume}</span> {symbol.code}
+        {pendingConfirm === null ? (
+          <Button
+            variant={side === 'BUY' ? 'long' : 'short'}
+            disabled={!canSubmit}
+            onClick={() => void submit()}
+            className="flex flex-col items-center gap-0.5 rounded-lg py-2.5 text-sm font-bold shadow-sm transition-[filter] active:brightness-90"
+          >
+            <span>
+              {busy
+                ? t('ticket.submitting')
+                : `${t(SIDE_WORD[side])} ${symbol.code}${
+                    orderType === 'MARKET' ? '' : ` ${t(ORDER_TYPE_LABEL[orderType])}`
+                  }`}
             </span>
-            {stagedMarket ? t('ticket.confirm.atMarket') : ''}
-            {t('ticket.confirm.end')}
-          </p>
-          {largeOrder === null ? null : (
-            <p className="mb-2 text-caption text-terminal-warning">{largeOrder}</p>
-          )}
-          <div className="flex gap-2">
-            <Button
-              variant={pendingConfirm === 'BUY' ? 'long' : 'short'}
-              disabled={!canSubmit}
-              onClick={() => {
-                const requested = pendingConfirm;
-                setPendingConfirm(null);
-                void send(requested);
-              }}
-              className="flex-1 py-1.5 text-xs"
-            >
-              {t('ticket.confirm.send')}
-            </Button>
-            <Button
-              variant="neutral"
-              onClick={() => setPendingConfirm(null)}
-              className="flex-1 py-1.5 text-xs"
-            >
-              {t('wallet.cancel')}
-            </Button>
+            {busy ? null : (
+              <span className="numeric text-label font-medium opacity-90">
+                {t('ticket.ctaLots', { volume: volume.trim() === '' ? '—' : volume.trim() })}
+                {orderType === 'MARKET' ? ` · ${t('ticket.atMarket')}` : ''}
+              </span>
+            )}
+          </Button>
+        ) : (
+          /*
+           * The confirmation a keyboard order asked for.
+           *
+           * It states the whole order — side, volume, instrument — rather than
+           * "Are you sure?". A trader confirming a keystroke they may have half
+           * pressed needs to see what they are agreeing to, not be asked whether
+           * they meant something the dialog will not name.
+           */
+          <div className="tp-enter rounded-lg border border-terminal-warning/50 bg-terminal-warning/10 p-2.5">
+            <p className="mb-2 text-caption text-terminal-text" data-testid="ticket-confirm">
+              {t('ticket.confirm.send')}{' '}
+              <span className="font-medium">
+                {t(SIDE_WORD[pendingConfirm])} <span className="numeric">{volume}</span>{' '}
+                {symbol.code}
+              </span>
+              {stagedMarket ? t('ticket.confirm.atMarket') : ''}
+              {t('ticket.confirm.end')}
+            </p>
+            {largeOrder === null ? null : (
+              <p className="mb-2 text-caption text-terminal-warning">{largeOrder}</p>
+            )}
+            <div className="flex gap-2">
+              <Button
+                variant={pendingConfirm === 'BUY' ? 'long' : 'short'}
+                disabled={!canSubmit}
+                onClick={() => {
+                  const requested = pendingConfirm;
+                  setPendingConfirm(null);
+                  void send(requested);
+                }}
+                className="flex-1 py-1.5 text-xs"
+              >
+                {t('ticket.confirm.send')}
+              </Button>
+              <Button
+                variant="neutral"
+                onClick={() => setPendingConfirm(null)}
+                className="flex-1 py-1.5 text-xs"
+              >
+                {t('wallet.cancel')}
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {preferences.oneClick && !preferences.confirm ? (
-        <p className="rounded border border-terminal-warning/40 bg-terminal-warning/10 px-2 py-1 text-label text-terminal-warning">
-          {t('ticket.oneClickArmed')}
-        </p>
-      ) : null}
+        {preferences.oneClick && !preferences.confirm ? (
+          <p className="rounded-md border border-terminal-warning/40 bg-terminal-warning/10 px-2 py-1 text-label text-terminal-warning">
+            {t('ticket.oneClickArmed')}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -1005,8 +1063,8 @@ function CommandLog({ commands }: { commands: readonly OrderCommand[] }) {
   if (commands.length === 0) return null;
 
   return (
-    <div className="rounded border border-terminal-border bg-terminal-bg px-2.5 py-2">
-      <p className="mb-1 text-label text-terminal-muted">{t('ticket.sent')}</p>
+    <div className="rounded-lg border border-terminal-border px-3 py-2">
+      <p className="mb-1 text-label font-medium text-terminal-muted">{t('ticket.sent')}</p>
       <ul className="space-y-1">
         {commands.slice(0, 4).map((command) => (
           <li key={command.commandId} className="flex items-baseline justify-between gap-2">
@@ -1056,24 +1114,20 @@ function SideButton({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={cn(
-        'flex flex-col gap-1 rounded-md border px-3 pb-3 pt-2 transition-colors',
+        'flex flex-col gap-1 rounded-lg border px-3 pb-4 pt-2 transition-all duration-150',
         side === 'BUY' ? 'items-end text-end' : 'items-start text-start',
         active
           ? side === 'BUY'
-            ? 'border-terminal-long bg-terminal-long/15 text-terminal-text'
-            : 'border-terminal-short bg-terminal-short/15 text-terminal-text'
-          : 'border-terminal-border bg-terminal-raised text-terminal-muted hover:border-terminal-muted',
+            ? 'border-terminal-long bg-terminal-long text-terminal-bg shadow-sm'
+            : 'border-terminal-short bg-terminal-short text-terminal-bg shadow-sm'
+          : side === 'BUY'
+            ? 'border-terminal-long/40 bg-terminal-long/5 text-terminal-long hover:border-terminal-long'
+            : 'border-terminal-short/40 bg-terminal-short/5 text-terminal-short hover:border-terminal-short',
       )}
     >
-      <span
-        className={cn(
-          'block text-label font-semibold',
-          side === 'BUY' ? 'text-terminal-long' : 'text-terminal-short',
-        )}
-      >
-        {t(SIDE_WORD[side])}
-      </span>
+      <span className="block text-label font-bold tracking-wide">{t(SIDE_WORD[side])}</span>
       {children}
     </button>
   );

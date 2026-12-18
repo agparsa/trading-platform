@@ -321,16 +321,16 @@ export function SecuritySettings({
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="flex items-center gap-1.5 rounded border border-terminal-border px-2 py-1 text-caption text-terminal-muted transition-colors hover:text-terminal-text"
+        className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-caption font-medium text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
         title={t('sec.popoverTitle')}
         aria-expanded={open}
       >
-        <NavIcon name="verification" className="h-3.5 w-3.5" />
-        {t('sec.popoverTitle')}
+        <NavIcon name="verification" className="h-4 w-4" />
+        <span className="hidden 2xl:inline">{t('sec.popoverTitle')}</span>
       </button>
 
       {!open ? null : (
-        <div className="absolute end-0 top-8 z-30 w-80 rounded border border-terminal-border bg-terminal-surface p-3 shadow-xl">
+        <div className="tp-menu-in tp-float absolute end-0 top-full z-30 mt-2 w-80 rounded-lg border border-terminal-border bg-terminal-surface p-3">
           {body}
         </div>
       )}

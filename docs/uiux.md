@@ -11,9 +11,11 @@ what is there, and the reasoning behind the parts that were changed.
 
 ## 1. The layout
 
-Three columns on a wide screen — watchlist, chart over the activity panel,
-order ticket — collapsing to one scrolling column below `lg`. The account strip
-sits under the header; toasts and the shortcut card float.
+Three columns over a full-width activity panel: the watchlist, the instrument
+header over the chart, and the order ticket, with the activity tabs across the
+foot and the account's figures at their right. The seam above the activity
+panel can be dragged. Below `lg` the phone terminal takes over (§4f). Toasts and
+the shortcut card float.
 
 The activity panel's tabs today are **Positions (n) · Pending (n) · Today · Trades ·
 Closed · Orders · Alerts · Finance · Logs**. `scripts/uiux-doc.test.ts` reads this line against
@@ -471,6 +473,8 @@ arrangement (`--text-*`, above).
 
 ## 4b. The web as GoTrade.io (same design as the phone)
 
+_Palette, type and the account strip were replaced on 18 December 2026; see §4f._
+
 - **One palette.** `globals.css` carries the phone's slate surfaces, the amber
   signal colour and the five brand colours as `--color-terminal-*` tokens, in
   dark and light. Type is Barlow, with Barlow Semi Condensed for figures
@@ -508,7 +512,8 @@ arrangement (`--text-*`, above).
 - **Flush panes**: watchlist, chart, activity and ticket sit edge to edge,
   separated by hairline seams (`gap-px` over the border colour) instead of
   floating rounded cards.
-- **Account strip** (`account-strip.tsx`) along the foot, in place of the
+- **Account strip** along the foot (replaced on 18 December by the figures
+  beside the activity tabs, §4f; the meter lives on in `margin-meter.tsx`), in place of the
   twelve-figure header: balance, equity, floating, realised today, used and free
   margin, positions and orders, from the same valuation as before
   (`accountView`). Margin level is a **meter**: its fill runs from 0 to three
@@ -600,6 +605,75 @@ loud. What changed, and why:
   - `BrandingSync` watches `<title>` and puts the firm's name back whenever
     Next rewrites it. Next did that after hydration and on navigation, which
     is why the branding smoke check failed some of the time.
+
+## 4f. The trading desk (18 Dec 2026, second pass)
+
+Asked for: the web terminal to look like the owner's three samples — the
+TradeLocker web terminal, Bitget's TradFi page and Nobitex's global trading —
+in colours, backgrounds, sizes, type, icons and motion.
+
+- **Day desk by default.** The light theme is now the default: white panels on
+  `#eef1f6`, hairline `#e0e3eb` borders, ink `#131722`. The dark theme is
+  TradingView's night palette (`#0c0e15` page, `#151924` panels).
+  - The signal colour is blue (`#2457e6`, or `#4c8dff` at night). It replaces
+    the amber, which stays in the brand marks only.
+  - Profit is green, as on every platform in the samples.
+  - Every text colour clears 4.5:1 on the page, a panel, a raised row and its
+    own 10% tint. The candles use the brighter `candle-up` / `candle-down`
+    pair, which carries no words.
+  - `BRAND_BACKGROUND` (`@tp/shared-types`) follows the new page colours.
+- **Type.** Inter (variable, self-hosted) for words; Barlow Semi Condensed,
+  DIN-like, for figures with tabular digits, as exchanges set prices.
+- **Layout.** The panes are the rail, the top bar, the watchlist, the
+  instrument header with the chart, the order ticket, and the full-width
+  activity panel. `TerminalGrid` in `terminal.tsx`; the seam is a
+  keyboard-operable separator, and its height is kept per browser.
+- **Top bar.** The account shows DEMO/LIVE, its number and its equity. It is
+  followed by the connection state with a live ping. Notifications, trading
+  input, security and a monogram are icon buttons.
+- **Instrument header** (`instrument-header.tsx`, after Bitget):
+  - the mark and name, and the bid in large type that washes on each tick;
+  - today's change from `/market/stats`, today's high and low, and the spread;
+  - the swap each way, the contract and the leverage. The leverage is the
+    effective rate from `effectiveMarginRate`, the server's own formula
+    (`lib/leverage.ts`).
+  - the countdown to the session's close or open (`countdown` in
+    `lib/market-state.ts`).
+- **Chart workspace.** See `charting.md`:
+  - the toolbar, the drawing tools and the OHLC legend;
+  - the range bar with the UTC clock and the % / log / auto switches;
+  - the bid and ask lines, a faint watermark, and five studies.
+- **Watchlist** (after Nobitex):
+  - search with an icon, ★ and Movers as toggles, and category pills;
+  - each row has its flag or coin, the code, and its name on wide screens;
+  - the bid is red and the ask green, each washing on its own ticks. A swap
+    of two identical animations replays the wash without remounting the
+    button, so a focused price keeps its focus.
+  - the change is a tinted pill.
+- **Order ticket** (after Bitget):
+  - the order types are a segmented control;
+  - the chosen side fills solid;
+  - the volume is a stepper with lot chips (`volumeChips`, by the same check
+    the API runs);
+  - the trailing stop folds away, and is always open while one is set;
+  - the estimates sit in two columns;
+  - the send button stays in view at the panel's foot, saying the volume and
+    "at market".
+- **Activity panel** (after TradeLocker):
+  - the tabs are a full-height strip;
+  - balance, P&L and equity sit at its right. Margin and available funds are
+    added from `xl`, and the margin-level meter from `2xl`.
+  - the positions bar is one row: count, filter, sort, "Close all ▾" (all,
+    profitable or losing, each still asked), and export.
+  - rows carry the instrument's mark.
+- **Motion.** All of it is off under reduced motion, and frozen for the
+  accessibility audit:
+  - tick washes and the live ping;
+  - menus that drop from their button;
+  - a shimmer of placeholder candles while bars load.
+- **Menus** (`components/menu.tsx`) are portalled, so a scrolling toolbar
+  cannot clip them. They take the focus, move with the arrows, and close on
+  Escape with the focus back on the button (tested).
 
 ## 5. What Phase 6 does not deliver
 

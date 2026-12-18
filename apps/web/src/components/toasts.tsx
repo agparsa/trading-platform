@@ -21,10 +21,12 @@ export function Toasts({
    * which is exactly what a toast must never cover.
    */
   /**
-   * `dock`: the desktop terminal's lower-left, over the watchlist and above the
-   * account strip. The lower-right corner there is the order ticket's Buy and
-   * Sell, which a toast covered every time an order filled — at exactly the
-   * moment a trader reaches for the next one.
+   * `dock`: the desktop terminal's lower-left, over the foot of the watchlist
+   * and just above the activity panel, however tall the trader has made it
+   * (`--tp-activity-h`, set by the terminal's grid). The lower-right corner is
+   * the order ticket's Buy and Sell, which a toast covered every time an order
+   * filled — at exactly the moment a trader reaches for the next one — and
+   * the activity panel is the positions the toast is about.
    */
   placement?: 'corner' | 'top' | 'dock';
 }) {
@@ -40,9 +42,12 @@ export function Toasts({
         placement === 'top'
           ? 'inset-x-3 top-16'
           : placement === 'dock'
-            ? 'bottom-16 start-16 w-64'
+            ? 'start-16 w-64'
             : 'bottom-3 end-3 w-80 max-w-[calc(100vw-1.5rem)]',
       )}
+      style={
+        placement === 'dock' ? { bottom: 'calc(var(--tp-activity-h, 16rem) + 0.75rem)' } : undefined
+      }
       data-testid="toasts"
     >
       {toasts.map((toast) => (
