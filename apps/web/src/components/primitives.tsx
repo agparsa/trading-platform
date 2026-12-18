@@ -211,9 +211,10 @@ export function Button({
     // The signal colour: the one action a panel exists for (apply, save).
     // Pressable fills darken on hover rather than fade: a fade would let the
     // page through and take the label below 4.5:1 on the day desk.
-    primary: 'bg-terminal-accent font-semibold text-terminal-bg hover:brightness-95',
-    long: 'bg-terminal-long text-terminal-bg hover:brightness-95',
-    short: 'bg-terminal-short text-terminal-bg hover:brightness-95',
+    primary:
+      'tp-btn tp-glow-accent bg-terminal-accent font-semibold text-terminal-bg hover:brightness-95',
+    long: 'tp-btn tp-glow-long bg-terminal-long text-terminal-bg hover:brightness-95',
+    short: 'tp-btn tp-glow-short bg-terminal-short text-terminal-bg hover:brightness-95',
     ghost: 'text-terminal-muted hover:text-terminal-text',
     danger: 'border border-terminal-short/40 text-terminal-short hover:bg-terminal-short/10',
   };

@@ -675,6 +675,50 @@ in colours, backgrounds, sizes, type, icons and motion.
   cannot clip them. They take the focus, move with the arrows, and close on
   Escape with the focus back on the button (tested).
 
+## 4g. Setting levels by dragging, and the chart's moments (18 Dec 2026)
+
+Asked for: press a position's line on the chart and drag it — down for the stop,
+up for the target — with livelier boxes and buttons, and motion when a trade
+opens and when a stop or a target is reached.
+
+- **Drag from the entry.** Press the position's entry line, or its chip, and
+  drag. Toward a loss sets the stop and toward a profit the target, as in
+  TradeLocker and MetaTrader (`kindFromEntryDrag` in `lib/chart-levels.ts`,
+  tested). For a BUY that is down for the stop and up for the target; for a
+  SELL it is the other way round. A press that does not move is a tap, and
+  opens the box of §4d as before. Letting go back on the entry sets nothing.
+- **What the drag says.** A tag follows the pointer: the level and its price,
+  what the position would make or lose there, and the R:R once both levels
+  exist, over a band from the entry in the level's colour. It uses the same
+  arithmetic as the line labels. A level the engine would refuse shows why, in
+  red, and is not sent. With the box open, the drag fills its field instead,
+  and Save sends it.
+- **Nothing is assumed.** The level is a `PATCH` to the position. The line
+  waits, dotted, until the server answers, and a refusal is said on the chart.
+- **Tags.** Stop and target tags carry a shield or a bullseye and land with a
+  small spring. A tag the one-click box would cover moves to the box's right,
+  so a stop the trader set is never hidden and never covers the box's prices.
+- **Chips.** The side is a solid segment (▲ BUY / ▼ SELL with the size), the
+  P&L sits on its own tint, and a new chip springs in.
+- **Buttons.** Buy, Sell, the send button and every primary action (`.tp-btn`)
+  have a highlight along the top, a glow in their own colour, a lift on hover,
+  a sheen that runs across once, and a press.
+- **Moments** (`lib/trade-effects.ts`, `chart/trade-effects-layer.tsx`), each
+  from the server's own frame, never from the client's guess:
+  - **opened** (`position.created`): a light runs along the entry and a ring
+    breathes out at the chart's edge;
+  - **target** (`position.closed`, reason `TAKE_PROFIT`): a green band, a ring
+    and sparks, and the result rising;
+  - **stop, trailing stop, stop-out**: a band in the result's colour and the
+    result jolting once;
+  - the same frame plays its sound and raises its toast. A partial close plays
+    no moment.
+- **Toasts** have an icon per tone (a tick that draws itself, i, !, ×), an edge
+  in the tone's colour, and the ten seconds running out along the foot. They
+  slide in from their own side.
+- **Reduced motion.** None of the moments are drawn; the toast says the same
+  in words. Springs, sheens and the time bar stand still.
+
 ## 5. What Phase 6 does not deliver
 
 Stated rather than stubbed. None of this is built:

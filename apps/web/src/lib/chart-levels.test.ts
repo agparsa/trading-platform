@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   LevelKind,
+  kindFromEntryDrag,
   levelIdentity,
   levelsFor,
   modificationFor,
@@ -137,6 +138,24 @@ describe('outcomeAt', () => {
   it('returns nothing rather than zero when it cannot be computed', () => {
     expect(outcomeAt(position(), undefined, '4580.00', 'USD')).toBeNull();
     expect(outcomeAt(position(), XAUUSD, 'not-a-price', 'USD')).toBeNull();
+  });
+});
+
+describe('kindFromEntryDrag', () => {
+  it('sets the stop on the losing side and the target on the winning side of a buy', () => {
+    expect(kindFromEntryDrag('BUY', '4583.72', 4575)).toBe(LevelKind.STOP_LOSS);
+    expect(kindFromEntryDrag('BUY', '4583.72', 4590)).toBe(LevelKind.TAKE_PROFIT);
+  });
+
+  it('turns it round for a sell, whose losses are above the entry', () => {
+    expect(kindFromEntryDrag('SELL', '4583.72', 4590)).toBe(LevelKind.STOP_LOSS);
+    expect(kindFromEntryDrag('SELL', '4583.72', 4575)).toBe(LevelKind.TAKE_PROFIT);
+  });
+
+  it('sets nothing back on the entry, or for a price that is not one', () => {
+    expect(kindFromEntryDrag('BUY', '4583.72', 4583.72)).toBeNull();
+    expect(kindFromEntryDrag('BUY', 'entry', 4575)).toBeNull();
+    expect(kindFromEntryDrag('SELL', '4583.72', Number.NaN)).toBeNull();
   });
 });
 

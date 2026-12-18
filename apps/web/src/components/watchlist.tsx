@@ -614,10 +614,10 @@ function RowTicket({
                 // put the short colour on its own tint at 4.2:1, which the
                 // terminal's accessibility audit refused.
                 className={cn(
-                  'flex-1 rounded px-1 py-1 text-caption font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                  'tp-btn flex-1 rounded px-1 py-1 text-caption font-medium disabled:cursor-not-allowed disabled:opacity-50',
                   side === 'BUY'
-                    ? 'bg-terminal-long text-terminal-bg hover:brightness-95'
-                    : 'bg-terminal-short text-terminal-bg hover:brightness-95',
+                    ? 'tp-glow-long bg-terminal-long text-terminal-bg hover:brightness-95'
+                    : 'tp-glow-short bg-terminal-short text-terminal-bg hover:brightness-95',
                 )}
               >
                 {t(side === 'BUY' ? 'wl.buy' : 'wl.sell')}

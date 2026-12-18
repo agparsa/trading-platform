@@ -231,6 +231,27 @@ export function priceFromDrag(
 }
 
 /**
+ * Which level a drag that starts on a position's entry line sets: the stop on
+ * the side that loses, the target on the side that makes money — below the
+ * entry for a buy, above it for a sell. `null` while the pointer is back on
+ * the entry itself, which sets nothing.
+ *
+ * Judged against the entry, as the trader sees the line they pressed; whether
+ * the level is then allowed against the market is `priceFromDrag`'s question,
+ * by the engine's own rule.
+ */
+export function kindFromEntryDrag(
+  side: 'BUY' | 'SELL',
+  entryPrice: string,
+  rawPrice: number,
+): typeof LevelKind.STOP_LOSS | typeof LevelKind.TAKE_PROFIT | null {
+  const entry = Number(entryPrice);
+  if (!Number.isFinite(entry) || !Number.isFinite(rawPrice) || rawPrice === entry) return null;
+  const below = rawPrice < entry;
+  return (side === 'BUY') === below ? LevelKind.STOP_LOSS : LevelKind.TAKE_PROFIT;
+}
+
+/**
  * The body of a `PATCH /positions/:id` that moves one level and nothing else.
  *
  * `undefined` for the untouched level rather than `null`: `null` is how the API

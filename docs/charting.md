@@ -66,6 +66,11 @@ TradingView's arrangement (`components/chart/`):
 Studies and drawings are **display only**. They are chart coordinates — JS
 numbers made at the rendering boundary — and never price an order.
 
+A position's line can be pressed and dragged to set its stop or its target —
+toward a loss for the stop, toward a profit for the target. Opening, a target
+and a stop each play a short moment over the chart, from the server's frame.
+See `uiux.md` §4g.
+
 What it still does not have is the depth of the licensed library: hundreds of
 studies with settings, a full drawing set, alerts on drawings, and
 order-from-chart beyond the levels this panel already drags. Those remain the

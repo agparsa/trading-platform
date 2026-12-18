@@ -13,6 +13,7 @@ import {
 } from './realtime-store';
 import { useToasts } from './toasts';
 import { soundFor, tradingToast } from './trading-toasts';
+import { tradeEffect, useTradeEffects } from './trade-effects';
 import { playTradeSound } from './trade-sounds';
 import { useLocale, useT } from './use-locale';
 
@@ -200,6 +201,10 @@ export function useSocket(
         // Keyed like the toast, so the order's answer and this frame are one sound.
         playTradeSound(soundFor(frame.event, frame.data), toast.id);
       }
+      // And its moment on the chart — an opening, a target, a stop — from the
+      // same frame, so the animation is never ahead of the server.
+      const moment = tradeEffect(frame.event, frame.data, Date.now());
+      if (moment !== null) useTradeEffects.getState().push(moment);
 
       switch (frame.event) {
         case 'quotes.updated':

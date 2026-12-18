@@ -922,7 +922,7 @@ export function OrderTicket({
             variant={side === 'BUY' ? 'long' : 'short'}
             disabled={!canSubmit}
             onClick={() => void submit()}
-            className="flex flex-col items-center gap-0.5 rounded-lg py-2.5 text-sm font-bold shadow-sm transition-[filter] active:brightness-90"
+            className="flex flex-col items-center gap-0.5 rounded-lg py-2.5 text-sm font-bold"
           >
             <span>
               {busy
@@ -1116,8 +1116,8 @@ function SideButton({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        'flex flex-col gap-1 rounded-lg border px-3 pb-4 pt-2 transition-all duration-150',
-        side === 'BUY' ? 'items-end text-end' : 'items-start text-start',
+        'tp-btn flex flex-col gap-1 rounded-lg border px-3 pb-4 pt-2',
+        side === 'BUY' ? 'tp-glow-long items-end text-end' : 'tp-glow-short items-start text-start',
         active
           ? side === 'BUY'
             ? 'border-terminal-long bg-terminal-long text-terminal-bg shadow-sm'

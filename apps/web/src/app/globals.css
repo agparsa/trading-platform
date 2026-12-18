@@ -676,3 +676,307 @@ input[type='checkbox'] {
     animation: none;
   }
 }
+
+/*
+ * Pressable fills — Buy, Sell, the send button, the primary action — with
+ * depth: a hairline of light along the top, a darker foot, a glow in their
+ * own colour and a lift on hover, a press when pushed, and a sheen that runs
+ * across once as the pointer arrives. Light and shade sit on the edges only,
+ * so the label's contrast is the fill's own.
+ */
+/* Placed in a layer so a button that is itself positioned keeps its place. */
+@layer components {
+  .tp-btn {
+    position: relative;
+    overflow: hidden;
+  }
+}
+.tp-btn {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    inset 0 -2px 0 rgb(0 0 0 / 0.12);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.2s ease,
+    filter 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+.tp-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    inset 0 -2px 0 rgb(0 0 0 / 0.12),
+    0 10px 22px -10px var(--tp-glow, rgb(0 0 0 / 0.4));
+}
+.tp-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+.tp-btn::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: -60%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.25), transparent);
+  transform: skewX(-18deg);
+  pointer-events: none;
+  opacity: 0;
+}
+.tp-btn:hover:not(:disabled)::after {
+  animation: tp-shine 0.8s ease-out;
+}
+@keyframes tp-shine {
+  from {
+    left: -60%;
+    opacity: 1;
+  }
+  to {
+    left: 130%;
+    opacity: 1;
+  }
+}
+.tp-glow-long {
+  --tp-glow: color-mix(in srgb, var(--color-terminal-long) 75%, transparent);
+}
+.tp-glow-short {
+  --tp-glow: color-mix(in srgb, var(--color-terminal-short) 75%, transparent);
+}
+.tp-glow-accent {
+  --tp-glow: color-mix(in srgb, var(--color-terminal-accent) 75%, transparent);
+}
+
+/* A chip or a tag on the chart arriving — a new position, a level just set: a small spring. */
+@keyframes tp-chip-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-50%) scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-50%) scale(1.06);
+  }
+  100% {
+    transform: translateY(-50%) scale(1);
+  }
+}
+.tp-chip-in {
+  animation: tp-chip-in 0.42s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+
+/* The zone a drag from the entry line is proposing, fading in under the tag. */
+@keyframes tp-zone-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.tp-zone-in {
+  animation: tp-zone-in 0.18s ease-out both;
+}
+
+/*
+ * The chart's moments, from the server's frames (lib/trade-effects.ts): a
+ * light along the entry line and a ring when a position opens; a band, sparks
+ * and the result rising when a target is reached; a band and the result
+ * jolting once when a stop is hit. Each element carries its colour as --fx.
+ * Nothing here is shown to anyone who asked for less motion — the toast
+ * says the same thing in words.
+ */
+.tp-fx {
+  position: absolute;
+  pointer-events: none;
+}
+@keyframes tp-fx-sweep {
+  0% {
+    transform: translateY(-50%) scaleX(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(-50%) scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-50%) scaleX(1);
+    opacity: 0;
+  }
+}
+.tp-fx-sweep {
+  height: 3px;
+  border-radius: 9999px;
+  transform-origin: right center;
+  background: linear-gradient(90deg, transparent, var(--fx) 70%, transparent);
+  box-shadow: 0 0 14px var(--fx);
+  animation: tp-fx-sweep 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+@keyframes tp-fx-ring {
+  from {
+    transform: translate(-50%, -50%) scale(0.3);
+    opacity: 0.9;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(2.8);
+    opacity: 0;
+  }
+}
+.tp-fx-ring {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 2px solid var(--fx);
+  animation: tp-fx-ring 1.3s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+.tp-fx-ring-late {
+  animation-delay: 0.2s;
+  opacity: 0;
+}
+@keyframes tp-fx-band {
+  0% {
+    opacity: 0;
+    transform: translateY(-50%) scaleY(0.3);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-50%) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-50%) scaleY(1.8);
+  }
+}
+.tp-fx-band {
+  height: 30px;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in srgb, var(--fx) 30%, transparent),
+    transparent
+  );
+  animation: tp-fx-band 1.5s ease-out forwards;
+}
+@keyframes tp-fx-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -30%) scale(0.7);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -80%) scale(1.06);
+  }
+  30% {
+    transform: translate(-50%, -85%) scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -210%) scale(1);
+  }
+}
+.tp-fx-rise {
+  animation: tp-fx-rise 2.3s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes tp-fx-jolt {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-57%, -50%) scale(1);
+  }
+  24% {
+    transform: translate(-43%, -50%);
+  }
+  34% {
+    transform: translate(-54%, -50%);
+  }
+  44% {
+    transform: translate(-47%, -50%);
+  }
+  54% {
+    transform: translate(-50%, -50%);
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -140%);
+  }
+}
+.tp-fx-jolt {
+  animation: tp-fx-jolt 2.3s ease-out forwards;
+}
+@keyframes tp-fx-spark {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.3);
+  }
+}
+.tp-fx-spark {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--fx);
+  box-shadow: 0 0 8px var(--fx);
+  animation: tp-fx-spark 0.95s cubic-bezier(0.1, 0.7, 0.3, 1) forwards;
+}
+
+/* A toast's time, running out along its foot. */
+@keyframes tp-toast-time {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.tp-toast-time {
+  transform-origin: left center;
+  animation: tp-toast-time linear forwards;
+}
+/* A toast's tick, drawing itself. */
+.tp-tick path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: tp-tick-draw 0.45s 0.12s ease-out forwards;
+}
+@keyframes tp-tick-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-btn,
+  .tp-btn:hover:not(:disabled),
+  .tp-btn:active:not(:disabled) {
+    transform: none;
+    transition: none;
+  }
+  .tp-btn:hover:not(:disabled)::after,
+  .tp-chip-in,
+  .tp-zone-in,
+  .tp-toast-time {
+    animation: none;
+  }
+  .tp-tick path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .tp-fx {
+    display: none;
+  }
+}

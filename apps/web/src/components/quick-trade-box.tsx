@@ -563,8 +563,8 @@ function SideButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'flex flex-col items-center gap-0.5 rounded-md px-2 py-1.5 text-center font-medium text-terminal-bg shadow-sm transition-[filter] hover:brightness-95 active:brightness-90 disabled:cursor-not-allowed disabled:opacity-50',
-        side === 'BUY' ? 'bg-terminal-long' : 'bg-terminal-short',
+        'tp-btn flex flex-col items-center gap-0.5 rounded-md px-2 py-1.5 text-center font-medium text-terminal-bg hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50',
+        side === 'BUY' ? 'tp-glow-long bg-terminal-long' : 'tp-glow-short bg-terminal-short',
         armed && 'ring-1 ring-terminal-warning/70',
       )}
       data-testid={`quick-trade-${side.toLowerCase()}`}

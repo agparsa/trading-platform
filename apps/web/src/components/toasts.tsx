@@ -51,20 +51,41 @@ export function Toasts({
       data-testid="toasts"
     >
       {toasts.map((toast) => (
-        <ToastCard key={toast.id} toast={toast} onDismiss={() => dismiss(toast.id)} />
+        <ToastCard
+          key={toast.id}
+          toast={toast}
+          placement={placement}
+          onDismiss={() => dismiss(toast.id)}
+        />
       ))}
     </div>
   );
 }
 
-const TONE: Record<Toast['tone'], string> = {
-  info: 'border-terminal-border bg-terminal-surface text-terminal-text',
-  success: 'border-terminal-long/50 bg-terminal-surface text-terminal-long',
-  warning: 'border-terminal-warning/50 bg-terminal-surface text-terminal-warning',
-  danger: 'border-terminal-short/50 bg-terminal-surface text-terminal-short',
+/** Each tone's colour: the edge, the disc behind its icon, and the time running out. */
+const TONE: Record<Toast['tone'], { fill: string; disc: string }> = {
+  info: { fill: 'bg-terminal-accent', disc: 'bg-terminal-accent/15 text-terminal-accent' },
+  success: { fill: 'bg-terminal-long', disc: 'bg-terminal-long/15 text-terminal-long' },
+  warning: { fill: 'bg-terminal-warning', disc: 'bg-terminal-warning/15 text-terminal-warning' },
+  danger: { fill: 'bg-terminal-short', disc: 'bg-terminal-short/15 text-terminal-short' },
 };
 
-function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }) {
+/** Where a toast comes in from: the side of the screen its strip sits on. */
+const ENTER_FROM: Record<'corner' | 'top' | 'dock', string> = {
+  corner: 'translate-x-3',
+  top: '-translate-y-2',
+  dock: '-translate-x-3',
+};
+
+function ToastCard({
+  toast,
+  placement,
+  onDismiss,
+}: {
+  toast: Toast;
+  placement: 'corner' | 'top' | 'dock';
+  onDismiss: () => void;
+}) {
   const t = useT();
   const [shown, setShown] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -79,41 +100,88 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  // A sticky toast is one the trader must actually acknowledge — a stop-out
+  // or a refusal, not a fill. Fading it away would be the platform deciding
+  // they had read it. Errors are sticky for the same reason.
+  const stays = toast.sticky || toast.tone === 'danger';
+
   useEffect(() => {
-    // A sticky toast is one the trader must actually acknowledge — a stop-out
-    // or a refusal, not a fill. Fading it away would be the platform deciding
-    // they had read it. Errors are sticky for the same reason.
-    if (toast.sticky || toast.tone === 'danger') return;
+    if (stays) return;
     setLeaving(false);
     // `at` changes when the same news replaces the toast: the ten seconds restart.
     const timer = setTimeout(leave, TOAST_TTL_MS);
     return () => clearTimeout(timer);
-  }, [toast.sticky, toast.tone, toast.id, toast.at, leave]);
+  }, [stays, toast.id, toast.at, leave]);
 
+  const tone = TONE[toast.tone];
   return (
     <div
       role={toast.tone === 'danger' ? 'alert' : 'status'}
       className={cn(
-        'pointer-events-auto rounded border px-3 py-2 shadow-lg shadow-black/30 transition-all duration-200 ease-out motion-reduce:transition-none',
-        shown && !leaving ? 'translate-y-0 opacity-100' : '-translate-y-1 opacity-0',
-        TONE[toast.tone],
+        'tp-float pointer-events-auto relative flex items-start gap-2.5 overflow-hidden rounded-lg border border-terminal-border bg-terminal-surface py-2.5 pe-2 ps-3 text-terminal-text transition-all duration-200 ease-out motion-reduce:transition-none',
+        shown && !leaving
+          ? 'translate-x-0 translate-y-0 opacity-100'
+          : `${ENTER_FROM[placement]} opacity-0`,
       )}
       data-testid="toast"
+      data-tone={toast.tone}
     >
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-caption font-medium">{toast.title}</p>
-        <button
-          type="button"
-          onClick={leave}
-          aria-label={t('toast.dismiss')}
-          className="shrink-0 text-caption leading-none text-terminal-muted transition-colors hover:text-terminal-text"
-        >
-          ×
-        </button>
+      <span aria-hidden className={cn('absolute inset-y-0 start-0 w-1', tone.fill)} />
+      <span
+        aria-hidden
+        className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-full', tone.disc)}
+      >
+        <ToneIcon tone={toast.tone} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-caption font-semibold leading-snug">{toast.title}</p>
+        {toast.body === undefined ? null : (
+          <p className="mt-0.5 text-label leading-relaxed text-terminal-muted">{toast.body}</p>
+        )}
       </div>
-      {toast.body === undefined ? null : (
-        <p className="mt-1 text-label leading-relaxed text-terminal-muted">{toast.body}</p>
+      <button
+        type="button"
+        onClick={leave}
+        aria-label={t('toast.dismiss')}
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-caption leading-none text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
+      >
+        ×
+      </button>
+      {stays ? null : (
+        // The ten seconds, running out along the foot. Keyed on `at`, so news
+        // that replaces the toast starts it again, as the timer does.
+        <span
+          key={toast.at}
+          aria-hidden
+          className={cn('tp-toast-time absolute inset-x-0 bottom-0 h-0.5 opacity-60', tone.fill)}
+          style={{ animationDuration: `${TOAST_TTL_MS}ms` }}
+        />
       )}
     </div>
+  );
+}
+
+/** A tick that draws itself, an i, an exclamation, a cross — one per tone. */
+function ToneIcon({ tone }: { tone: Toast['tone'] }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className={cn('h-3.5 w-3.5', tone === 'success' ? 'tp-tick' : null)}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {tone === 'success' ? (
+        <path d="m3.5 8.5 3 3 6-7" />
+      ) : tone === 'info' ? (
+        <path d="M8 7.5v4.5M8 4.2v.1" />
+      ) : tone === 'warning' ? (
+        <path d="M8 3.5v5.2M8 11.8v.1" />
+      ) : (
+        <path d="m4.5 4.5 7 7m0-7-7 7" />
+      )}
+    </svg>
   );
 }

@@ -53,6 +53,7 @@ import {
   editErrors,
   editFrom,
   halfVolume,
+  kindFromEntryDrag,
   levelsFor,
   riskReward,
   showsSimulatedBars,
@@ -108,6 +109,7 @@ import { DrawToolbar, type PointerTool } from './chart/draw-toolbar';
 import { RangeBar } from './chart/range-bar';
 import { ChartLegend, type LegendBar, type LegendStudy } from './chart/chart-legend';
 import { DrawingsPrimitive, type Measure } from './chart/drawings-primitive';
+import { TradeEffectsLayer } from './chart/trade-effects-layer';
 
 /**
  * Price history, as a trading platform's chart workspace.
@@ -402,7 +404,7 @@ export function ChartPanel({
                   </span>
                   <button
                     type="button"
-                    className="rounded-md bg-terminal-short px-2.5 py-1 font-semibold text-terminal-bg hover:brightness-95"
+                    className="tp-btn tp-glow-short rounded-md bg-terminal-short px-2.5 py-1 font-semibold text-terminal-bg hover:brightness-95"
                     onClick={() => {
                       commitDrawings([]);
                       setConfirmClear(false);
@@ -1296,7 +1298,7 @@ function Candles({
     // The preview, drawn beside the real one rather than instead of it, so the
     // trader can see both where the stop is and where they are proposing to put
     // it.
-    if (drag !== null) {
+    if (drag !== null && drag.level.kind !== LevelKind.ENTRY) {
       const position = drag.level.positionId === null ? undefined : byId[drag.level.positionId];
       const proposed =
         position === undefined || drag.level.kind === LevelKind.PENDING
@@ -1309,16 +1311,28 @@ function Candles({
         position === undefined || drag.level.kind === LevelKind.PENDING
           ? null
           : riskReward(position, spec, drag.level.kind, drag.price, currency);
+      // A position's stop or target is described by the drag tag drawn over
+      // the chart (`DragTag`); the canvas line keeps only its axis price. A
+      // resting order's move keeps its words on the line.
+      const described = drag.level.kind !== LevelKind.PENDING && position !== undefined;
       linesRef.current.set(
         'preview',
         series.createPriceLine({
           price: Number(drag.price),
-          color: drag.error === null ? palette.pending : palette.down,
+          color:
+            drag.error !== null
+              ? palette.down
+              : drag.level.kind === LevelKind.TAKE_PROFIT
+                ? palette.profit
+                : drag.level.kind === LevelKind.STOP_LOSS
+                  ? palette.stop
+                  : palette.pending,
           lineWidth: 2,
           lineStyle: LineStyle.LargeDashed,
           axisLabelVisible: true,
-          title:
-            drag.error !== null
+          title: described
+            ? ''
+            : drag.error !== null
               ? drag.error
               : [
                   `→ ${drag.price}`,
@@ -1431,6 +1445,32 @@ function Candles({
     [levels],
   );
 
+  /** The position whose entry line is under the pointer, if any. */
+  const entryUnder = useCallback(
+    (offsetY: number, radius: number = GRAB_RADIUS_PX): PositionRow | null => {
+      const series = seriesRef.current;
+      if (series === null) return null;
+      let nearest: { position: PositionRow; distance: number } | null = null;
+      for (const level of levels) {
+        if (level.kind !== LevelKind.ENTRY || level.positionId === null) continue;
+        const position = byId[level.positionId];
+        const y = series.priceToCoordinate(Number(level.price));
+        if (position === undefined || y === null) continue;
+        const distance = Math.abs(y - offsetY);
+        if (distance <= radius && (nearest === null || distance < nearest.distance)) {
+          nearest = { position, distance };
+        }
+      }
+      return nearest?.position ?? null;
+    },
+    [levels, byId],
+  );
+
+  /** Set by the pointer handling below, for a chip to start the same drag from itself. */
+  const entryDragRef = useRef<((position: PositionRow, event: React.PointerEvent) => void) | null>(
+    null,
+  );
+
   useEffect(() => {
     const container = containerRef.current;
     if (container === null) return;
@@ -1452,35 +1492,54 @@ function Candles({
       return value === null || value === undefined ? null : Number(value);
     };
 
+    /**
+     * A press on a position's entry line — or on its chip — and a drag from it
+     * sets a level, as TradeLocker and MetaTrader do: toward a loss sets the
+     * stop, toward a profit the target (`kindFromEntryDrag`). A press that
+     * does not move is a tap, and opens the position's editor as before.
+     */
+    const beginEntryDrag = (position: PositionRow, clientY: number, pointerId: number) => {
+      container.setPointerCapture(pointerId);
+      chartRef.current?.applyOptions({ handleScroll: false, handleScale: false });
+      setRefusal(null);
+      setDrag({
+        key: `from-entry:${position.id}`,
+        level: {
+          positionId: position.id,
+          orderId: null,
+          kind: LevelKind.ENTRY,
+          price: position.entryPrice,
+          draggable: true,
+          trailing: false,
+          title: '',
+        },
+        price: position.entryPrice,
+        error: null,
+        fromEntry: { startY: clientY - container.getBoundingClientRect().top, moved: false },
+      });
+    };
+    entryDragRef.current = (position, event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      beginEntryDrag(position, event.clientY, event.pointerId);
+    };
+
     const onPointerDown = (event: PointerEvent) => {
       // A fingertip is not a cursor: a line six pixels tall is a target a
       // finger mostly misses, and a missed grab pans the chart instead.
-      const level = levelUnder(
-        yIn(event),
-        event.pointerType === 'touch' ? TOUCH_GRAB_RADIUS_PX : GRAB_RADIUS_PX,
-      );
+      const radius = event.pointerType === 'touch' ? TOUCH_GRAB_RADIUS_PX : GRAB_RADIUS_PX;
+      const level = levelUnder(yIn(event), radius);
       if (level === null) {
-        // A tap on a position's entry line opens its editor; a tap anywhere
-        // else closes an editor with nothing unsaved in it.
-        const y = yIn(event);
-        const series = seriesRef.current;
-        const radius = event.pointerType === 'touch' ? TOUCH_GRAB_RADIUS_PX : GRAB_RADIUS_PX;
-        const entry =
-          series === null
-            ? undefined
-            : levels.find((candidate) => {
-                if (candidate.kind !== LevelKind.ENTRY || candidate.positionId === null) {
-                  return false;
-                }
-                const at = series.priceToCoordinate(Number(candidate.price));
-                return at !== null && Math.abs(at - y) <= radius;
-              });
-        const position =
-          entry === undefined || entry.positionId === null ? undefined : byId[entry.positionId];
-        if (position !== undefined) {
-          openEditor(position);
+        const position = entryUnder(yIn(event), radius);
+        if (position !== undefined && position !== null) {
+          // Stops the chart panning under the press, as for a level.
+          event.preventDefault();
+          event.stopPropagation();
+          beginEntryDrag(position, event.clientY, event.pointerId);
           return;
         }
+        // A tap anywhere else closes an editor with nothing unsaved in it.
         if (editRef.current.editing !== null && !editRef.current.dirty) setEditing(null);
         return;
       }
@@ -1502,11 +1561,51 @@ function Candles({
     const onPointerMove = (event: PointerEvent) => {
       const current = dragRef.current;
       if (current === null) {
-        container.style.cursor = levelUnder(yIn(event)) === null ? '' : 'ns-resize';
+        const y = yIn(event);
+        container.style.cursor =
+          levelUnder(y) === null && entryUnder(y) === null ? '' : 'ns-resize';
         return;
       }
       const raw = priceAt(yIn(event));
       if (raw === null) return;
+
+      if (current.fromEntry !== undefined) {
+        const moved =
+          current.fromEntry.moved ||
+          Math.abs(yIn(event) - current.fromEntry.startY) >= ENTRY_DRAG_THRESHOLD_PX;
+        if (!moved) return;
+        const position =
+          current.level.positionId === null ? undefined : byId[current.level.positionId];
+        if (position === undefined) return;
+        const kind = kindFromEntryDrag(position.side, position.entryPrice, raw);
+        const fromEntry = { ...current.fromEntry, moved: true };
+        if (kind === null) {
+          setDrag({
+            ...current,
+            fromEntry,
+            level: { ...current.level, kind: LevelKind.ENTRY },
+            price: position.entryPrice,
+            error: null,
+          });
+          return;
+        }
+        const outcome = priceFromDrag(
+          spec,
+          position,
+          kind,
+          raw,
+          quote?.bid ?? position.currentPrice,
+        );
+        setDrag({
+          ...current,
+          fromEntry,
+          key: levelIdentity({ ...current.level, kind }),
+          level: { ...current.level, kind, title: kind === LevelKind.STOP_LOSS ? 'SL' : 'TP' },
+          price: outcome.price,
+          error: outcome.error,
+        });
+        return;
+      }
 
       if (current.level.kind === LevelKind.PENDING) {
         const order =
@@ -1539,13 +1638,26 @@ function Candles({
       if (current === null) return;
       setDrag(null);
 
+      if (current.fromEntry !== undefined) {
+        const position =
+          current.level.positionId === null ? undefined : byId[current.level.positionId];
+        if (position === undefined) return;
+        // A tap: the editor, as a tap on the line always opened it.
+        if (!current.fromEntry.moved) {
+          openEditor(position);
+          return;
+        }
+        // Let go back on the entry: nothing to set.
+        if (current.level.kind === LevelKind.ENTRY) return;
+      }
+
       if (current.error !== null) {
         setRefusal(current.error);
         return;
       }
       // Unmoved is nothing to send — a draft too: a tap that lands on its
       // line is not a decision to place it there. Its panel button is.
-      if (current.price === current.level.price) return;
+      if (current.price === current.level.price && current.fromEntry === undefined) return;
 
       // A line of the position being edited moves the editor's field, not
       // the position: Save sends it, with the other field, in one request.
@@ -1573,7 +1685,18 @@ function Candles({
       container.removeEventListener('pointerup', endDrag);
       container.removeEventListener('pointercancel', endDrag);
     };
-  }, [levelUnder, hasTarget, byId, ordersById, spec, quote, submitLevel, levels, openEditor]);
+  }, [
+    levelUnder,
+    entryUnder,
+    hasTarget,
+    byId,
+    ordersById,
+    spec,
+    quote,
+    submitLevel,
+    levels,
+    openEditor,
+  ]);
 
   /**
    * The drawing tools' own pointer handling.
@@ -1752,6 +1875,25 @@ function Candles({
         editingId={editedPosition?.id ?? null}
         onOpen={openEditor}
         onAnchor={setAnchor}
+        onDragStart={(position, event) => entryDragRef.current?.(position, event)}
+      />
+      {drag !== null &&
+      drag.level.positionId !== null &&
+      (drag.level.kind === LevelKind.STOP_LOSS || drag.level.kind === LevelKind.TAKE_PROFIT) ? (
+        <DragTag
+          chartRef={chartRef}
+          seriesRef={seriesRef}
+          drag={drag}
+          position={byId[drag.level.positionId]}
+          spec={spec}
+          currency={currency}
+        />
+      ) : null}
+      <TradeEffectsLayer
+        chartRef={chartRef}
+        seriesRef={seriesRef}
+        symbol={spec.code}
+        currency={currency}
       />
       {editedPosition === undefined || edit === null ? null : (
         <LevelEditor
@@ -1781,6 +1923,126 @@ function Candles({
   );
 }
 
+/**
+ * What a drag on the chart is proposing, said where the pointer is: the
+ * level and its price, what the position would make or lose there, and the
+ * reward-to-risk once both levels are set — over a band from the entry to
+ * the level in its own colour, red for a stop, green for a target. A level
+ * the engine would refuse says why instead, in red, and is not sent.
+ *
+ * The same arithmetic as the line labels (`outcomeAt`, `riskReward`), so the
+ * tag and the line can never disagree. Pointer events pass through.
+ */
+function DragTag({
+  chartRef,
+  seriesRef,
+  drag,
+  position,
+  spec,
+  currency,
+}: {
+  chartRef: React.RefObject<IChartApi | null>;
+  seriesRef: React.RefObject<ISeriesApi<'Candlestick'> | null>;
+  drag: DragState;
+  position: PositionRow | undefined;
+  spec: SymbolRow;
+  currency: string;
+}) {
+  const layerRef = useRef<HTMLDivElement>(null);
+  const series = seriesRef.current;
+  const chart = chartRef.current;
+  if (series === null || chart === null || position === undefined) return null;
+  const y = series.priceToCoordinate(Number(drag.price));
+  if (y === null) return null;
+  const entryY = series.priceToCoordinate(Number(position.entryPrice));
+  const scale = chart.priceScale('right').width();
+  const target = drag.level.kind === LevelKind.TAKE_PROFIT;
+  const refused = drag.error !== null;
+  const outcome = refused ? null : outcomeAt(position, spec, drag.price, currency);
+  const shape = refused ? null : riskReward(position, spec, drag.level.kind, drag.price, currency);
+  const left = tagLeft(layerRef.current, y);
+  // Two layers: the band under the floating quick-trade box (z-20), the tag
+  // over it — a proposal the trader cannot read is not one they can judge.
+  return (
+    <>
+      {entryY === null ? null : (
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-[15] overflow-hidden">
+          <div
+            className={cn(
+              'tp-zone-in absolute left-0 border-y border-dashed',
+              refused
+                ? 'border-terminal-short/40 bg-terminal-short/5'
+                : target
+                  ? 'border-terminal-profit/40 bg-terminal-profit/10'
+                  : 'border-terminal-short/40 bg-terminal-short/10',
+            )}
+            style={{ top: Math.min(y, entryY), height: Math.abs(y - entryY), right: scale }}
+          />
+        </div>
+      )}
+      <div
+        ref={layerRef}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 z-[26] overflow-hidden"
+        data-testid="drag-tag"
+        data-kind={drag.level.kind}
+      >
+        <div
+          className={cn(
+            'tp-float absolute flex max-w-[calc(100%-6rem)] items-center gap-1.5 whitespace-nowrap rounded-full py-1 pe-1 ps-1.5 text-caption font-semibold text-terminal-bg',
+            refused ? 'bg-terminal-short' : target ? 'bg-terminal-profit' : 'bg-terminal-short',
+          )}
+          style={{ top: y, left, transform: 'translateY(-50%)' }}
+        >
+          <LevelGlyph kind={drag.level.kind} />
+          <span className={cn('min-w-0 truncate', refused ? 'pe-2' : 'numeric')}>
+            {refused ? drag.error : `${target ? 'TP' : 'SL'} ${drag.price}`}
+          </span>
+          {outcome === null ? null : (
+            <span className="numeric rounded-full bg-terminal-bg/20 px-2 py-0.5">
+              {signedMoney(outcome, currency)}
+            </span>
+          )}
+          {shape === null ? null : (
+            <span className="numeric rounded-full bg-terminal-bg/20 px-2 py-0.5">
+              R:R {shape.ratio}
+            </span>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** A stop's shield or a target's bullseye, in a small disc on its tag. */
+function LevelGlyph({ kind }: { kind: LevelKind }) {
+  return (
+    <span
+      aria-hidden
+      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-terminal-bg/25"
+    >
+      <svg
+        viewBox="0 0 12 12"
+        className="h-2.5 w-2.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {kind === LevelKind.TAKE_PROFIT ? (
+          <>
+            <circle cx="6" cy="6" r="4.2" />
+            <circle cx="6" cy="6" r="1.4" fill="currentColor" stroke="none" />
+          </>
+        ) : (
+          <path d="M6 1.3 10 3v3c0 2.4-1.7 4-4 4.7C3.7 10 2 8.4 2 6V3Z" />
+        )}
+      </svg>
+    </span>
+  );
+}
+
 /** A position chip's place on the chart: its centre line, and its gap from the right edge. */
 interface ChipAnchor {
   y: number;
@@ -1792,7 +2054,16 @@ interface DragState {
   level: ChartLevel;
   price: string;
   error: string | null;
+  /**
+   * Set for a drag that began on a position's entry line (or its chip): the
+   * level it sets is decided by which side of the entry the pointer is on,
+   * and a press that never moves is a tap, which opens the editor instead.
+   */
+  fromEntry?: { startY: number; moved: boolean };
 }
+
+/** A press on the entry line becomes a drag past this many pixels; less is a tap. */
+const ENTRY_DRAG_THRESHOLD_PX = 4;
 
 /** Within this many pixels counts as grabbing the line. A 1px target is unusable. */
 const GRAB_RADIUS_PX = 6;
@@ -1955,10 +2226,12 @@ function LevelTags({
   const numbers = useMemo(() => positionNumbers(Object.values(positions)), [positions]);
   /** Bands only for a lone trade: several overlapping bands say nothing. */
   const banded = Object.keys(numbers).length === 0;
-  const [places, setPlaces] = useState<{ y: Record<string, number | null>; scale: number }>({
-    y: {},
-    scale: 0,
-  });
+  const [places, setPlaces] = useState<{
+    y: Record<string, number | null>;
+    x: Record<string, number>;
+    scale: number;
+  }>({ y: {}, x: {}, scale: 0 });
+  const layerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const series = seriesRef.current;
@@ -1977,8 +2250,12 @@ function LevelTags({
       const tags: Record<string, number | null> = {};
       for (const level of tagged) tags[levelIdentity(level)] = y[levelIdentity(level)] ?? null;
       const stacked = stackChips(tags, TAG_GAP_PX);
-      for (const [id, at] of Object.entries(stacked)) y[`tag:${id}`] = at;
-      const next = { y, scale: chart.priceScale('right').width() };
+      const x: Record<string, number> = {};
+      for (const [id, at] of Object.entries(stacked)) {
+        y[`tag:${id}`] = at;
+        if (at !== null) x[id] = tagLeft(layerRef.current, at);
+      }
+      const next = { y, x, scale: chart.priceScale('right').width() };
       setPlaces((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
     };
     const frame = requestAnimationFrame(place);
@@ -1995,28 +2272,32 @@ function LevelTags({
   }, [chartRef, seriesRef, tagged, positions, revision]);
 
   if (tagged.length === 0) return null;
+  const rows = tagged.flatMap((level) => {
+    const id = levelIdentity(level);
+    const y = places.y[id];
+    if (y === null || y === undefined) return [];
+    const position = level.positionId === null ? undefined : positions[level.positionId];
+    const entryY = position === undefined ? undefined : places.y[`entry:${position.id}`];
+    const outcome =
+      position === undefined ? null : outcomeAt(position, spec, level.price, currency);
+    const left = places.x[id] ?? TAG_LEFT_PX;
+    return [{ id, level, y, at: places.y[`tag:${id}`] ?? y, left, entryY, outcome }];
+  });
+  // Two layers, as for a drag: the bands under the floating quick-trade box,
+  // the tags over it — a stop the trader has set is never hidden behind it.
   return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-0 z-[5] overflow-hidden"
-      data-testid="level-tags"
-    >
-      {tagged.map((level) => {
-        const id = levelIdentity(level);
-        const y = places.y[id];
-        if (y === null || y === undefined) return null;
-        const position = level.positionId === null ? undefined : positions[level.positionId];
-        const entryY = position === undefined ? undefined : places.y[`entry:${position.id}`];
-        const outcome =
-          position === undefined ? null : outcomeAt(position, spec, level.price, currency);
-        const target = level.kind === LevelKind.TAKE_PROFIT;
-        return (
-          <Fragment key={id}>
-            {!banded || entryY === null || entryY === undefined ? null : (
+    <>
+      {banded ? (
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-[5] overflow-hidden">
+          {rows.map(({ id, level, y, entryY }) =>
+            entryY === null || entryY === undefined ? null : (
               <div
+                key={id}
                 className={cn(
                   'absolute left-0',
-                  target ? 'bg-terminal-profit/[0.07]' : 'bg-terminal-short/[0.07]',
+                  level.kind === LevelKind.TAKE_PROFIT
+                    ? 'bg-terminal-profit/[0.07]'
+                    : 'bg-terminal-short/[0.07]',
                 )}
                 style={{
                   top: Math.min(y, entryY),
@@ -2024,45 +2305,59 @@ function LevelTags({
                   right: places.scale,
                 }}
               />
-            )}
-            {Math.abs((places.y[`tag:${id}`] ?? y) - y) < 1 ? null : (
+            ),
+          )}
+        </div>
+      ) : null}
+      <div
+        ref={layerRef}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 z-[21] overflow-hidden"
+        data-testid="level-tags"
+      >
+        {rows.map(({ id, level, y, at, left, outcome }) => {
+          const target = level.kind === LevelKind.TAKE_PROFIT;
+          return (
+            <Fragment key={id}>
+              {Math.abs(at - y) < 1 ? null : (
+                <div
+                  className={cn(
+                    'absolute w-px',
+                    target ? 'bg-terminal-profit' : 'bg-terminal-short',
+                  )}
+                  style={{ top: Math.min(y, at), height: Math.abs(at - y), left }}
+                />
+              )}
               <div
                 className={cn(
-                  'absolute left-2 w-px',
-                  target ? 'bg-terminal-profit' : 'bg-terminal-short',
+                  'tp-chip-in absolute flex items-center gap-1.5 whitespace-nowrap rounded-full py-0.5 pe-1 ps-1 text-caption font-semibold text-terminal-bg',
+                  target
+                    ? 'bg-terminal-profit shadow-[0_6px_16px_-6px_var(--color-terminal-profit)]'
+                    : 'bg-terminal-short shadow-[0_6px_16px_-6px_var(--color-terminal-short)]',
+                  level.draft === true && 'opacity-70 ring-1 ring-terminal-text/40',
                 )}
-                style={{
-                  top: Math.min(y, places.y[`tag:${id}`] ?? y),
-                  height: Math.abs((places.y[`tag:${id}`] ?? y) - y),
-                }}
-              />
-            )}
-            <div
-              className={cn(
-                'absolute left-2 flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-caption font-medium text-terminal-bg shadow-md',
-                target ? 'bg-terminal-profit' : 'bg-terminal-short',
-                level.draft === true && 'opacity-70 ring-1 ring-terminal-text/40',
-              )}
-              style={{ top: places.y[`tag:${id}`] ?? y, transform: 'translateY(-50%)' }}
-              data-testid="level-tag"
-              data-kind={level.kind}
-            >
-              <span className="numeric">
-                {level.positionId !== null && numbers[level.positionId] !== undefined
-                  ? `#${numbers[level.positionId]} `
-                  : ''}
-                {level.title}
-              </span>
-              {outcome === null ? null : (
-                <span className="numeric rounded-full bg-terminal-bg/20 px-1.5">
-                  {signedMoney(outcome, currency)}
+                style={{ top: at, left, transform: 'translateY(-50%)' }}
+                data-testid="level-tag"
+                data-kind={level.kind}
+              >
+                <LevelGlyph kind={level.kind} />
+                <span className="numeric">
+                  {level.positionId !== null && numbers[level.positionId] !== undefined
+                    ? `#${numbers[level.positionId]} `
+                    : ''}
+                  {level.title}
                 </span>
-              )}
-            </div>
-          </Fragment>
-        );
-      })}
-    </div>
+                {outcome === null ? null : (
+                  <span className="numeric rounded-full bg-terminal-bg/20 px-1.5">
+                    {signedMoney(outcome, currency)}
+                  </span>
+                )}
+              </div>
+            </Fragment>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
@@ -2087,9 +2382,12 @@ function PositionChips({
   editingId,
   onOpen,
   onAnchor,
+  onDragStart,
 }: {
   /** Where the edited position's chip sits, for the editor to open beside it. */
   onAnchor: (anchor: ChipAnchor | null) => void;
+  /** A press on the chip: the start of a drag that sets a level, or a tap. */
+  onDragStart: (position: PositionRow, event: React.PointerEvent) => void;
   /** Changes when the bars do, so the chips follow the rescaled axis. */
   revision: unknown;
   chartRef: React.RefObject<IChartApi | null>;
@@ -2175,8 +2473,10 @@ function PositionChips({
             )}
             <div
               className={cn(
-                'pointer-events-auto absolute flex items-stretch overflow-hidden rounded border bg-terminal-surface text-caption shadow',
-                editingId === position.id ? 'border-terminal-accent' : 'border-terminal-border',
+                'tp-chip-in pointer-events-auto absolute flex items-stretch rounded-full border bg-terminal-surface text-caption shadow-md transition-shadow duration-200 hover:shadow-lg',
+                editingId === position.id
+                  ? 'border-terminal-accent ring-2 ring-terminal-accent/25'
+                  : 'border-terminal-border',
               )}
               style={{ top: y, right: scale + 8, transform: 'translateY(-50%)' }}
               data-testid="position-chip"
@@ -2184,25 +2484,39 @@ function PositionChips({
             >
               <button
                 type="button"
-                className="flex items-stretch"
+                className="flex cursor-grab touch-none items-stretch rounded-s-full active:cursor-grabbing"
                 aria-expanded={editingId === position.id}
+                title={t('chart.dragHint')}
+                onPointerDown={(event) => onDragStart(position, event)}
                 onClick={() => onOpen(position)}
                 data-testid="position-chip-toggle"
               >
                 <span
                   className={cn(
-                    'numeric px-2 py-1 font-medium',
-                    position.side === 'BUY' ? 'text-terminal-long' : 'text-terminal-short',
+                    'numeric flex items-center gap-1 rounded-s-full py-1 pe-2 ps-2.5 font-bold text-terminal-bg',
+                    position.side === 'BUY' ? 'bg-terminal-long' : 'bg-terminal-short',
                   )}
                 >
+                  <svg aria-hidden viewBox="0 0 10 10" className="h-2.5 w-2.5" fill="currentColor">
+                    <path d={position.side === 'BUY' ? 'M5 1.5 9 8H1Z' : 'M5 8.5 1 2h8Z'} />
+                  </svg>
                   {numbers[position.id] === undefined ? '' : `#${numbers[position.id]} `}
                   {position.volume}
                 </span>
-                <span className="border-s border-terminal-border px-1 py-1">
+                <span
+                  className={cn(
+                    'flex items-center px-1',
+                    floating === null || Number(floating) === 0
+                      ? null
+                      : floating.startsWith('-')
+                        ? 'bg-terminal-short/10'
+                        : 'bg-terminal-long/10',
+                  )}
+                >
                   <PnlValue
                     value={floating}
                     currency={currency}
-                    className="px-1 font-medium"
+                    className="px-1 font-semibold"
                     testId="position-chip-pnl"
                   />
                 </span>
@@ -2215,7 +2529,7 @@ function PositionChips({
               </button>
               {waiting ? (
                 <span
-                  className="border-s border-terminal-border px-2 py-1 text-terminal-muted"
+                  className="rounded-e-full border-s border-terminal-border py-1 pe-2.5 ps-2 text-terminal-muted"
                   role="status"
                 >
                   {t('chart.closing')}
@@ -2234,7 +2548,7 @@ function PositionChips({
                   </button>
                   <button
                     type="button"
-                    className="border-s border-terminal-border px-2 text-terminal-muted"
+                    className="rounded-e-full border-s border-terminal-border pe-2.5 ps-2 text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
                     onClick={() => setAsking(null)}
                   >
                     {t('wallet.cancel')}
@@ -2243,7 +2557,7 @@ function PositionChips({
               ) : (
                 <button
                   type="button"
-                  className="border-s border-terminal-border px-2 text-terminal-muted hover:text-terminal-short"
+                  className="rounded-e-full border-s border-terminal-border px-2.5 text-terminal-muted transition-colors hover:bg-terminal-short/10 hover:text-terminal-short"
                   aria-label={t('chart.closePosition', {
                     volume: position.volume,
                     symbol: position.symbol,
@@ -2630,7 +2944,7 @@ function LevelEditor({
         <span className="flex-1" />
         <button
           type="button"
-          className="rounded px-3 py-1 font-semibold transition-colors enabled:bg-terminal-accent enabled:text-terminal-bg enabled:hover:brightness-95 disabled:bg-terminal-raised disabled:text-terminal-muted"
+          className="tp-btn tp-glow-accent rounded-md px-3 py-1 font-semibold enabled:bg-terminal-accent enabled:text-terminal-bg enabled:hover:brightness-95 disabled:bg-terminal-raised disabled:text-terminal-muted"
           onClick={save}
           disabled={!dirty || invalid || saving}
           data-testid="sltp-save"
@@ -2646,3 +2960,32 @@ function LevelEditor({
 const CHIP_GAP_PX = 28;
 /** Tags on stops and targets are shorter than chips. */
 const TAG_GAP_PX = 24;
+/** A tag's usual place: the chart's left edge, `left-2`. */
+const TAG_LEFT_PX = 8;
+/** About the widest a tag gets — `#2 SL 4583.26 −$13.05` — for judging overlap. */
+const TAG_REACH_PX = 200;
+
+/**
+ * Where a tag at height `y` can sit at the chart's left without the floating
+ * quick-trade box — or its collapsed pill — covering it: its usual place, or
+ * just past the box's right edge when the box is over that spot. A stop the
+ * trader has set, or is setting, is never drawn behind the box, and never
+ * drawn over its prices either.
+ *
+ * `layer` is an overlay drawn over the chart; the box is drawn beside the
+ * chart, in the panel that holds both.
+ */
+function tagLeft(layer: HTMLElement | null, y: number): number {
+  const box = layer?.parentElement?.parentElement?.querySelector<HTMLElement>(
+    '[data-testid="quick-trade-box"], [data-testid="quick-trade-show"]',
+  );
+  if (layer === null || box === null || box === undefined) return TAG_LEFT_PX;
+  const origin = layer.getBoundingClientRect();
+  const cover = box.getBoundingClientRect();
+  const half = TAG_GAP_PX / 2;
+  const covered =
+    y + half >= cover.top - origin.top &&
+    y - half <= cover.bottom - origin.top &&
+    cover.left - origin.left <= TAG_LEFT_PX + TAG_REACH_PX;
+  return covered ? Math.round(cover.right - origin.left) + TAG_LEFT_PX : TAG_LEFT_PX;
+}
