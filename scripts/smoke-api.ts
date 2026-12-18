@@ -1645,6 +1645,10 @@ const checks: Check[] = [
 
         // And a trader reaches none of it.
         await prisma.user.update({ where: { id: user.id }, data: { role: 'USER' } });
+        // The API holds a signed-in user's role for three seconds (AUTH_USER_TTL_MS in
+        // bearer-auth.guard.ts), and a role written straight to the database clears
+        // nothing, so wait the window out before relying on the new role.
+        await sleep(3_500);
         const asTrader = await fetch(`${BASE}/api/v1/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1878,6 +1882,10 @@ const checks: Check[] = [
         }
 
         await prisma.user.update({ where: { id: admin.id }, data: { role: 'USER' } });
+        // The API holds a signed-in user's role for three seconds (AUTH_USER_TTL_MS in
+        // bearer-auth.guard.ts), and a role written straight to the database clears
+        // nothing, so wait the window out before relying on the new role.
+        await sleep(3_500);
         const refused = await fetch(`${BASE}/api/v1/admin/invites`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
