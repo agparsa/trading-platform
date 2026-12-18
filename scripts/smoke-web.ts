@@ -2087,6 +2087,10 @@ async function main(): Promise<void> {
         await box.getByTestId('quick-trade-arm').click();
         await box.getByTestId('quick-trade-arm-yes').click();
         // A stop and a target in points from the fill, sent with the order.
+        // The levels fold away until asked for; open them first.
+        if (!(await box.getByTestId('quick-trade-sl').isVisible())) {
+          await box.getByTestId('quick-trade-levels').click();
+        }
         await box.getByTestId('quick-trade-sl').fill('500');
         await box.getByTestId('quick-trade-tp').fill('1000');
         await screenshot(page, 'terminal quick trade armed');

@@ -3,7 +3,6 @@
 import { useSoundSync } from '@/lib/use-sound-sync';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import Link from 'next/link';
 import { useSession } from '@/lib/session';
 import { useSocket } from '@/lib/use-socket';
 import { useRealtime } from '@/lib/realtime-store';
@@ -343,12 +342,6 @@ export function Terminal() {
             oneClickAllowed={oneClickAllowed}
           />
           <SecuritySettings />
-          <Link
-            href="/status"
-            className="text-caption text-terminal-muted transition-colors hover:text-terminal-text"
-          >
-            {t('terminal.buildStatus')}
-          </Link>
           <span className="hidden text-caption text-terminal-muted 2xl:inline">
             {user?.email ?? ''}
           </span>
@@ -372,7 +365,7 @@ export function Terminal() {
           </Panel>
 
           <div className="order-1 flex min-h-[32rem] flex-col gap-px lg:order-none lg:min-h-0">
-            <Panel className={`${pane} min-h-[240px] flex-[3]`} bodyClassName="overflow-hidden">
+            <Panel className={`${pane} min-h-[240px] flex-[5]`} bodyClassName="overflow-hidden">
               <ChartPanel
                 symbol={activeSymbol}
                 resolution={resolution}
@@ -401,7 +394,7 @@ export function Terminal() {
             </Panel>
 
             <Panel
-              className={`${pane} min-h-[180px] flex-[2]`}
+              className={`${pane} min-h-[180px] flex-[3]`}
               title={t('terminal.activity')}
               actions={
                 <Tabs<BottomTab>
@@ -507,7 +500,7 @@ export function Terminal() {
         <ShortcutHelp preferences={preferences} onClose={() => setHelpOpen(false)} />
       ) : null}
 
-      <Toasts />
+      <Toasts placement="dock" />
     </div>
   );
 }

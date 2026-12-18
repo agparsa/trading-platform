@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { entrySideOf } from '@tp/financial-core';
 import { cn } from '@tp/ui';
 import { Permission } from '@tp/shared-types';
-import { price as formatPrice, signedMoney } from '@/lib/format';
+import { signedMoney } from '@/lib/format';
 import { resolveQuickOrder, type QuickOrder, type QuickOrderProblem } from '@/lib/quick-order';
 import { CommandState, rejectionLines, settlementFromResponse } from '@/lib/order-commands';
 import {
@@ -28,6 +28,7 @@ import type { TradingPreferences } from '@/lib/trading-preferences';
 import { useT } from '@/lib/use-locale';
 import { useStale } from '@/lib/use-stale';
 import { inputClass } from './primitives';
+import { PipPrice } from './pip-price';
 
 /**
  * The quick-trade box floating over the chart: the instrument, the bid to
@@ -78,6 +79,15 @@ export function QuickTradeBox({
   const [takePoints, setTakePoints] = useState('');
   /** Percent of equity the stop may cost; empty sizes nothing. */
   const [riskPct, setRiskPct] = useState('');
+  /**
+   * The stop, target and risk fields fold away: the full ticket beside the
+   * chart has them too, and a one-click box that repeats every field of the
+   * ticket is two order forms on one screen. Open on request, and open by
+   * itself whenever one of them holds a value, so a level is never hidden
+   * while it is set.
+   */
+  const [showLevels, setShowLevels] = useState(false);
+  const levelsOpen = showLevels || stopPoints !== '' || takePoints !== '' || riskPct !== '';
   const [note, setNote] = useState<{ tone: 'info' | 'danger' | 'warning'; lines: string[] } | null>(
     null,
   );
@@ -234,7 +244,7 @@ export function QuickTradeBox({
   return (
     <div
       ref={box.ref}
-      className="absolute z-20 w-[19rem] select-none rounded-lg border border-terminal-border bg-terminal-surface/95 shadow-xl backdrop-blur"
+      className="absolute z-20 w-[18rem] select-none rounded-lg border border-terminal-border bg-terminal-surface/95 shadow-xl backdrop-blur"
       style={box.style}
       data-testid="quick-trade-box"
     >
@@ -319,7 +329,8 @@ export function QuickTradeBox({
         <SideButton
           side="SELL"
           label={t('ticket.side.SELL')}
-          price={quote === undefined ? null : formatPrice(quote.bid, symbol.pricePrecision)}
+          price={quote?.bid ?? null}
+          precision={symbol.pricePrecision}
           disabled={!ready}
           armed={armed}
           onClick={() => press('SELL')}
@@ -366,7 +377,8 @@ export function QuickTradeBox({
         <SideButton
           side="BUY"
           label={t('ticket.side.BUY')}
-          price={quote === undefined ? null : formatPrice(quote.ask, symbol.pricePrecision)}
+          price={quote?.ask ?? null}
+          precision={symbol.pricePrecision}
           disabled={!ready}
           armed={armed}
           onClick={() => press('BUY')}
@@ -375,45 +387,59 @@ export function QuickTradeBox({
 
       {/* The levels, in the trader's unit for a market order: points from
           wherever it fills. Empty is "none". */}
-      <div dir="ltr" className="grid grid-cols-3 gap-1.5 px-2 pb-1.5">
-        <LevelField
-          label={t('qt.sl')}
-          tone="loss"
-          value={stopPoints}
-          onChange={setStopPoints}
-          placeholder={t('qt.points')}
-          outcome={
-            preview.ifStopped === null
-              ? null
-              : signedMoney(preview.ifStopped, account?.currency ?? 'USD')
-          }
-          testId="quick-trade-sl"
-        />
-        <LevelField
-          label={t('qt.tp')}
-          tone="profit"
-          value={takePoints}
-          onChange={setTakePoints}
-          placeholder={t('qt.points')}
-          outcome={
-            preview.ifTargeted === null
-              ? null
-              : signedMoney(preview.ifTargeted, account?.currency ?? 'USD')
-          }
-          testId="quick-trade-tp"
-        />
-        <LevelField
-          label={t('qt.risk')}
-          tone="warning"
-          value={riskPct}
-          onChange={setRiskPct}
-          placeholder="%"
-          outcome={sizing && preview.error === null ? `${preview.volume} ${t('pos.lots')}` : null}
-          testId="quick-trade-risk"
-        />
-      </div>
+      {levelsOpen ? (
+        <div dir="ltr" className="grid grid-cols-3 gap-1.5 px-2 pb-1.5">
+          <LevelField
+            label={t('qt.sl')}
+            tone="loss"
+            value={stopPoints}
+            onChange={setStopPoints}
+            placeholder={t('qt.points')}
+            outcome={
+              preview.ifStopped === null
+                ? null
+                : signedMoney(preview.ifStopped, account?.currency ?? 'USD')
+            }
+            testId="quick-trade-sl"
+          />
+          <LevelField
+            label={t('qt.tp')}
+            tone="profit"
+            value={takePoints}
+            onChange={setTakePoints}
+            placeholder={t('qt.points')}
+            outcome={
+              preview.ifTargeted === null
+                ? null
+                : signedMoney(preview.ifTargeted, account?.currency ?? 'USD')
+            }
+            testId="quick-trade-tp"
+          />
+          <LevelField
+            label={t('qt.risk')}
+            tone="warning"
+            value={riskPct}
+            onChange={setRiskPct}
+            placeholder="%"
+            outcome={sizing && preview.error === null ? `${preview.volume} ${t('pos.lots')}` : null}
+            testId="quick-trade-risk"
+          />
+        </div>
+      ) : null}
 
       <div className="flex items-center justify-between gap-2 px-2.5 pb-1.5 text-micro text-terminal-muted">
+        <button
+          type="button"
+          aria-expanded={levelsOpen}
+          onClick={() => setShowLevels(!levelsOpen)}
+          className={cn(
+            'rounded px-1.5 py-0.5 font-medium transition-colors hover:bg-terminal-raised hover:text-terminal-text',
+            levelsOpen ? 'text-terminal-text' : 'text-terminal-muted',
+          )}
+          data-testid="quick-trade-levels"
+        >
+          {t('qt.sl')}/{t('qt.tp')} {levelsOpen ? '▴' : '▾'}
+        </button>
         <span>
           {t('qt.spread')}{' '}
           <span className="numeric text-terminal-text">{quote?.spread ?? '—'}</span>
@@ -517,6 +543,7 @@ function SideButton({
   side,
   label,
   price,
+  precision,
   disabled,
   armed,
   onClick,
@@ -524,6 +551,7 @@ function SideButton({
   side: 'BUY' | 'SELL';
   label: string;
   price: string | null;
+  precision: number;
   disabled: boolean;
   armed: boolean;
   onClick: () => void;
@@ -534,14 +562,14 @@ function SideButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'rounded-md px-2 py-1.5 text-center font-medium text-terminal-bg shadow-sm transition-[filter,opacity] hover:brightness-110 active:brightness-95 disabled:cursor-not-allowed disabled:opacity-50',
+        'flex flex-col items-center gap-0.5 rounded-md px-2 py-1.5 text-center font-medium text-terminal-bg shadow-sm transition-[filter,opacity] hover:brightness-110 active:brightness-95 disabled:cursor-not-allowed disabled:opacity-50',
         side === 'BUY' ? 'bg-terminal-long' : 'bg-terminal-short',
         armed && 'ring-1 ring-terminal-warning/70',
       )}
       data-testid={`quick-trade-${side.toLowerCase()}`}
     >
-      <span className="block text-label">{label}</span>
-      <span className="numeric block text-sm">{price ?? '—'}</span>
+      <span className="block text-label font-semibold">{label}</span>
+      <PipPrice value={price} precision={precision} size="md" />
     </button>
   );
 }

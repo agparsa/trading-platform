@@ -86,6 +86,21 @@ export function utcTime(iso: string): string {
   return new Date(iso).toISOString().replace('T', ' ').slice(0, 19);
 }
 
+/**
+ * A time short enough for a table cell: `15:11:34` when it is today (UTC),
+ * `12-13 15:11` otherwise. The full `utcTime` goes in the cell's title, so
+ * nothing is lost — a nineteen-character stamp wrapped onto three lines in
+ * the positions table, and a wrapped cell is the first thing a trader's eye
+ * reads as broken.
+ */
+export function shortUtcTime(iso: string, now: Date = new Date()): string {
+  const full = utcTime(iso);
+  const today = now.toISOString().slice(0, 10);
+  return full.slice(0, 10) === today
+    ? full.slice(11, 19)
+    : `${full.slice(5, 10)} ${full.slice(11, 16)}`;
+}
+
 export type Tone = 'profit' | 'loss' | 'flat';
 
 /**

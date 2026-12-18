@@ -39,6 +39,7 @@ import { ShortcutAction } from '@/lib/shortcuts';
 import { needsConfirmation } from '@/lib/shortcuts';
 import type { TradingPreferences } from '@/lib/trading-preferences';
 import { Button, EmptyState, Field, inputClass } from './primitives';
+import { PipPrice } from './pip-price';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/use-locale';
 
@@ -545,46 +546,27 @@ export function OrderTicket({
           watchlist's row ticket and the bid/ask line below already use, and
           the one most terminals share, so a hand reaching for "buy" finds it
           where it expects. */}
-      <div dir="ltr" className="grid grid-cols-2 gap-2">
+      <div dir="ltr" className="relative grid grid-cols-2 gap-1.5">
         <SideButton active={side === 'SELL'} side="SELL" onClick={() => setSide('SELL')}>
-          <span className="numeric block text-sm">
-            {quote === undefined ? '—' : formatPrice(quote.bid, symbol.pricePrecision)}
-          </span>
+          <PipPrice value={quote?.bid} precision={symbol.pricePrecision} />
         </SideButton>
         <SideButton active={side === 'BUY'} side="BUY" onClick={() => setSide('BUY')}>
-          <span className="numeric block text-sm">
-            {quote === undefined ? '—' : formatPrice(quote.ask, symbol.pricePrecision)}
-          </span>
+          <PipPrice value={quote?.ask} precision={symbol.pricePrecision} />
         </SideButton>
-      </div>
-
-      {/*
-        The two sides again, named, with the distance between them.
-
-        The buttons above show one price each and which one you get depends on
-        which button you are looking at — fine once you know the convention, and
-        opaque until then. The spread is the server's own figure from the quote
-        frame, not this browser's subtraction: the number a trader uses to judge
-        cost should be the number the server would quote them.
-      */}
-      <div className="flex items-baseline justify-between rounded border border-terminal-border/60 bg-terminal-raised/30 px-2 py-1 text-label text-terminal-muted">
-        <span>
-          {t('col.bid')}{' '}
-          <span className="numeric normal-case tracking-normal text-terminal-text">
-            {quote === undefined ? '—' : formatPrice(quote.bid, symbol.pricePrecision)}
-          </span>
-        </span>
-        <span>
-          {t('col.ask')}{' '}
-          <span className="numeric normal-case tracking-normal text-terminal-text">
-            {quote === undefined ? '—' : formatPrice(quote.ask, symbol.pricePrecision)}
-          </span>
-        </span>
-        <span title={t('ticket.spreadTitle')}>
-          {t('col.spread')}{' '}
-          <span className="numeric normal-case tracking-normal text-terminal-text">
-            {quote === undefined ? '—' : formatPrice(quote.spread, symbol.pricePrecision)}
-          </span>
+        {/*
+          The spread, between the two prices it separates — where trading
+          terminals put it. The server's own figure from the quote frame, not
+          this browser's subtraction: the number a trader judges cost by should
+          be the number the server would quote them. The bid and ask are the
+          two tiles; a strip repeating them under it was the same two numbers
+          twice.
+        */}
+        <span
+          className="numeric absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded border border-terminal-border bg-terminal-surface px-1.5 text-micro text-terminal-muted"
+          title={t('ticket.spreadTitle')}
+          data-testid="ticket-spread"
+        >
+          {quote === undefined ? '—' : formatPrice(quote.spread, symbol.pricePrecision)}
         </span>
       </div>
 
@@ -797,7 +779,10 @@ export function OrderTicket({
         </ul>
       )}
 
-      <dl className="space-y-1 rounded border border-terminal-border bg-terminal-bg px-2.5 py-2 text-caption">
+      <dl
+        className="space-y-1 rounded border border-terminal-border bg-terminal-bg px-2.5 py-2 text-caption"
+        title={t('ticket.costsNote')}
+      >
         <EstimateRow label={t('ticket.estMargin')} value={estimate.margin} />
         <EstimateRow label={t('ticket.estCommission')} value={estimate.commission} />
         {/*
@@ -942,12 +927,11 @@ export function OrderTicket({
         </div>
       )}
 
-      <p className="text-label leading-relaxed text-terminal-muted">
-        {t('ticket.costsNote')}
-        {preferences.oneClick && !preferences.confirm ? (
-          <span className="mt-1 block text-terminal-warning">{t('ticket.oneClickArmed')}</span>
-        ) : null}
-      </p>
+      {preferences.oneClick && !preferences.confirm ? (
+        <p className="rounded border border-terminal-warning/40 bg-terminal-warning/10 px-2 py-1 text-label text-terminal-warning">
+          {t('ticket.oneClickArmed')}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -1073,17 +1057,18 @@ function SideButton({
       type="button"
       onClick={onClick}
       className={cn(
-        'rounded border px-3 py-2 text-start transition-colors',
+        'flex flex-col gap-1 rounded-md border px-3 pb-3 pt-2 transition-colors',
+        side === 'BUY' ? 'items-end text-end' : 'items-start text-start',
         active
           ? side === 'BUY'
-            ? 'border-terminal-long bg-terminal-long/10'
-            : 'border-terminal-short bg-terminal-short/10'
-          : 'border-terminal-border bg-terminal-raised hover:border-terminal-muted',
+            ? 'border-terminal-long bg-terminal-long/15 text-terminal-text'
+            : 'border-terminal-short bg-terminal-short/15 text-terminal-text'
+          : 'border-terminal-border bg-terminal-raised text-terminal-muted hover:border-terminal-muted',
       )}
     >
       <span
         className={cn(
-          'block text-label',
+          'block text-label font-semibold',
           side === 'BUY' ? 'text-terminal-long' : 'text-terminal-short',
         )}
       >

@@ -20,7 +20,13 @@ export function Toasts({
    * bottom of a phone screen is the Buy and Sell buttons and the tab bar,
    * which is exactly what a toast must never cover.
    */
-  placement?: 'corner' | 'top';
+  /**
+   * `dock`: the desktop terminal's lower-left, over the watchlist and above the
+   * account strip. The lower-right corner there is the order ticket's Buy and
+   * Sell, which a toast covered every time an order filled — at exactly the
+   * moment a trader reaches for the next one.
+   */
+  placement?: 'corner' | 'top' | 'dock';
 }) {
   const toasts = useToasts((state) => state.toasts);
   const dismiss = useToasts((state) => state.dismiss);
@@ -31,7 +37,11 @@ export function Toasts({
     <div
       className={cn(
         'pointer-events-none fixed z-50 flex flex-col gap-2',
-        placement === 'top' ? 'inset-x-3 top-16' : 'bottom-3 end-3 w-80 max-w-[calc(100vw-1.5rem)]',
+        placement === 'top'
+          ? 'inset-x-3 top-16'
+          : placement === 'dock'
+            ? 'bottom-16 start-16 w-64'
+            : 'bottom-3 end-3 w-80 max-w-[calc(100vw-1.5rem)]',
       )}
       data-testid="toasts"
     >

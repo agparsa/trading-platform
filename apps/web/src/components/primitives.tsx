@@ -176,13 +176,15 @@ export function Button({
   gate,
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'neutral' | 'long' | 'short' | 'ghost' | 'danger';
+  variant?: 'neutral' | 'primary' | 'long' | 'short' | 'ghost' | 'danger';
   gate?: ButtonGate;
 }) {
   const refused = gate !== undefined && !gate.allowed;
   const variants: Record<string, string> = {
     neutral:
       'border border-terminal-border bg-terminal-raised text-terminal-text hover:border-terminal-muted',
+    // The signal colour: the one action a panel exists for (apply, save).
+    primary: 'bg-terminal-accent font-semibold text-terminal-bg hover:opacity-90',
     long: 'bg-terminal-long text-terminal-bg hover:opacity-90',
     short: 'bg-terminal-short text-terminal-bg hover:opacity-90',
     ghost: 'text-terminal-muted hover:text-terminal-text',

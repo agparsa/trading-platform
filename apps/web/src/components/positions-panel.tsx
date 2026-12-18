@@ -10,6 +10,7 @@ import {
   signedMoney,
   toneClass,
   toneOf,
+  shortUtcTime,
   utcTime,
   volume as formatVolume,
 } from '@/lib/format';
@@ -403,9 +404,9 @@ export function PositionsPanel({
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[52rem] border-collapse text-xs">
+        <table className="w-full min-w-[42rem] border-collapse whitespace-nowrap text-xs">
           <thead className="sticky top-0 z-10 bg-terminal-surface">
-            <tr className="text-start text-label text-terminal-muted">
+            <tr className="border-b border-terminal-border text-start text-label text-terminal-muted">
               <th className="px-2 py-1.5 font-medium">
                 <input
                   type="checkbox"
@@ -423,33 +424,24 @@ export function PositionsPanel({
                   }
                 />
               </th>
-              <th className="px-3 py-1.5 font-medium" title={t('pos.refTitle')}>
-                {t('pos.ref')}
-              </th>
               <th className="px-2 py-1.5 font-medium">{t('col.symbol')}</th>
               <th className="px-2 py-1.5 font-medium">{t('col.side')}</th>
-              <th className="px-2 py-1.5 text-end font-medium">{t('col.volume')}</th>
               <th className="px-2 py-1.5 text-end font-medium">{t('col.entry')}</th>
               <th className="px-2 py-1.5 text-end font-medium">{t('col.current')}</th>
               <th className="px-2 py-1.5 text-end font-medium">{t('col.sl')}</th>
               <th className="px-2 py-1.5 text-end font-medium">{t('col.tp')}</th>
-              <th className="px-2 py-1.5 text-end font-medium" title={t('pos.marginTitle')}>
-                {t('pos.margin')}
-              </th>
-              <th className="px-2 py-1.5 text-end font-medium" title={t('pos.commTitle')}>
-                {t('pos.comm')}
-              </th>
-              <th className="px-2 py-1.5 text-end font-medium">{t('col.swap')}</th>
               <th className="px-2 py-1.5 text-end font-medium">{t('pos.pnl')}</th>
-              <th className="px-2 py-1.5 text-end font-medium">{t('pos.netPnl')}</th>
-              <th className="px-2 py-1.5 font-medium">{t('col.openedUtc')}</th>
+              <th className="px-2 py-1.5 text-end font-medium" title={t('pos.netTitle')}>
+                {t('pos.netPnl')}
+              </th>
+              <th className="px-2 py-1.5 text-end font-medium">{t('col.openedUtc')}</th>
               <th className="px-3 py-1.5 text-end font-medium">{t('col.actions')}</th>
             </tr>
           </thead>
           <tbody>
             {shown.length === 0 ? (
               <tr>
-                <td colSpan={16} className="px-3 py-3 text-caption text-terminal-muted">
+                <td colSpan={11} className="px-3 py-3 text-caption text-terminal-muted">
                   {t('pos.noMatch', { filter: filter.trim() })}
                 </td>
               </tr>
@@ -481,17 +473,19 @@ export function PositionsPanel({
                         onChange={() => toggle(position.id)}
                       />
                     </td>
-                    <td className="numeric px-3 py-1.5 text-terminal-muted">
+                    <td className="px-2 py-1.5">
+                      <span className="block font-semibold leading-tight text-terminal-text">
+                        {position.symbol}
+                      </span>
                       <CopyRef full={position.id} label={refs.get(position.id) ?? position.id} />
                     </td>
-                    <td className="px-2 py-1.5 font-medium text-terminal-text">
-                      {position.symbol}
-                    </td>
                     <td className="px-2 py-1.5">
-                      <SideBadge side={position.side} />
-                    </td>
-                    <td className="numeric px-2 py-1.5 text-end text-terminal-text">
-                      {formatVolume(position.volume)}
+                      <span className="inline-flex items-center gap-1.5">
+                        <SideBadge side={position.side} />
+                        <span className="numeric text-terminal-text">
+                          {formatVolume(position.volume)}
+                        </span>
+                      </span>
                     </td>
                     <td className="numeric px-2 py-1.5 text-end text-terminal-muted">
                       {formatPrice(position.entryPrice, precision)}
@@ -521,20 +515,6 @@ export function PositionsPanel({
                         ? '—'
                         : formatPrice(position.takeProfit, precision)}
                     </td>
-                    <td className="numeric px-2 py-1.5 text-end text-terminal-muted">
-                      {money(position.margin, currency)}
-                    </td>
-                    <td className="numeric px-2 py-1.5 text-end text-terminal-muted">
-                      {money(position.commission, currency)}
-                    </td>
-                    <td
-                      className={cn(
-                        'numeric px-2 py-1.5 text-end',
-                        toneClass[toneOf(position.swap)],
-                      )}
-                    >
-                      {money(position.swap, currency)}
-                    </td>
                     <td className="px-2 py-1.5 text-end">
                       <PnlValue value={pnl} currency={currency} className="px-1" />
                     </td>
@@ -544,8 +524,11 @@ export function PositionsPanel({
                     >
                       {signedMoney(netPnl, currency)}
                     </td>
-                    <td className="numeric px-2 py-1.5 text-terminal-muted">
-                      {utcTime(position.openedAt)}
+                    <td
+                      className="numeric px-2 py-1.5 text-end text-terminal-muted"
+                      title={`${utcTime(position.openedAt)} UTC`}
+                    >
+                      {shortUtcTime(position.openedAt)}
                     </td>
                     <td className="px-3 py-1.5 text-end">
                       <Button
@@ -559,7 +542,28 @@ export function PositionsPanel({
                   </tr>
                   {editing === position.id ? (
                     <tr className="border-t border-terminal-border/60">
-                      <td colSpan={16} className="bg-terminal-bg px-3 py-3">
+                      <td colSpan={11} className="bg-terminal-bg px-3 py-3">
+                        <dl className="numeric mb-3 flex flex-wrap gap-x-6 gap-y-1 text-caption">
+                          {[
+                            [
+                              t('pos.margin'),
+                              money(position.margin, currency),
+                              t('pos.marginTitle'),
+                            ],
+                            [
+                              t('pos.comm'),
+                              money(position.commission, currency),
+                              t('pos.commTitle'),
+                            ],
+                            [t('col.swap'), money(position.swap, currency), undefined],
+                            [t('col.openedUtc'), utcTime(position.openedAt), undefined],
+                          ].map(([label, value, title]) => (
+                            <div key={label} className="flex items-baseline gap-1.5" title={title}>
+                              <dt className="text-terminal-muted">{label}</dt>
+                              <dd className="text-terminal-text">{value}</dd>
+                            </div>
+                          ))}
+                        </dl>
                         <PositionEditor
                           position={position}
                           spec={spec}
@@ -577,14 +581,6 @@ export function PositionsPanel({
           </tbody>
         </table>
       </div>
-      {snapshot === undefined ? null : (
-        <p className="border-t border-terminal-border/60 px-3 py-1.5 text-label text-terminal-muted">
-          {t('pos.totals.floating')} <PnlValue value={snapshot.floatingPnl} currency={currency} /> ·{' '}
-          {t('pos.totals.used')}{' '}
-          <span className="numeric">{money(snapshot.usedMargin, currency)}</span> —{' '}
-          {t('pos.totals.note')}
-        </p>
-      )}
     </>
   );
 }
@@ -765,8 +761,17 @@ export function PositionEditor({
   };
 
   return (
-    <div className="flex flex-col gap-3" data-testid="position-editor">
-      <div className="flex flex-wrap items-end gap-2">
+    /*
+     * Two groups on one line where there is room: closing on the left, the
+     * levels on the right, a hairline between them. Fields at the terminal's
+     * small size, the same as the chart's stop-and-target box, so the two
+     * ways of editing a position look like one product.
+     */
+    <div
+      className="flex flex-wrap items-end gap-x-4 gap-y-3 [&_input]:py-1 [&_input]:text-caption [&_select]:py-1 [&_select]:text-caption"
+      data-testid="position-editor"
+    >
+      <div className="flex flex-wrap items-end gap-1.5">
         <Button
           variant="danger"
           disabled={busy}
@@ -779,7 +784,7 @@ export function PositionEditor({
 
         <div className="flex items-end gap-1">
           <input
-            className={cn(inputClass, 'w-24')}
+            className={cn(inputClass, 'w-20')}
             placeholder={`≤ ${position.volume}`}
             inputMode="decimal"
             value={partial}
@@ -809,7 +814,9 @@ export function PositionEditor({
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-end gap-2">
+      <span aria-hidden className="hidden h-8 w-px self-end bg-terminal-border xl:block" />
+
+      <div className="flex flex-wrap items-end gap-1.5">
         <LevelField
           label={t('ticket.stopLoss')}
           context={stopContext}
@@ -829,7 +836,7 @@ export function PositionEditor({
           title={t('pos.trailingTitle')}
         />
         <Button
-          variant="neutral"
+          variant="primary"
           disabled={busy || levelsIncomplete}
           title={levelsIncomplete ? t('pos.levelUnresolved') : undefined}
           onClick={() =>
@@ -851,16 +858,15 @@ export function PositionEditor({
         </Button>
       </div>
 
-      <p className="text-label text-terminal-muted">
-        {t('pos.facts', {
-          opened: new Date(position.openedAt).toISOString().replace('T', ' ').slice(0, 19),
-          margin: position.margin,
-          commission: position.commission,
-        })}
-        {spec === undefined ? '' : ` · ${t('pos.tick', { tick: spec.tickSize })}`}
-      </p>
+      {spec === undefined ? null : (
+        <p className="basis-full text-label text-terminal-muted">
+          {t('pos.tick', { tick: spec.tickSize })}
+        </p>
+      )}
 
-      {error === null ? null : <p className="text-caption text-terminal-short">{error}</p>}
+      {error === null ? null : (
+        <p className="basis-full text-caption text-terminal-short">{error}</p>
+      )}
     </div>
   );
 }

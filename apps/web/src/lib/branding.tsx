@@ -76,7 +76,20 @@ export function BrandingSync() {
     }
   }, [branding]);
   useEffect(() => {
-    document.title = name;
+    /**
+     * Kept, not just set. Next writes the page's metadata title after
+     * hydration and on every navigation, so a title set once here was
+     * overwritten whenever Next got there second — a firm's own name in the
+     * tab some of the time and the product's at others. Watching the <title>
+     * puts the firm's name back each time anything else changes it.
+     */
+    const apply = () => {
+      if (document.title !== name) document.title = name;
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { subtree: true, childList: true, characterData: true });
+    return () => observer.disconnect();
   }, [name]);
   return null;
 }

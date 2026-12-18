@@ -22,7 +22,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { cn } from '@tp/ui';
-import { currencySymbol, markClasses, markFor } from '@/lib/instrument-marks';
+import { markFor } from '@/lib/instrument-marks';
 import { price as formatPrice, signedMoney, toneClass, toneOf } from '@/lib/format';
 import {
   RESOLUTIONS,
@@ -66,6 +66,7 @@ import {
 } from '@/lib/queries';
 import { barKey, useRealtime } from '@/lib/realtime-store';
 import { EmptyState } from './primitives';
+import { InstrumentIcon } from './instrument-icon';
 import { useT } from '@/lib/use-locale';
 import { stepPrice } from '@/lib/price-step';
 import { useExplain } from '@/lib/error-words';
@@ -160,26 +161,17 @@ export function ChartPanel({
           </span>
         ) : (
           <div className="flex items-center gap-2">
+            {symbol === undefined ? null : <InstrumentIcon code={symbol.code} size={20} />}
+            <span className="text-sm font-semibold text-terminal-text">{symbol?.code ?? '—'}</span>
             {symbol === undefined ? null : (
-              <span
-                aria-hidden
-                title={markFor(symbol.code).label}
-                className={cn(
-                  'inline-flex h-5 w-7 shrink-0 items-center justify-center rounded text-caption font-semibold leading-none ring-1 ring-inset',
-                  markClasses(markFor(symbol.code).kind),
-                )}
-              >
-                {markFor(symbol.code).glyph}
+              <span className="hidden text-caption text-terminal-muted xl:inline">
+                {markFor(symbol.code).label}
               </span>
             )}
-            <span className="text-sm font-medium text-terminal-text">{symbol?.code ?? '—'}</span>
-            {symbol === undefined ? null : (
-              <span className="text-label text-terminal-muted">{markFor(symbol.code).label}</span>
-            )}
-            <span className="numeric text-xs text-terminal-muted">
+            <span className="numeric text-sm font-medium text-terminal-text">
               {quote === undefined || symbol === undefined
                 ? ''
-                : `${currencySymbol(symbol.quoteCurrency)} ${formatPrice(quote.bid, symbol.pricePrecision)}`}
+                : formatPrice(quote.bid, symbol.pricePrecision)}
             </span>
             {simulatedBadge}
             {stale ? (
@@ -199,6 +191,16 @@ export function ChartPanel({
             compact && 'min-w-0 overflow-x-auto [scrollbar-width:none]',
           )}
         >
+          {compact ? null : (
+            <span
+              className="me-1 flex h-5 w-5 cursor-help items-center justify-center rounded-full text-micro text-terminal-muted ring-1 ring-inset ring-terminal-border"
+              title={t('chart.caption')}
+              aria-label={t('chart.caption')}
+              role="img"
+            >
+              i
+            </span>
+          )}
           {(served.data ?? RESOLUTIONS).map((value) => (
             <button
               key={value}
@@ -244,12 +246,6 @@ export function ChartPanel({
           </>
         )}
       </div>
-
-      {compact ? null : (
-        <p className="shrink-0 border-t border-terminal-border px-3 py-1 text-label text-terminal-muted">
-          {t('chart.caption')}
-        </p>
-      )}
     </div>
   );
 }
@@ -623,7 +619,11 @@ function Candles({
           color: levelColour(level.kind, palette),
           lineWidth: tagged ? 2 : 1,
           lineStyle: level.kind === LevelKind.ENTRY ? LineStyle.Solid : LineStyle.Dashed,
-          axisLabelVisible: true,
+          // A position's entry sits beside the market, so its axis label landed
+          // in the same few pixels as the bid and ask and the scale became a
+          // stack of overlapping prices. Its chip on the line already names it
+          // and its result; the axis keeps the market's own prices readable.
+          axisLabelVisible: !(level.kind === LevelKind.ENTRY && level.positionId !== null),
           // A position's entry is named by its chip; its stop and target by
           // their tags — canvas titles of nearby trades would print over each
           // other, so these lines keep only their exact axis price.

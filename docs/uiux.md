@@ -548,6 +548,59 @@ With nothing waiting for it, that Escape stayed pending and dismissed the
 too: an Escape pressed with nothing open, then the next "Close?" vanished.
 `terminal.tsx` now expires a shortcut that no panel takes after one frame.
 
+## 4e. Quality pass on the terminal (18 Dec 2026)
+
+The terminal looked unfinished for reasons that were each small and together
+loud. What changed, and why:
+
+- **Defects first.**
+  - The positions table had sixteen columns in a 770px pane, so it scrolled
+    sideways. Headers wrapped onto three lines, the time stamp wrapped, and
+    the expanded row's first button was cut at the pane's edge.
+  - It now has ten columns and never wraps (`whitespace-nowrap`). The symbol
+    carries its reference under it.
+  - Side and size share one cell.
+  - Margin, commission and swap moved into the expanded row.
+  - The time is `shortUtcTime` (`15:11:34` today, `12-13 15:11` otherwise),
+    with the full stamp as its title.
+- **Developer voice out of the screen.**
+  - The chart's caption ("Server candles… licensed charting library") is now
+    an ⓘ tooltip.
+  - The ticket's "costs are estimates" paragraph is the estimate box's title.
+  - The positions totals note is gone; the account strip shows those figures.
+  - "Build status" left the terminal's top bar; `/status` is unchanged.
+  - The one-click-armed warning stays, as a boxed warning.
+- **Prices drawn as terminals draw them.**
+  - `PipPrice` (`lib/pips.ts`, the same split as the phone's `splitPips`,
+    tested) draws the pips large and the fractional pip small.
+  - It is used on the ticket's SELL/BUY tiles and the one-click box.
+  - The bid/ask strip under the tiles repeated the same two prices and is
+    gone. The spread now sits between the tiles.
+- **One order form, not two.**
+  - The one-click box's SL/TP/Risk fields fold away behind "SL/TP ▾".
+  - They open by themselves whenever a value is set.
+- **The chart gets the room.**
+  - Panes are 5:3 (was 3:2), and the caption row is gone.
+  - A position's entry line no longer prints an axis label: it sat in the
+    same pixels as the bid and ask, and the chip on the line already names it.
+- **Controls in the platform's dress.**
+  - `select` gets a drawn chevron. This is unlayered CSS, so its end padding
+    beats `px-*`.
+  - Checkboxes take the amber accent.
+  - `Button` gains `primary` (amber) for the one action a panel exists for,
+    for example "Apply levels".
+  - The table's position editor uses the terminal's small field size, in two
+    groups with a hairline between them.
+- **Toasts out of the way.**
+  - On the desktop terminal they sit lower-left, over the watchlist
+    (`placement="dock"`).
+  - Lower-right was the ticket's Buy and Sell, which a fill toast covered at
+    the moment of the next order.
+- **A firm's name stays in the tab.**
+  - `BrandingSync` watches `<title>` and puts the firm's name back whenever
+    Next rewrites it. Next did that after hydration and on navigation, which
+    is why the branding smoke check failed some of the time.
+
 ## 5. What Phase 6 does not deliver
 
 Stated rather than stubbed. None of this is built:
