@@ -6,6 +6,7 @@ import { apiBaseUrl } from './api';
 import { useSession } from './session';
 import { frameSound } from './trade-sound';
 import type { CandleWatch } from './live-candle';
+import { pushMoment, tradeMoment } from './trade-moments';
 import { LIVE_TOPICS, NO_VERSIONS, bump, topicsOf, type LiveVersions } from './live-book';
 
 /**
@@ -175,6 +176,10 @@ export function LiveProvider({ children }: { children: React.ReactNode }): React
             default: {
               const sound = frameSound(frame.event, frame.data);
               if (sound !== null) soundRef.current(sound.eventId, sound.category);
+              // And its moment — an opening, a target, a stop — from the same
+              // frame, so the motion is never ahead of the server.
+              const moment = tradeMoment(frame.event, frame.data, Date.now());
+              if (moment !== null) pushMoment(moment);
               setVersions((current) => bump(current, topicsOf(frame.event)));
             }
           }

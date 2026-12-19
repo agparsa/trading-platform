@@ -9,6 +9,7 @@ import { FeaturesProvider } from '../lib/features';
 import { LiveProvider } from '../lib/live';
 import { OneTapProvider } from '../lib/one-tap';
 import { OneTapNotice } from '../components/one-tap';
+import { MomentOverlay } from '../components/moment-overlay';
 import { LocaleProvider, useT } from '../lib/i18n';
 import { useFonts } from 'expo-font';
 import { View } from 'react-native';
@@ -51,6 +52,7 @@ export default function RootLayout(): React.ReactElement {
                           <AppStack />
                           <RememberRoute />
                           <OneTapNotice />
+                          <MomentOverlay />
                           <Tour />
                         </React.Fragment>
                       )}

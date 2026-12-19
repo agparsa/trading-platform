@@ -1,10 +1,10 @@
-import { box } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import { groupDigits } from '../../lib/format';
 import { StyleSheet, Text, View } from 'react-native';
 import { AccountPicker } from '../../components/account-picker';
 import { Segmented } from '../../components/ui';
 import { PnlText } from '../../components/pnl-text';
+import { HERO_INK, HeroCard } from '../../components/hero-card';
 import { useAccounts } from '../../lib/accounts';
 import { NUMERIC_DIRECTION } from '../../lib/direction';
 import { useT } from '../../lib/i18n';
@@ -92,13 +92,17 @@ export default function Trade(): React.ReactElement {
           worth, what is floating and what is free on top; balance, margin and
           margin level under them, with the level on a bar that marks the
           account's own margin-call and stop-out points. */}
-      <View style={styles.card} accessibilityLabel={t('trade.accountFigures')}>
+      <HeroCard style={styles.card} accessibilityLabel={t('trade.accountFigures')}>
         <View style={styles.readout}>
           <Readout label={t('account.equity')} value={state?.equity} strong />
           <View style={styles.readoutRule} />
           <View style={styles.readoutCell}>
             <Text style={styles.label}>{t('account.floating')}</Text>
-            <PnlText value={state?.floatingPnl ?? null} style={styles.floating} />
+            <PnlText
+              value={state?.floatingPnl ?? null}
+              style={styles.floating}
+              tones={{ up: HERO_INK.up, down: HERO_INK.down, flat: HERO_INK.text }}
+            />
           </View>
           <View style={styles.readoutRule} />
           <Readout label={t('account.freeMargin')} value={state?.freeMargin} strong />
@@ -128,28 +132,28 @@ export default function Trade(): React.ReactElement {
                   width: `${gauge.fill * 100}%`,
                   backgroundColor:
                     gauge.zone === 'stopOut'
-                      ? theme.colors.negative
+                      ? HERO_INK.down
                       : gauge.zone === 'call'
-                        ? theme.colors.warning
-                        : theme.colors.positive,
+                        ? HERO_INK.warn
+                        : HERO_INK.up,
                 },
               ]}
             />
             <View
               style={[
                 styles.mark,
-                { left: `${gauge.stopOutAt * 100}%`, backgroundColor: theme.colors.negative },
+                { left: `${gauge.stopOutAt * 100}%`, backgroundColor: HERO_INK.down },
               ]}
             />
             <View
               style={[
                 styles.mark,
-                { left: `${gauge.callAt * 100}%`, backgroundColor: theme.colors.warning },
+                { left: `${gauge.callAt * 100}%`, backgroundColor: HERO_INK.warn },
               ]}
             />
           </View>
         )}
-      </View>
+      </HeroCard>
       <View style={styles.switch}>
         <Segmented
           value={view}
@@ -195,13 +199,7 @@ function Readout({
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: theme.colors.background },
-  card: {
-    ...box(),
-    marginHorizontal: theme.spacing(2),
-    marginTop: theme.spacing(1.5),
-    paddingHorizontal: theme.spacing(1.5),
-    paddingVertical: theme.spacing(1.25),
-  },
+  card: { marginHorizontal: theme.spacing(2), marginTop: theme.spacing(1.5), marginBottom: 0 },
   readout: { flexDirection: 'row', alignItems: 'center' },
   readoutLower: {
     flexDirection: 'row',
@@ -209,13 +207,13 @@ const styles = themedStyles(() => ({
     marginTop: theme.spacing(1),
     paddingTop: theme.spacing(1),
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: theme.colors.border,
+    borderTopColor: HERO_INK.rule,
   },
   track: {
-    height: 4,
-    borderRadius: 2,
-    marginTop: theme.spacing(1),
-    backgroundColor: theme.colors.surfaceSunken,
+    height: 5,
+    borderRadius: 3,
+    marginTop: theme.spacing(1.25),
+    backgroundColor: HERO_INK.wash,
     overflow: 'hidden',
   },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 2 },
@@ -224,29 +222,30 @@ const styles = themedStyles(() => ({
   readoutRule: {
     width: 1,
     alignSelf: 'stretch',
-    backgroundColor: theme.colors.border,
+    backgroundColor: HERO_INK.rule,
     marginHorizontal: theme.spacing(1.25),
   },
   equity: {
-    fontFamily: theme.font.monoBold,
-    color: theme.colors.text,
-    fontSize: theme.type.title,
+    fontFamily: theme.font.monoHeavy,
+    color: HERO_INK.text,
+    fontSize: theme.type.title + 1,
     marginTop: 2,
   },
   floating: {
-    fontFamily: theme.font.monoBold,
-    fontSize: theme.type.title,
+    fontFamily: theme.font.monoHeavy,
+    fontSize: theme.type.title + 1,
     marginTop: 2,
+    marginLeft: -4,
     alignSelf: 'flex-start',
   },
   label: {
     fontFamily: theme.font.medium,
-    color: theme.colors.textMuted,
+    color: HERO_INK.muted,
     fontSize: theme.type.caption,
   },
   value: {
     fontFamily: theme.font.monoBold,
-    color: theme.colors.text,
+    color: HERO_INK.text,
     fontSize: theme.type.small + 1,
     marginTop: 3,
   },

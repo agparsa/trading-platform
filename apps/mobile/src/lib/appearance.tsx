@@ -24,8 +24,8 @@ interface AppearanceValue {
 
 const KEY = 'tp.appearance';
 const AppearanceContext = createContext<AppearanceValue>({
-  preference: 'dark',
-  scheme: 'dark',
+  preference: 'light',
+  scheme: 'light',
   setPreference: () => undefined,
 });
 
@@ -58,9 +58,10 @@ export function AppearanceProvider({
     void secureStore
       .get(KEY)
       .then((stored) =>
-        setPreferenceState(stored === 'light' || stored === 'system' ? stored : 'dark'),
+        // The day desk unless the trader chose otherwise, as the web opens.
+        setPreferenceState(stored === 'dark' || stored === 'system' ? stored : 'light'),
       )
-      .catch(() => setPreferenceState('dark'));
+      .catch(() => setPreferenceState('light'));
   }, []);
 
   const setPreference = useCallback((next: AppearancePreference) => {
@@ -68,7 +69,7 @@ export function AppearanceProvider({
     void secureStore.set(KEY, next).catch(() => undefined);
   }, []);
 
-  const scheme = schemeFor(preference ?? 'dark', system);
+  const scheme = schemeFor(preference ?? 'light', system);
   // Applied while rendering, before any child reads a colour.
   if (currentScheme() !== scheme) setScheme(scheme);
 
@@ -79,7 +80,7 @@ export function AppearanceProvider({
   }, [scheme]);
 
   const value = useMemo(
-    () => ({ preference: preference ?? 'dark', scheme, setPreference }),
+    () => ({ preference: preference ?? 'light', scheme, setPreference }),
     [preference, scheme, setPreference],
   );
   // Nothing until the stored choice is known: a light-mode user would

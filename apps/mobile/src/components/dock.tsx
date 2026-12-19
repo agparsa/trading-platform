@@ -3,7 +3,7 @@ import { Animated, Platform, Pressable, Text, View } from 'react-native';
 import type { BottomTabBarProps } from 'expo-router/build/react-navigation/bottom-tabs';
 import { Icon, type IconName } from './icons';
 import { useReducedMotion } from '../lib/use-reduced-motion';
-import { theme, themedStyles } from '../lib/theme';
+import { currentScheme, theme, themedStyles, withAlpha } from '../lib/theme';
 
 const native = Platform.OS !== 'web';
 
@@ -133,11 +133,10 @@ const styles = themedStyles(() => ({
     borderWidth: 1,
     borderColor: theme.colors.border,
     padding: 6,
-    shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
+    boxShadow:
+      currentScheme() === 'light'
+        ? `0px 10px 28px -12px ${withAlpha(theme.colors.shadow, 0.3)}, 0px 1px 3px ${withAlpha(theme.colors.shadow, 0.06)}`
+        : '0px 12px 30px -10px rgba(0,0,0,0.6)',
   },
   light: {
     position: 'absolute',
@@ -147,15 +146,17 @@ const styles = themedStyles(() => ({
     borderRadius: theme.radius.lg,
     backgroundColor: theme.colors.accentTint,
     borderWidth: 1,
-    borderColor: theme.colors.accentTint,
+    borderColor: withAlpha(theme.colors.accent, 0.22),
     alignItems: 'center',
   },
   lightBar: {
-    width: 18,
+    width: 22,
     height: 3,
-    borderBottomLeftRadius: 2,
-    borderBottomRightRadius: 2,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
     backgroundColor: theme.colors.accent,
+    // The lit tab's bar glows a little, as the web's live dot does.
+    boxShadow: `0px 2px 10px ${withAlpha(theme.colors.accent, 0.9)}`,
   },
   tab: {
     flex: 1,

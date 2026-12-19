@@ -407,10 +407,70 @@ From 0.6.0 the chart draws the selected account's open positions on the
 instrument shown: the entry (with the server's current P&L), the stop in red and
 the target in blue, both 2px and dashed (`lib/chart-levels.ts`, injected as
 `__setLevels`). The list is the Positions tab's own `/positions` read, refetched
-when a frame says it changed; nothing on the chart can be dragged — levels are
-changed from the position's row. The price scale stretches to include every level
+when a frame says it changed; at first nothing on the chart could be dragged —
+levels were changed from the position's row. The lines are draggable now: see
+1.12.0 below. The price scale stretches to include every level
 (0.7.1), so a stop or target off the visible range is still on screen; the web
 build's frame draws the same lines.
+
+## The web terminal's look, on the phone (1.12.0)
+
+Asked for: the Android app like the web version, every screen, with the focus on
+a beautiful and distinctive interface (18–19 Dec 2026).
+
+- **One palette with the web.** `lib/theme.ts` carries the web's tokens: the day
+  desk (white panels on `#EEF1F6`, ink `#131722`, signal `#1F4FD4`) and
+  TradingView's night (`#0C0E15` page, `#151924` panels, signal `#4C8DFF`). Buy
+  and profit are the same green, sell red, caution amber. Text on a filled
+  buy, sell or signal surface is the page's ink at night and white by day. A
+  phone with no stored choice opens on the day desk, as the web does; Settings
+  still offers System, Dark and Light.
+- **Type.** Inter for words and Barlow Semi Condensed, with tabular digits, for
+  figures — the web's pair. Barlow is no longer bundled. Prices that were set
+  in the word face (the quote list's big digits, table prices, sheet facts) now
+  use the figure face.
+- **The kit** (`components/ui.tsx`, `lib/surfaces.ts`):
+  - `Button` — filled kinds have a light along the top (`Gloss`), a darker
+    foot, a glow in their own colour (`glow()`, a `boxShadow`), a press that
+    gives and springs back, and a sheen that runs across once (`Sheen`,
+    `usePress`). The web's `.tp-btn`.
+  - `TradeButton` — SELL and BUY as the web's ticket draws them: solid with
+    the price large, pips largest; washed with an edge for the side not chosen
+    (the ticket); ⚡ and an amber edge when one-tap is armed. Used by the quote
+    sheet, the chart's order bar and the ticket.
+  - `Segmented` — the chosen label sits on a thumb that slides on a spring.
+  - Cards lift off the page by day with a soft two-layer shadow; at night the
+    hairline edge separates. Inputs take a focus ring. Chips are pills that
+    fill with the signal; side tags are pills with ▲ or ▼.
+  - The dock's lit tab glows; the account chip in every header is a pill.
+- **The account as a card** (`components/hero-card.tsx`): the signal blue in a
+  gradient, a soft light in its corner and a faint rising line at its foot,
+  with the figures in white — on the account screen and at the top of Trade.
+  The line has no axis and no figures and cannot be read as a price.
+- **Quotes:** the list sits in one card; the families are pills, the chosen one
+  filled in ink; the day's change is a tinted pill.
+- **Chart:** candles in the web's brighter pair; stop and target tags are pills
+  with a shield or a bullseye; a position's label is a pill of segments (▲/▼
+  and size solid, P&L on its own wash, ×). While a line is held, a band runs
+  from the entry to the finger in the level's colour, with the level's tag
+  riding on it. The question that follows a drop now says what the position
+  would make or lose at that level and the reward to risk
+  (`lib/level-outcome.ts`: the engine's `grossPnl`, exact decimals). It says
+  nothing when the instrument is priced in another currency than the account's:
+  the phone has no conversion rate, and a figure converted at 1 would be wrong.
+- **Moments** (`lib/trade-moments.ts`, `components/moment-overlay.tsx`): a
+  position opening, a target reached, a stop, trailing stop or stop-out. Each
+  comes from the server's own frame (`position.created`, `position.closed`
+  with its reason), never from the phone guessing that a price touched a line.
+  A card drops in under the status bar over every screen. A target bursts
+  into sparks; a stop jolts once. The chart showing that instrument plays the
+  web's moment where it happened (`window.__moment`). A partial close plays
+  nothing. With reduce-motion on, the card is still and the chart plays
+  nothing.
+- **Splash** follows the phone's scheme (`#EEF1F6` or `#0C0E15`).
+
+Checked with `scripts/preview-mobile.ts` in both schemes, with positions,
+history and both moments seeded on the local API.
 
 ## The look (0.8.0)
 

@@ -95,15 +95,23 @@ const styles = themedStyles(() => ({
     textTransform: 'uppercase',
   },
   smallText: { fontSize: theme.type.caption, letterSpacing: 0.6 },
+  // A pill, as the web's top bar holds the account: the kind, then the number.
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     marginRight: theme.spacing(2),
+    paddingLeft: 3,
+    paddingRight: 10,
+    paddingVertical: 3,
+    borderRadius: theme.radius.pill,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
   },
   number: {
-    fontFamily: theme.font.semibold,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
+    fontFamily: theme.font.monoBold,
+    color: theme.colors.text,
+    fontSize: theme.type.small,
   },
 }));

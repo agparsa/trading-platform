@@ -2,6 +2,7 @@ import { box, boxTitle } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { AccountTypeBadge } from '../../components/account-type';
+import { HERO_INK, HeroBadge, HeroCard } from '../../components/hero-card';
 import { Entrance } from '../../components/motion';
 import { PnlText } from '../../components/pnl-text';
 import { Empty, ErrorNote, Screen } from '../../components/ui';
@@ -147,15 +148,7 @@ export default function AccountScreen(): React.ReactElement {
         ) : (
           <>
             <Entrance>
-              <View
-                style={[
-                  styles.hero,
-                  {
-                    borderColor:
-                      account.type === 'LIVE' ? theme.colors.positive : theme.colors.warning,
-                  },
-                ]}
-              >
+              <HeroCard>
                 <View style={styles.heroHead}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.heroNumber}>#{account.number}</Text>
@@ -164,31 +157,38 @@ export default function AccountScreen(): React.ReactElement {
                     </Text>
                   </View>
                   <View style={styles.heroBadges}>
-                    <AccountTypeBadge type={account.type} />
+                    <HeroBadge
+                      live={account.type === 'LIVE'}
+                      label={t(account.type === 'LIVE' ? 'account.type.LIVE' : 'account.type.DEMO')}
+                    />
                     <StatusPill status={account.status} t={t} />
                   </View>
                 </View>
-                <Text style={styles.label}>{t('account.equity')}</Text>
+                <Text style={styles.heroLabel}>{t('account.equity')}</Text>
                 <Text style={styles.equity} numberOfLines={1} adjustsFontSizeToFit>
                   {figures === undefined ? '—' : groupDigits(figures.equity)}
                   <Text style={styles.equityCurrency}> {currency}</Text>
                 </Text>
                 <View style={styles.split}>
                   <View style={styles.splitCell}>
-                    <Text style={styles.label}>{t('account.balance')}</Text>
+                    <Text style={styles.heroLabel}>{t('account.balance')}</Text>
                     <Text style={styles.value}>
                       {groupDigits(figures?.balance ?? account.balance)}
                     </Text>
                   </View>
                   <View style={styles.splitCell}>
-                    <Text style={styles.label}>{t('account.floating')}</Text>
-                    <PnlText value={figures?.floatingPnl ?? null} style={styles.value} />
+                    <Text style={styles.heroLabel}>{t('account.floating')}</Text>
+                    <PnlText
+                      value={figures?.floatingPnl ?? null}
+                      style={[styles.value, { marginLeft: -4 }]}
+                      tones={{ up: HERO_INK.up, down: HERO_INK.down, flat: HERO_INK.text }}
+                    />
                   </View>
                 </View>
                 <Text style={styles.kindNote}>
                   {t(account.type === 'LIVE' ? 'account.liveNote' : 'account.demoNote')}
                 </Text>
-              </View>
+              </HeroCard>
             </Entrance>
 
             <Entrance delay={80}>
@@ -384,18 +384,12 @@ function Row({
   );
 }
 
+/** The account's state on the hero: glass, and red-lettered only when it is not active. */
 function StatusPill({ status, t }: { status: string; t: Translate }): React.ReactElement {
   const ok = status === 'ACTIVE';
   return (
-    <View
-      style={[
-        styles.status,
-        { backgroundColor: ok ? theme.colors.accentTint : theme.colors.sellTint },
-      ]}
-    >
-      <Text
-        style={[styles.statusText, { color: ok ? theme.colors.accent : theme.colors.negative }]}
-      >
+    <View style={styles.status}>
+      <Text style={[styles.statusText, { color: ok ? HERO_INK.text : HERO_INK.down }]}>
         {statusWords(status, t)}
       </Text>
     </View>
@@ -467,24 +461,24 @@ function ledgerWords(type: string, t: Translate): string {
 
 const styles = themedStyles(() => ({
   content: { padding: theme.spacing(2), paddingBottom: theme.spacing(5) },
-  hero: {
-    ...box(),
-    borderLeftWidth: 4,
-    padding: theme.spacing(2),
-    marginBottom: theme.spacing(1.5),
-  },
   heroHead: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: theme.spacing(2) },
   heroBadges: { alignItems: 'flex-end', gap: 6 },
   heroNumber: {
-    fontFamily: theme.font.heavy,
-    color: theme.colors.text,
-    fontSize: theme.type.title,
+    fontFamily: theme.font.monoHeavy,
+    color: HERO_INK.text,
+    fontSize: theme.type.heading,
+    letterSpacing: 0.3,
   },
   heroSub: {
     fontFamily: theme.font.medium,
-    color: theme.colors.textMuted,
+    color: HERO_INK.muted,
     fontSize: theme.type.small,
     marginTop: 2,
+  },
+  heroLabel: {
+    fontFamily: theme.font.medium,
+    color: HERO_INK.muted,
+    fontSize: theme.type.label,
   },
   label: {
     fontFamily: theme.font.medium,
@@ -493,14 +487,14 @@ const styles = themedStyles(() => ({
   },
   equity: {
     fontFamily: theme.font.monoHeavy,
-    color: theme.colors.text,
-    fontSize: 34,
+    color: HERO_INK.text,
+    fontSize: 38,
     marginTop: 2,
     writingDirection: NUMERIC_DIRECTION,
   },
   equityCurrency: {
     fontFamily: theme.font.semibold,
-    color: theme.colors.textMuted,
+    color: HERO_INK.muted,
     fontSize: theme.type.body,
   },
   split: {
@@ -508,23 +502,28 @@ const styles = themedStyles(() => ({
     marginTop: theme.spacing(1.5),
     paddingTop: theme.spacing(1.5),
     borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
+    borderTopColor: HERO_INK.rule,
   },
   splitCell: { flex: 1, gap: 2 },
   value: {
     fontFamily: theme.font.monoBold,
-    color: theme.colors.text,
+    color: HERO_INK.text,
     fontSize: theme.type.title,
     writingDirection: NUMERIC_DIRECTION,
     alignSelf: 'flex-start',
   },
   kindNote: {
     fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
+    color: HERO_INK.muted,
     fontSize: theme.type.label,
     marginTop: theme.spacing(1.5),
   },
-  status: { borderRadius: theme.radius.pill, paddingHorizontal: 9, paddingVertical: 3 },
+  status: {
+    borderRadius: theme.radius.pill,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    backgroundColor: HERO_INK.wash,
+  },
   statusText: { fontFamily: theme.font.semibold, fontSize: theme.type.caption },
   section: {
     ...box(),

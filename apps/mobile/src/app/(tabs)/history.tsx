@@ -388,19 +388,26 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.label,
     marginTop: 6,
   },
-  stats: { flexDirection: 'row', gap: theme.spacing(0.75), marginTop: theme.spacing(1.5) },
+  // Two by two: four tiles across left each label three letters wide in Inter.
+  stats: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing(0.75),
+    marginTop: theme.spacing(1.5),
+  },
   stat: {
     ...sunken(),
-    flex: 1,
+    flexBasis: '47%',
+    flexGrow: 1,
     paddingVertical: theme.spacing(1),
-    paddingHorizontal: theme.spacing(0.75),
+    paddingHorizontal: theme.spacing(1.25),
   },
   statLabel: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textFaint,
+    fontFamily: theme.font.medium,
+    color: theme.colors.textMuted,
     fontSize: theme.type.caption,
   },
-  statValue: { fontFamily: theme.font.monoBold, fontSize: theme.type.small, marginTop: 2 },
+  statValue: { fontFamily: theme.font.monoBold, fontSize: theme.type.body, marginTop: 2 },
   dayHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',

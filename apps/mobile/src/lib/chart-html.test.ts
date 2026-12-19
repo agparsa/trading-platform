@@ -3,6 +3,7 @@ import type { ChartBar } from '@tp/chart-core';
 import {
   LIGHTWEIGHT_CHARTS_VERSION,
   chartHtml,
+  momentScript,
   setBarsScript,
   updateBarScript,
 } from './chart-html';
@@ -100,5 +101,40 @@ describe('the injected calls', () => {
     expect(JSON.parse(script.slice(script.indexOf('(') + 1, script.lastIndexOf(')')))).toEqual([
       nasty,
     ]);
+  });
+});
+
+describe('the chart’s moments', () => {
+  it('draws them in a layer of their own, still for anyone who asked for less motion', () => {
+    const html = chartHtml({ theme, pricePrecision: 2, minMove: '0.01' });
+    expect(html).toContain('window.__moment');
+    expect(html).toContain('<div id="fx"></div>');
+    expect(html).toContain('prefers-reduced-motion');
+  });
+
+  it('candles take their own colours when the theme gives them', () => {
+    const html = chartHtml({
+      theme: { ...theme, candleUp: '#089981', candleDown: '#F23645' },
+      pricePrecision: 2,
+      minMove: '0.01',
+    });
+    expect(html).toContain('upColor: "#089981"');
+    expect(html).toContain('downColor: "#F23645"');
+  });
+
+  it('injects a moment as script-safe JSON', () => {
+    const script = momentScript({
+      id: 'target:p1',
+      kind: 'target',
+      price: '4589.45',
+      label: '</script><b>Take profit',
+      pnl: '+17.90',
+      winning: true,
+      burst: true,
+      colour: '#089981',
+      wash: 'rgba(8, 153, 129, 0.3)',
+    });
+    expect(script).not.toContain('</script>');
+    expect(script.startsWith('window.__moment && window.__moment(')).toBe(true);
   });
 });

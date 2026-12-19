@@ -24,9 +24,9 @@ import {
   ErrorNote,
   Figure,
   Input,
-  PipDigits,
   Screen,
   Segmented,
+  TradeButton,
 } from '../../components/ui';
 import { fieldLabel, sunken } from '../../lib/surfaces';
 import { formatSigned, theme, themedStyles } from '../../lib/theme';
@@ -361,55 +361,16 @@ export default function OrderTicket(): React.ReactElement {
             const buy = value === 'BUY';
             const price = preview === null ? null : preview[entrySideOf(value)];
             return (
-              <Pressable
+              <TradeButton
                 key={value}
-                accessibilityRole="button"
-                accessibilityState={{ selected: chosen }}
+                side={value}
+                label={buy ? t('common.BUY') : t('common.SELL')}
+                price={price}
+                precision={decimals ?? undefined}
+                selected={chosen}
                 accessibilityLabel={`${buy ? t('common.buy') : t('common.sell')} ${price ?? ''}`}
                 onPress={() => setSide(value)}
-                style={[
-                  styles.sideTile,
-                  {
-                    backgroundColor: chosen
-                      ? buy
-                        ? theme.colors.positive
-                        : theme.colors.negative
-                      : buy
-                        ? theme.colors.buyTint
-                        : theme.colors.sellTint,
-                    borderColor: buy ? theme.colors.positive : theme.colors.negative,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.sideLabel,
-                    {
-                      color: chosen
-                        ? theme.colors.onSide
-                        : buy
-                          ? theme.colors.positive
-                          : theme.colors.negative,
-                    },
-                  ]}
-                >
-                  {buy ? t('common.BUY') : t('common.SELL')}
-                </Text>
-                <Text
-                  style={[
-                    styles.sidePrice,
-                    { color: chosen ? theme.colors.onSide : theme.colors.text },
-                  ]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                >
-                  {price === null ? (
-                    '—'
-                  ) : (
-                    <PipDigits price={price} precision={decimals ?? undefined} />
-                  )}
-                </Text>
-              </Pressable>
+              />
             );
           })}
         </View>
@@ -764,17 +725,6 @@ const styles = themedStyles(() => ({
     marginBottom: theme.spacing(1),
   },
   sides: { flexDirection: 'row', gap: theme.spacing(1), marginBottom: theme.spacing(1.5) },
-  sideTile: {
-    flex: 1,
-    minHeight: 68,
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: theme.spacing(1),
-  },
-  sideLabel: { fontFamily: theme.font.heavy, fontSize: theme.type.label, letterSpacing: 1.2 },
-  sidePrice: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.heading, marginTop: 4 },
   block: { marginBottom: theme.spacing(1.5) },
   kind: { flex: 1, marginHorizontal: theme.spacing(0.25) },
   field: { marginBottom: theme.spacing(1.25) },

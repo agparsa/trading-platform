@@ -3,11 +3,13 @@ import { WebView } from 'react-native-webview';
 import type { ChartBar } from '@tp/chart-core';
 import {
   CLEAR_PREVIEW_SCRIPT,
+  momentScript,
   setBarsScript,
   setLevelsScript,
   updateBarScript,
   setQuoteScript,
   type ChartLevel,
+  type ChartMoment,
 } from '../lib/chart-html';
 import type { DraggedLevel } from '../lib/chart-drag';
 import { theme, themedStyles } from '../lib/theme';
@@ -28,7 +30,10 @@ export function ChartFrame({
   liveBar = null,
   quote = null,
   onClose,
+  moment = null,
 }: {
+  /** A moment to play over the chart: a position opened, a target, a stop. */
+  moment?: ChartMoment | null;
   /** The live bid and ask, drawn as labelled lines on the price scale. */
   quote?: { bid: string; ask: string } | null;
   /** The cross on a position's label: the screen asks, then closes it. */
@@ -81,6 +86,16 @@ export function ChartFrame({
   useEffect(() => {
     if (clearPreview > 0) webview.current?.injectJavaScript(CLEAR_PREVIEW_SCRIPT);
   }, [clearPreview]);
+
+  // Once per moment, and only onto a chart that has its bars to place it by.
+  const momentRef = useRef(moment);
+  momentRef.current = moment;
+  const momentId = moment?.id ?? null;
+  useEffect(() => {
+    const current = momentRef.current;
+    if (!ready || bars === null || momentId === null || current === null) return;
+    webview.current?.injectJavaScript(momentScript(current));
+  }, [ready, bars === null, momentId]);
 
   return (
     <WebView

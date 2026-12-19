@@ -190,7 +190,7 @@ function Row({
         accessibilityLabel={label}
         trackColor={{ true: theme.colors.accent, false: theme.colors.borderStrong }}
         // One thumb colour on and off: the track says which, not a second hue.
-        thumbColor={theme.colors.onSide}
+        thumbColor="#FFFFFF"
         ios_backgroundColor={theme.colors.borderStrong}
       />
     </View>

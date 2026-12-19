@@ -1,56 +1,61 @@
 import type { StyleSheet } from 'react-native';
 
 /**
- * Two palettes, one design: an instrument panel.
+ * Two palettes, one design — the web terminal's, so the phone and the desk
+ * are one product (`apps/web/src/app/globals.css`, docs/uiux.md §4f).
  *
- * Cool slate rather than black, so long sessions in a dim room are easy on the
- * eye and surfaces separate by value, not by glow. One signal colour, the
- * amber of the GoTrade mark, marks what can be pressed and what is selected:
- * the active tab, the focused field, the primary button. Everything else is
- * the trading convention — green buy, red sell, blue money made — and stays
- * out of the chrome, so a colour on screen always means something.
+ * Night is TradingView's: ink-blue panels on near-black, hairline edges, the
+ * signal in blue. Day is the trading desk: white panels on a cool grey page.
+ * One signal colour marks what can be pressed and what is selected — the
+ * active tab, the focused field, the primary button. Everything else is the
+ * trading convention, green buy and red sell, and money made is green as it
+ * is on every platform the firm's samples come from.
  *
- * Light keeps every meaning at a contrast that holds on white; its signal is
- * a deeper amber so it still reads as text.
+ * Every colour that carries words clears 4.5:1 on the page, a panel, a raised
+ * row and its own tint — the same check the web runs. Text on a filled buy,
+ * sell or signal surface is the page's ink at night, white by day, which is
+ * what keeps a label on a light green at 4.5:1.
  */
 const dark = {
-  background: '#0F151D',
-  surface: '#161E28',
-  surfaceRaised: '#1E2834',
+  background: '#0C0E15',
+  surface: '#151924',
+  surfaceRaised: '#1E2230',
   /** Inputs and tiles sunk into a card. */
-  surfaceSunken: '#0B1118',
-  border: '#243041',
-  borderStrong: '#34445A',
-  text: '#E8EEF5',
-  textMuted: '#8C9BB0',
-  textFaint: '#5B6A7F',
+  surfaceSunken: '#10131B',
+  border: '#262B3B',
+  borderStrong: '#363D52',
+  text: '#D9DCE4',
+  textMuted: '#8A90A2',
+  textFaint: '#5F6579',
   /** Up, buy — a price that rose, a buy button. */
-  positive: '#16C784',
-  /**
-   * Money made: a position in profit, a take-profit line. Blue, so a figure
-   * that is up reads as "up" rather than as "a buy".
-   */
-  profit: '#38BDF8',
+  positive: '#22AB94',
+  /** Money made: a position in profit, a take-profit line. */
+  profit: '#22AB94',
   /** Down, loss, sell. */
-  negative: '#FF6369',
-  /** Caution: a demo account, a stale price. Orange, apart from the signal. */
-  warning: '#FB923C',
+  negative: '#FF5B66',
+  /** Caution: a demo account, a stale price. */
+  warning: '#F7A600',
   /** The signal: what can be pressed, what is selected, what has the focus. */
-  accent: '#FFB84D',
+  accent: '#4C8DFF',
   /** The sides and the signal at a wash, for tiles and selected states. */
-  buyTint: 'rgba(22, 199, 132, 0.14)',
-  sellTint: 'rgba(255, 99, 105, 0.14)',
-  accentTint: 'rgba(255, 184, 77, 0.14)',
-  profitTint: 'rgba(56, 189, 248, 0.14)',
-  warningTint: 'rgba(251, 146, 60, 0.14)',
+  buyTint: 'rgba(34, 171, 148, 0.14)',
+  sellTint: 'rgba(255, 91, 102, 0.14)',
+  accentTint: 'rgba(76, 141, 255, 0.15)',
+  profitTint: 'rgba(34, 171, 148, 0.14)',
+  warningTint: 'rgba(247, 166, 0, 0.14)',
   /** Text and glyphs on the signal colour. */
-  onAccent: '#1C1406',
+  onAccent: '#0C0E15',
   /** Text and glyphs on a filled buy or sell surface. */
-  onSide: '#FFFFFF',
+  onSide: '#0C0E15',
   /** The dimmed page behind a sheet or a dialog. */
-  scrim: 'rgba(5, 9, 14, 0.66)',
+  scrim: 'rgba(4, 6, 10, 0.68)',
   /** The edge of something that has the focus: a field being typed in. */
-  focus: '#FFB84D',
+  focus: '#4C8DFF',
+  /** Candles, as the web draws them: brighter than the words' green and red. */
+  candleUp: '#089981',
+  candleDown: '#F23645',
+  /** A card's lift: the colour its shadow is drawn in. */
+  shadow: '#000000',
   /**
    * The name's five colours, one per letter (`components/logo.tsx`). GoTrade's
    * own set, not borrowed from another company's mark.
@@ -65,29 +70,32 @@ const dark = {
 export type Palette = { readonly [K in keyof typeof dark]: string };
 
 const light: Palette = {
-  background: '#EDF1F5',
+  background: '#EEF1F6',
   surface: '#FFFFFF',
-  surfaceRaised: '#F2F5F8',
-  surfaceSunken: '#F6F8FA',
-  border: '#D8DFE7',
-  borderStrong: '#BCC7D4',
-  text: '#0E1622',
-  textMuted: '#4A586B',
-  textFaint: '#8492A6',
-  positive: '#0B9B68',
-  profit: '#0284C7',
-  negative: '#D92D3A',
-  warning: '#9A3A06',
-  accent: '#B45309',
-  buyTint: 'rgba(11, 155, 104, 0.10)',
-  sellTint: 'rgba(217, 45, 58, 0.09)',
-  accentTint: 'rgba(180, 83, 9, 0.10)',
-  profitTint: 'rgba(2, 132, 199, 0.10)',
-  warningTint: 'rgba(194, 65, 12, 0.10)',
+  surfaceRaised: '#F2F4F8',
+  surfaceSunken: '#F5F7FA',
+  border: '#E0E3EB',
+  borderStrong: '#C8CDD9',
+  text: '#131722',
+  textMuted: '#62656F',
+  textFaint: '#8E929E',
+  positive: '#006B52',
+  profit: '#006B52',
+  negative: '#B81F33',
+  warning: '#964200',
+  accent: '#1F4FD4',
+  buyTint: 'rgba(0, 107, 82, 0.10)',
+  sellTint: 'rgba(184, 31, 51, 0.09)',
+  accentTint: 'rgba(31, 79, 212, 0.10)',
+  profitTint: 'rgba(0, 107, 82, 0.10)',
+  warningTint: 'rgba(150, 66, 0, 0.10)',
   onAccent: '#FFFFFF',
   onSide: '#FFFFFF',
-  scrim: 'rgba(15, 23, 42, 0.38)',
-  focus: '#B45309',
+  scrim: 'rgba(19, 23, 34, 0.40)',
+  focus: '#1F4FD4',
+  candleUp: '#089981',
+  candleDown: '#F23645',
+  shadow: '#1A2340',
   brandBlue: '#1D4ED8',
   brandCoral: '#C2272E',
   brandAmber: '#9A4A06',
@@ -97,7 +105,7 @@ const light: Palette = {
 
 export type Scheme = 'dark' | 'light';
 const palettes: Record<Scheme, Palette> = { dark, light };
-let active: Scheme = 'dark';
+let active: Scheme = 'light';
 let version = 0;
 
 /** Switches every colour the app reads. Screens re-render through `AppearanceProvider`. */
@@ -171,8 +179,8 @@ export const theme = {
    * in the app lands on 4, 8, 12, 16, 24… whatever fraction a screen asked for.
    */
   spacing: (units: number) => Math.max(0, Math.round((units * 8) / 4) * 4),
-  /** Tight corners: an instrument panel, not a toy. */
-  radius: { xs: 4, sm: 6, md: 8, lg: 10, pill: 999 },
+  /** Corners: soft enough to read as a phone app, tight enough for a terminal. */
+  radius: { xs: 6, sm: 8, md: 10, lg: 14, pill: 999 },
   /** The type scale. Seven sizes; no screen picks its own. */
   type: {
     // 12, not 11, since 1.11: the web raised its floor to 12 for secondary
@@ -191,17 +199,19 @@ export const theme = {
    * Families by weight. Android picks a face by family, not by `fontWeight`,
    * so each weight is its own family and styles name one rather than a
    * weight (see `lib/fonts.ts`).
+   *
+   * Inter for words, as the web sets them since 18 December.
    */
   font: {
-    regular: 'Barlow_400Regular',
-    medium: 'Barlow_500Medium',
-    semibold: 'Barlow_600SemiBold',
-    bold: 'Barlow_700Bold',
-    heavy: 'Barlow_800ExtraBold',
+    regular: 'Inter_400Regular',
+    medium: 'Inter_500Medium',
+    semibold: 'Inter_600SemiBold',
+    bold: 'Inter_700Bold',
+    heavy: 'Inter_800ExtraBold',
     /**
      * Figures: Barlow Semi Condensed, set with tabular digits (see
      * `themedStyles`), so a ticking price never shuffles sideways and more of
-     * a long number fits a narrow column.
+     * a long number fits a narrow column — the web's `.numeric` face.
      */
     mono: 'BarlowSemiCondensed_500Medium',
     monoBold: 'BarlowSemiCondensed_600SemiBold',
@@ -209,7 +219,24 @@ export const theme = {
   },
 };
 
-/** Colour for a signed money figure: blue above zero, red below, muted at zero. */
+/**
+ * A palette colour at an opacity, for washes, glows and shadows: `#22AB94`
+ * at 0.4 is `rgba(34, 171, 148, 0.4)`. A colour already written as `rgba(…)`
+ * keeps its channels and takes the new alpha.
+ */
+export function withAlpha(colour: string, alpha: number): string {
+  const a = Math.max(0, Math.min(1, alpha));
+  const hex = /^#([0-9a-f]{6})$/i.exec(colour.trim());
+  if (hex !== null) {
+    const n = parseInt(hex[1] ?? '0', 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+  }
+  const rgba = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(colour.trim());
+  if (rgba !== null) return `rgba(${rgba[1]}, ${rgba[2]}, ${rgba[3]}, ${a})`;
+  return colour;
+}
+
+/** Colour for a signed money figure: green above zero, red below, muted at zero. */
 export function signColor(value: string | number): string {
   const numeric = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(numeric) || numeric === 0) return theme.colors.textMuted;

@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ChartView } from '../../components/chart-view';
-import { Empty, InstrumentBadge, Screen } from '../../components/ui';
+import { Empty, InstrumentBadge, Screen, TradeButton } from '../../components/ui';
 import { useAccounts } from '../../lib/accounts';
 import { useLiveBook } from '../../lib/live';
 import { orderRequest } from '../../lib/order-request';
@@ -339,29 +339,19 @@ function SideButton({
   accessibilityLabel: string;
   onPress: () => void;
 }): React.ReactElement {
-  const buy = side === 'BUY';
   return (
-    <Pressable
-      accessibilityRole="button"
+    <TradeButton
+      side={side}
+      label={label}
+      price={price}
+      precision={precision}
+      armed={armed}
+      busy={busy}
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ busy, disabled: busy }}
-      disabled={busy}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.sideButton,
-        {
-          backgroundColor: buy ? theme.colors.positive : theme.colors.negative,
-          borderColor: armed ? theme.colors.warning : 'transparent',
-          opacity: busy ? 0.55 : pressed ? 0.85 : 1,
-          transform: [{ scale: pressed ? 0.98 : 1 }],
-        },
-      ]}
-    >
-      <Text style={styles.sidePrice} numberOfLines={1} adjustsFontSizeToFit>
-        {price === null ? '—' : showPrice(price, precision)}
-      </Text>
-      <Text style={styles.sideLabel}>{armed ? `⚡ ${label}` : label}</Text>
-    </Pressable>
+      priceFirst
+      compact
+    />
   );
 }
 
@@ -387,27 +377,6 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.label,
     textAlign: 'center',
     marginTop: theme.spacing(1),
-  },
-  sideButton: {
-    flex: 1,
-    minHeight: 52,
-    borderRadius: theme.radius.sm,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
-  sidePrice: {
-    fontFamily: theme.font.monoBold,
-    color: theme.colors.onSide,
-    fontSize: theme.type.title,
-  },
-  sideLabel: {
-    fontFamily: theme.font.bold,
-    color: theme.colors.onSide,
-    opacity: 0.9,
-    fontSize: theme.type.caption,
-    letterSpacing: 1,
   },
   picker: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
   caret: { color: theme.colors.textMuted, fontSize: theme.type.small },

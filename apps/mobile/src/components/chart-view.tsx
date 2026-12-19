@@ -11,7 +11,12 @@ import {
 } from '@tp/chart-core';
 import { useSession } from '../lib/session';
 import { useT } from '../lib/i18n';
-import { chartHtml } from '../lib/chart-html';
+import { chartHtml, type ChartMoment } from '../lib/chart-html';
+import { isWinning, useTradeMoments } from '../lib/trade-moments';
+import { useReducedMotion } from '../lib/use-reduced-motion';
+import { outcomeAt, rewardToRisk } from '../lib/level-outcome';
+import { groupDigits } from '../lib/format';
+import type { MessageKey } from '../lib/messages';
 import { levelsFor, type LevelSource } from '../lib/chart-levels';
 import { useAccounts } from '../lib/accounts';
 import { useLiveBook, useLiveCandles } from '../lib/live';
@@ -19,7 +24,7 @@ import { liveBarFor } from '../lib/live-candle';
 import { applyPnl, type MarkedRow } from '../lib/live-book';
 
 type BookRow = LevelSource & MarkedRow;
-import { theme, themedStyles } from '../lib/theme';
+import { formatSigned, theme, themedStyles, withAlpha } from '../lib/theme';
 import { ChartFrame } from './chart-frame';
 import { Button, ErrorNote } from './ui';
 import { dragPatch, type DraggedLevel } from '../lib/chart-drag';
@@ -29,7 +34,17 @@ interface Instrument {
   code: string;
   pricePrecision: number;
   tickSize: string;
+  /** For what a dragged level would make or lose (`level-outcome.ts`). */
+  contractSize?: string;
+  quoteCurrency?: string;
 }
+
+const MOMENT_WORDS: Readonly<Record<Exclude<ChartMoment['kind'], 'opened'>, MessageKey>> = {
+  target: 'moment.target',
+  stop: 'moment.stop',
+  trail: 'moment.trail',
+  liquidated: 'moment.liquidated',
+};
 
 /** How many bars to fetch. Enough to fill a phone screen and pan a little. */
 const BARS = 200;
@@ -232,6 +247,11 @@ export function ChartView({
           down: theme.colors.negative,
           profit: theme.colors.profit,
           bid: theme.colors.profit,
+          candleUp: theme.colors.candleUp,
+          candleDown: theme.colors.candleDown,
+          surface: theme.colors.surface,
+          border: theme.colors.border,
+          onSide: theme.colors.onSide,
         },
         // The instrument's own precision: drawing EURUSD to two decimals
         // flattens every move it makes.
@@ -240,6 +260,53 @@ export function ChartView({
       }),
     [instrument],
   );
+
+  /**
+   * This instrument's newest moment, for the chart to draw where it
+   * happened. Not for anyone who asked for less motion: the card over the
+   * screen says it in words.
+   */
+  const still = useReducedMotion();
+  const moments = useTradeMoments();
+  const here = still ? undefined : moments.filter((m) => m.symbol === symbol).at(-1);
+  const moment = useMemo<ChartMoment | null>(() => {
+    if (here === undefined) return null;
+    const winning = isWinning(here);
+    const colour =
+      here.kind === 'opened'
+        ? here.side === 'SELL'
+          ? theme.colors.candleDown
+          : theme.colors.candleUp
+        : winning
+          ? theme.colors.candleUp
+          : theme.colors.candleDown;
+    return {
+      id: here.id,
+      kind: here.kind,
+      price: here.price,
+      label:
+        here.kind === 'opened'
+          ? t('moment.opened', { side: here.side ?? '', volume: here.volume ?? '' })
+          : t(MOMENT_WORDS[here.kind]),
+      pnl: here.pnl === null ? null : formatSigned(groupDigits(here.pnl)),
+      winning,
+      burst: here.kind === 'target' || (here.kind === 'trail' && winning),
+      colour,
+      wash: withAlpha(colour, 0.3),
+    };
+  }, [here, t]);
+
+  /** What the dropped level would make or lose, and the trade's shape with it. */
+  const droppedRow =
+    dropped === null ? undefined : (marked ?? []).find((row) => row.id === dropped.positionId);
+  const droppedMoney =
+    dropped === null || droppedRow === undefined
+      ? null
+      : outcomeAt(droppedRow, instrument, dropped.price, account?.currency);
+  const droppedRatio =
+    dropped === null || droppedRow === undefined
+      ? null
+      : rewardToRisk(droppedRow, instrument, dropped.kind, dropped.price, account?.currency);
 
   return (
     <View style={{ flex: 1 }}>
@@ -281,6 +348,7 @@ export function ChartView({
           clearPreview={clearPreview}
           liveBar={liveBar}
           quote={quote}
+          moment={moment}
           onClose={(positionId) => {
             setLevelError(null);
             setDropped(null);
@@ -339,6 +407,40 @@ export function ChartView({
               price: dropped.price,
             })}
           </Text>
+          {droppedMoney === null ? null : (
+            <View style={styles.askFacts}>
+              <View
+                style={[
+                  styles.askPill,
+                  {
+                    backgroundColor: withAlpha(
+                      droppedMoney.startsWith('-') ? theme.colors.negative : theme.colors.profit,
+                      0.12,
+                    ),
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.askMoney,
+                    {
+                      color: droppedMoney.startsWith('-')
+                        ? theme.colors.negative
+                        : theme.colors.profit,
+                    },
+                  ]}
+                >
+                  {t('chart.atLevel', {
+                    money:
+                      `${formatSigned(groupDigits(droppedMoney))} ${account?.currency ?? ''}`.trim(),
+                  })}
+                </Text>
+              </View>
+              {droppedRatio === null ? null : (
+                <Text style={styles.askRatio}>{t('chart.rr', { ratio: droppedRatio })}</Text>
+              )}
+            </View>
+          )}
           <View style={styles.askButtons}>
             <View style={{ flex: 1 }}>
               <Button
@@ -370,14 +472,16 @@ const styles = themedStyles(() => ({
     gap: 2,
     padding: 3,
     marginBottom: theme.spacing(1),
-    borderRadius: theme.radius.sm,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     backgroundColor: theme.colors.surface,
   },
   chip: {
     flexGrow: 1,
     paddingHorizontal: theme.spacing(1),
-    borderRadius: theme.radius.xs,
-    minHeight: 28,
+    borderRadius: theme.radius.sm,
+    minHeight: 30,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -397,10 +501,31 @@ const styles = themedStyles(() => ({
   },
   ask: {
     ...box(),
+    borderLeftWidth: 4,
     padding: theme.spacing(1.25),
     marginTop: theme.spacing(1),
   },
   askText: { fontFamily: theme.font.semibold, color: theme.colors.text, fontSize: theme.type.body },
+  askFacts: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: theme.spacing(1),
+    marginTop: theme.spacing(0.75),
+  },
+  askPill: { borderRadius: theme.radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  askMoney: { fontFamily: theme.font.monoBold, fontSize: theme.type.small },
+  askRatio: {
+    fontFamily: theme.font.monoBold,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.small,
+  },
   askButtons: { flexDirection: 'row', gap: theme.spacing(1) },
-  chart: { flex: 1, borderRadius: theme.radius.md, overflow: 'hidden' },
+  chart: {
+    flex: 1,
+    borderRadius: theme.radius.lg,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
 }));

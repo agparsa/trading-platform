@@ -50,7 +50,7 @@ export default function TabsLayout(): React.ReactElement {
         headerTitleStyle: {
           fontFamily: theme.font.bold,
           fontSize: theme.type.heading + 2,
-          letterSpacing: -0.2,
+          letterSpacing: -0.5,
         },
         headerTitleAlign: 'left',
         sceneStyle: { backgroundColor: theme.colors.background },

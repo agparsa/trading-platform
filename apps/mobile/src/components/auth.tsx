@@ -14,6 +14,8 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { Icon, type IconName } from './icons';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 import { theme, themedStyles } from '../lib/theme';
+import { glow } from '../lib/surfaces';
+import { Gloss, Sheen, usePress } from './ui';
 
 /**
  * The sign-in screen's own pieces: the moving lights behind the mark, the sliding
@@ -356,43 +358,55 @@ export function ActionButton({
     return () => loop.stop();
   }, [busy, run, still]);
   const off = disabled && !busy;
+  const press = usePress(!off);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: disabled || busy, busy }}
-      disabled={disabled || busy}
-      onPress={onPress}
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      style={({ pressed }) => [
-        styles.action,
-        off ? styles.actionOff : null,
-        { transform: [{ scale: pressed && !off ? 0.98 : 1 }], opacity: pressed ? 0.9 : 1 },
+    <Animated.View
+      style={[
+        styles.actionOuter,
+        off ? null : glow(theme.colors.accent),
+        { transform: [{ scale: press.scale }] },
       ]}
     >
-      {busy && still ? (
-        <ActivityIndicator color={theme.colors.onAccent} />
-      ) : (
-        <Text style={[styles.actionLabel, off ? styles.actionLabelOff : null]}>{label}</Text>
-      )}
-      {busy && !still && width > 0 ? (
-        <Animated.View
-          style={[
-            styles.actionRun,
-            {
-              width: width * 0.35,
-              transform: [
-                {
-                  translateX: run.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [-width * 0.35, width],
-                  }),
-                },
-              ],
-            },
-          ]}
-        />
-      ) : null}
-    </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: disabled || busy, busy }}
+        disabled={disabled || busy}
+        onPress={onPress}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        onLayout={(event) => {
+          setWidth(event.nativeEvent.layout.width);
+          press.onLayout(event);
+        }}
+        style={[styles.action, off ? styles.actionOff : null]}
+      >
+        {off ? null : <Gloss />}
+        {off ? null : <Sheen sweep={press.sweep} width={press.width} />}
+        {busy && still ? (
+          <ActivityIndicator color={theme.colors.onAccent} />
+        ) : (
+          <Text style={[styles.actionLabel, off ? styles.actionLabelOff : null]}>{label}</Text>
+        )}
+        {busy && !still && width > 0 ? (
+          <Animated.View
+            style={[
+              styles.actionRun,
+              {
+                width: width * 0.35,
+                transform: [
+                  {
+                    translateX: run.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [-width * 0.35, width],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          />
+        ) : null}
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -482,6 +496,7 @@ const styles = themedStyles(() => ({
     paddingBottom: 4,
     minHeight: 58,
   },
+  actionOuter: { borderRadius: theme.radius.md, marginTop: theme.spacing(1) },
   action: {
     minHeight: theme.control.lg,
     borderRadius: theme.radius.md,
@@ -489,7 +504,8 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    marginTop: theme.spacing(1),
+    borderBottomWidth: 2,
+    borderBottomColor: 'rgba(0,0,0,0.14)',
   },
   actionOff: {
     backgroundColor: theme.colors.surfaceRaised,

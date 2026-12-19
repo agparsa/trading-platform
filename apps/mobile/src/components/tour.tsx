@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from './icons';
+import { Button } from './ui';
 import { useT } from '../lib/i18n';
 import type { MessageKey } from '../lib/messages';
 import { useTour } from '../lib/tour';
@@ -98,13 +99,12 @@ export function Tour(): React.ReactElement | null {
             <View key={slide.title} style={[styles.dot, index === page ? styles.dotOn : null]} />
           ))}
         </View>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => (last ? finish() : go(page + 1))}
-          style={({ pressed }) => [styles.next, pressed ? { opacity: 0.85 } : null]}
-        >
-          <Text style={styles.nextText}>{last ? t('tour.done') : t('tour.next')}</Text>
-        </Pressable>
+        <View style={styles.next}>
+          <Button
+            label={last ? t('tour.done') : t('tour.next')}
+            onPress={() => (last ? finish() : go(page + 1))}
+          />
+        </View>
       </View>
     </Modal>
   );
@@ -296,19 +296,7 @@ const styles = themedStyles(() => ({
   },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.borderStrong },
   dotOn: { width: 20, backgroundColor: theme.colors.accent },
-  next: {
-    marginHorizontal: theme.spacing(2.5),
-    minHeight: theme.control.lg,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  nextText: {
-    fontFamily: theme.font.bold,
-    color: theme.colors.onAccent,
-    fontSize: theme.type.body,
-  },
+  next: { marginHorizontal: theme.spacing(2.5) },
   mock: {
     ...box(),
     padding: theme.spacing(1.5),

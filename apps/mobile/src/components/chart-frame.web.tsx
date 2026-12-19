@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import type { ChartBar } from '@tp/chart-core';
-import type { ChartLevel } from '../lib/chart-html';
+import type { ChartLevel, ChartMoment } from '../lib/chart-html';
 import type { DraggedLevel } from '../lib/chart-drag';
 
 /**
@@ -18,7 +18,9 @@ export function ChartFrame({
   liveBar = null,
   quote = null,
   onClose,
+  moment = null,
 }: {
+  moment?: ChartMoment | null;
   /** The live bid and ask, drawn as labelled lines on the price scale. */
   quote?: { bid: string; ask: string } | null;
   /** The cross on a position's label: the screen asks, then closes it. */
@@ -95,6 +97,17 @@ export function ChartFrame({
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
   }, [onLevel, onClose]);
+
+  const momentRef = useRef(moment);
+  momentRef.current = moment;
+  const momentId = moment?.id ?? null;
+  useEffect(() => {
+    const current = momentRef.current;
+    if (!ready || bars === null || momentId === null || current === null) return;
+    const target = frame.current?.contentWindow as
+      (Window & { __moment?: (m: ChartMoment) => void }) | null | undefined;
+    target?.__moment?.(current);
+  }, [ready, bars === null, momentId]);
 
   useEffect(() => {
     if (clearPreview === 0) return;

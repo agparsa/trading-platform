@@ -35,6 +35,21 @@ export interface ChartTheme {
   profit: string;
   /** The bid's line and label on the price scale; the ask's is `down`. */
   bid?: string;
+  /** Candles, brighter than the words' green and red, as the web draws them. */
+  candleUp?: string;
+  candleDown?: string;
+  /** A tag's own panel, and the ink on a filled side or level. */
+  surface?: string;
+  border?: string;
+  onSide?: string;
+}
+
+/** `#RRGGBB` at an opacity, for the page's washes and glows. */
+function rgba(hex: string, alpha: number): string {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (match === null) return hex;
+  const n = parseInt(match[1] ?? '0', 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
 /**
@@ -51,6 +66,7 @@ export function chartHtml(options: {
   minMove: string;
 }): string {
   const { theme, pricePrecision, minMove } = options;
+  const surface = theme.surface ?? theme.background;
   return `<!doctype html>
 <html>
 <head>
@@ -58,30 +74,76 @@ export function chartHtml(options: {
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <style>
   html, body, #chart { margin: 0; padding: 0; height: 100%; width: 100%; background: ${theme.background}; }
+  body { font-family: -apple-system, Roboto, 'Segoe UI', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
   #chart { touch-action: none; }
-  #tags { position: absolute; inset: 0; z-index: 10; pointer-events: none; overflow: hidden; }
-  .tag { position: absolute; transform: translateY(-50%); white-space: nowrap; font: 600 10px ui-monospace, Menlo, monospace;
-         padding: 2px 6px; border-radius: 4px; color: #fff; }
-  .tag.buy { background: ${theme.up}; color: #04140d; } .tag.sell { background: ${theme.down}; }
-  .tag.sl { background: ${theme.down}; } .tag.tp { background: ${theme.profit}; color: #04141c; }
+  #tags, #drag, #fx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  #tags { z-index: 10; } #drag { z-index: 12; } #fx { z-index: 14; }
+  /* The web terminal's tags: pills in the level's colour with a glyph, a glow
+     beneath; a position's label a pill of segments — side and size solid,
+     P&L on its own wash, and a cross that closes (after the app asks). */
+  .tag { position: absolute; transform: translateY(-50%); white-space: nowrap; display: flex; align-items: center;
+         gap: 4px; font-weight: 700; font-size: 11px; font-variant-numeric: tabular-nums; letter-spacing: 0.1px;
+         padding: 2px 8px 2px 3px; border-radius: 999px; color: ${theme.onSide ?? '#fff'}; }
+  .tag .g { width: 15px; height: 15px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            background: rgba(255,255,255,0.24); }
+  .tag .g svg { width: 9px; height: 9px; }
+  .tag.sl { background: ${theme.down}; box-shadow: 0 6px 14px -7px ${rgba(theme.down, 0.9)}; }
+  .tag.tp { background: ${theme.profit}; box-shadow: 0 6px 14px -7px ${rgba(theme.profit, 0.9)}; }
+  .tag.live { padding: 4px 10px 4px 4px; font-size: 12px; }
   .leader { position: absolute; width: 1px; }
-  .tag.pos { display: flex; align-items: stretch; padding: 0; overflow: hidden; font-size: 11px;
-             background: ${theme.background}; border: 1px solid; }
-  .tag.pos.buy { border-color: ${theme.up}; } .tag.pos.sell { border-color: ${theme.down}; }
+  .tag.pos { padding: 0; gap: 0; overflow: hidden; font-size: 11px; color: ${theme.text};
+             background: ${surface}; border: 1px solid ${theme.border ?? theme.grid};
+             box-shadow: 0 6px 16px -8px rgba(0,0,0,0.45); }
   .tag.pos .seg { padding: 3px 7px; display: flex; align-items: center; }
-  .tag.pos.buy .v { background: ${theme.up}; color: #04140d; }
-  .tag.pos.sell .v { background: ${theme.down}; color: #fff; }
-  .tag.pos .p.up { color: ${theme.profit}; } .tag.pos .p.dn { color: ${theme.down}; }
+  .tag.pos .v { color: ${theme.onSide ?? '#fff'}; gap: 3px; padding-left: 8px; }
+  .tag.pos.buy .v { background: ${theme.up}; } .tag.pos.sell .v { background: ${theme.down}; }
+  .tag.pos .p.up { color: ${theme.profit}; background: ${rgba(theme.profit, 0.12)}; }
+  .tag.pos .p.dn { color: ${theme.down}; background: ${rgba(theme.down, 0.12)}; }
   .tag.pos .x { color: ${theme.text}; pointer-events: auto; cursor: pointer; padding: 3px 9px;
-                border-left: 1px solid rgba(127,127,127,0.35); font-size: 13px; line-height: 1; }
-  #empty { color: ${theme.text}; font: 13px -apple-system, system-ui, sans-serif; opacity: 0.6;
+                border-left: 1px solid ${theme.border ?? theme.grid}; font-size: 13px; line-height: 1; }
+  .zone { position: absolute; left: 0; border-top: 1px dashed; border-bottom: 1px dashed; }
+  #empty { color: ${theme.text}; font: 13px -apple-system, Roboto, system-ui, sans-serif; opacity: 0.6;
            position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  /* The chart's moments (lib/trade-moments.ts): a light along the entry and a
+     ring when a position opens; a band, sparks and the result rising when a
+     target is reached; a band and the result jolting when a stop is hit. */
+  .fx { position: absolute; pointer-events: none; }
+  @keyframes sweep { 0% { transform: translateY(-50%) scaleX(0); opacity: 0; } 15% { opacity: 1; }
+    70% { transform: translateY(-50%) scaleX(1); opacity: 1; } 100% { transform: translateY(-50%) scaleX(1); opacity: 0; } }
+  .sweep { height: 3px; border-radius: 9999px; transform-origin: right center;
+           background: linear-gradient(90deg, transparent, var(--fx) 70%, transparent); box-shadow: 0 0 14px var(--fx);
+           animation: sweep 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+  @keyframes ring { from { transform: translate(-50%, -50%) scale(0.3); opacity: 0.9; } to { transform: translate(-50%, -50%) scale(2.8); opacity: 0; } }
+  .ring { width: 30px; height: 30px; border-radius: 9999px; border: 2px solid var(--fx); animation: ring 1.3s cubic-bezier(0.2, 0.7, 0.3, 1) forwards; }
+  .ring.late { animation-delay: 0.2s; opacity: 0; }
+  @keyframes band { 0% { opacity: 0; transform: translateY(-50%) scaleY(0.3); } 25% { opacity: 1; transform: translateY(-50%) scaleY(1); }
+    100% { opacity: 0; transform: translateY(-50%) scaleY(1.8); } }
+  .band { height: 28px; background: linear-gradient(180deg, transparent, var(--fxw), transparent); animation: band 1.5s ease-out forwards; }
+  @keyframes rise { 0% { opacity: 0; transform: translate(-50%, -30%) scale(0.7); } 18% { opacity: 1; transform: translate(-50%, -80%) scale(1.06); }
+    30% { transform: translate(-50%, -85%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -210%) scale(1); } }
+  @keyframes jolt { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); } 14% { opacity: 1; transform: translate(-57%, -50%) scale(1); }
+    24% { transform: translate(-43%, -50%); } 34% { transform: translate(-54%, -50%); } 44% { transform: translate(-47%, -50%); }
+    54% { transform: translate(-50%, -50%); } 82% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -140%); } }
+  .pill { display: flex; align-items: center; gap: 6px; white-space: nowrap; border-radius: 9999px; padding: 6px 12px;
+          font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; color: ${theme.onSide ?? '#fff'};
+          background: var(--fx); box-shadow: 0 10px 24px -10px var(--fx); }
+  .pill.quiet { color: ${theme.text}; background: ${surface}; border: 1px solid ${theme.border ?? theme.grid}; }
+  .pill .amt { border-radius: 9999px; padding: 2px 8px; background: rgba(255,255,255,0.22); }
+  .rise { animation: rise 2.3s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+  .jolt { animation: jolt 2.3s ease-out forwards; }
+  @keyframes spark { 0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.3); } }
+  .spark { width: 6px; height: 6px; border-radius: 9999px; background: var(--fx); box-shadow: 0 0 8px var(--fx);
+           animation: spark 0.95s cubic-bezier(0.1, 0.7, 0.3, 1) forwards; }
+  @media (prefers-reduced-motion: reduce) { .fx { display: none; } }
 </style>
 <script src="https://unpkg.com/lightweight-charts@${LIGHTWEIGHT_CHARTS_VERSION}/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
 <div id="chart"></div>
 <div id="tags"></div>
+<div id="drag"></div>
+<div id="fx"></div>
 <div id="empty">Loading chart…</div>
 <script>
   (function () {
@@ -114,10 +176,10 @@ export function chartHtml(options: {
         handleScroll: true,
       });
       series = chart.addSeries(LightweightCharts.CandlestickSeries, {
-        upColor: ${scriptSafeJson(theme.up)},
-        downColor: ${scriptSafeJson(theme.down)},
-        wickUpColor: ${scriptSafeJson(theme.up)},
-        wickDownColor: ${scriptSafeJson(theme.down)},
+        upColor: ${scriptSafeJson(theme.candleUp ?? theme.up)},
+        downColor: ${scriptSafeJson(theme.candleDown ?? theme.down)},
+        wickUpColor: ${scriptSafeJson(theme.candleUp ?? theme.up)},
+        wickDownColor: ${scriptSafeJson(theme.candleDown ?? theme.down)},
         borderVisible: false,
         priceFormat: { type: 'price', precision: ${pricePrecision}, minMove: ${scriptSafeJson(minMove)} },
       });
@@ -234,6 +296,7 @@ export function chartHtml(options: {
     var precision = ${pricePrecision};
     var tick = Number(${scriptSafeJson(minMove)});
     var colours = { STOP_LOSS: ${scriptSafeJson(theme.down)}, TAKE_PROFIT: ${scriptSafeJson(theme.profit)} };
+    var wash = { STOP_LOSS: ${scriptSafeJson(rgba(theme.down, 0.12))}, TAKE_PROFIT: ${scriptSafeJson(rgba(theme.profit, 0.12))} };
 
     function snap(price) {
       var stepped = tick > 0 ? Math.round(price / tick) * tick : price;
@@ -245,8 +308,48 @@ export function chartHtml(options: {
       if (Number(price) === Number(level.drag.entry)) return null;
       return (level.drag.side === 'BUY') === below ? 'STOP_LOSS' : 'TAKE_PROFIT';
     }
-    function drawPreview(kind, price) {
+    /** A stop's shield or a target's bullseye, for a tag's glyph disc. */
+    function glyph(kind) {
+      return kind === 'TAKE_PROFIT'
+        ? '<span class="g"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="4.2"/><circle cx="6" cy="6" r="1.4" fill="currentColor" stroke="none"/></svg></span>'
+        : '<span class="g"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 1.3 10 3v3c0 2.4-1.7 4-4 4.7C3.7 10 2 8.4 2 6V3Z"/></svg></span>';
+    }
+    /**
+     * While a line is held: a band from the entry to the finger in the
+     * level's colour, and the level's tag riding on the line — the web's
+     * drag tag. Kept until the app clears it, so the price being asked about
+     * is the one on screen; re-placed with the scale.
+     */
+    var dragLayer = document.getElementById('drag');
+    var shown = null;
+    var lastDrag = '';
+    function placeDrag() {
+      if (shown === null || series === null || chart === null) {
+        if (lastDrag !== '') { dragLayer.innerHTML = ''; lastDrag = ''; }
+        return;
+      }
+      var y = series.priceToCoordinate(Number(shown.price));
+      var ey = series.priceToCoordinate(Number(shown.entry));
+      var scale = chart.priceScale('right').width();
+      var key = [shown.kind, shown.price, Math.round(y || -1), Math.round(ey || -1), scale].join('|');
+      if (key === lastDrag) return;
+      lastDrag = key;
+      var colour = colours[shown.kind];
+      var html = '';
+      if (y !== null && ey !== null) {
+        html += '<div class="zone" style="top:' + Math.min(y, ey) + 'px;height:' + Math.abs(y - ey) + 'px;right:' + scale +
+          'px;background:' + wash[shown.kind] + ';border-color:' + colour + '"></div>';
+      }
+      if (y !== null) {
+        html += '<div class="tag live ' + (shown.kind === 'STOP_LOSS' ? 'sl' : 'tp') + '" style="left:8px;top:' + y + 'px">' +
+          glyph(shown.kind) + (shown.kind === 'STOP_LOSS' ? 'SL ' : 'TP ') + shown.price + '</div>';
+      }
+      dragLayer.innerHTML = html;
+    }
+    function drawPreview(kind, price, entry) {
       if (preview !== null) { series.removePriceLine(preview); preview = null; }
+      shown = kind === null ? null : { kind: kind, price: price, entry: entry };
+      placeDrag();
       if (kind === null) return;
       preview = series.createPriceLine({
         price: Number(price),
@@ -254,7 +357,7 @@ export function chartHtml(options: {
         lineWidth: 2,
         lineStyle: 3,
         axisLabelVisible: true,
-        title: (kind === 'STOP_LOSS' ? 'SL ' : 'TP ') + price,
+        title: '',
       });
     }
     function yOf(event) {
@@ -288,7 +391,7 @@ export function chartHtml(options: {
       if (price === null) return;
       grab.price = snap(price);
       grab.kind = kindAt(grab.level, grab.price);
-      drawPreview(grab.kind, grab.price);
+      drawPreview(grab.kind, grab.price, grab.level.drag.entry);
       event.stopPropagation();
       event.preventDefault();
     }, true);
@@ -358,16 +461,59 @@ export function chartHtml(options: {
         if (t.tag.closeId) {
           var esc = function (v) { return String(v).replace(/[&<>"]/g, function (c) { return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'; }); };
           html += '<div class="tag pos ' + t.tag.tone + '" style="right:' + (scale + 4) + 'px;top:' + t.at + 'px">' +
-            '<span class="seg v">' + text + '</span>' +
+            '<span class="seg v">' + (t.tag.tone === 'sell' ? '\u25bc ' : '\u25b2 ') + text + '</span>' +
             (t.tag.pnl ? '<span class="seg p ' + (t.tag.pnlUp ? 'up' : 'dn') + '">' + esc(t.tag.pnl) + '</span>' : '') +
             '<span class="seg x" data-close="' + esc(t.tag.closeId) + '" role="button" aria-label="Close position">\u00d7</span></div>';
         } else {
-          html += '<div class="tag ' + t.tag.tone + '" style="right:' + (scale + 4) + 'px;top:' + t.at + 'px">' + text + '</div>';
+          html += '<div class="tag ' + t.tag.tone + '" style="right:' + (scale + 4) + 'px;top:' + t.at + 'px">' +
+            (t.tag.tone === 'sl' ? glyph('STOP_LOSS') : t.tag.tone === 'tp' ? glyph('TAKE_PROFIT') : '') + text + '</div>';
         }
       }
       tagLayer.innerHTML = html;
     }
-    (function frame() { placeTags(); requestAnimationFrame(frame); })();
+    (function frame() { placeTags(); placeDrag(); requestAnimationFrame(frame); })();
+
+    /**
+     * A moment over the chart, from the server's frame (the app sends only
+     * this instrument's): where it happened, in the result's colour.
+     */
+    var fxLayer = document.getElementById('fx');
+    window.__moment = function (m) {
+      if (series === null || chart === null || !m) return;
+      var height = fxLayer.clientHeight;
+      var width = chart.timeScale().width();
+      if (height <= 0 || width <= 0) return;
+      var raw = m.price === null ? null : series.priceToCoordinate(Number(m.price));
+      var y = Math.min(Math.max(raw === null ? height / 2 : raw, 28), height - 28);
+      var colour = m.colour;
+      var origin = width - 70;
+      var esc = function (v) { return String(v).replace(/[&<>"]/g, function (c) { return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'; }); };
+      var style = '--fx:' + colour + ';--fxw:' + m.wash + ';';
+      var html = '';
+      if (m.kind === 'opened') {
+        html += '<div class="fx sweep" style="' + style + 'top:' + y + 'px;left:0;width:' + width + 'px"></div>';
+        html += '<div class="fx ring" style="' + style + 'top:' + y + 'px;left:' + origin + 'px"></div>';
+        html += '<div class="fx ring late" style="' + style + 'top:' + y + 'px;left:' + origin + 'px"></div>';
+      } else {
+        html += '<div class="fx band" style="' + style + 'top:' + y + 'px;left:0;width:' + width + 'px"></div>';
+      }
+      if (m.burst) {
+        html += '<div class="fx ring" style="' + style + 'top:' + y + 'px;left:' + origin + 'px"></div>';
+        for (var i = 0; i < 12; i++) {
+          var angle = (i / 12) * Math.PI * 2;
+          var reach = i % 2 === 0 ? 56 : 36;
+          html += '<div class="fx spark" style="' + style + 'top:' + y + 'px;left:' + origin + 'px;--dx:' +
+            Math.round(Math.cos(angle) * reach) + 'px;--dy:' + Math.round(Math.sin(angle) * reach) + 'px;animation-delay:' + ((i % 3) * 40) + 'ms"></div>';
+        }
+      }
+      html += '<div class="fx pill ' + (m.kind === 'opened' ? 'quiet rise' : m.winning ? 'rise' : 'jolt') + '" style="' + style +
+        'top:' + y + 'px;left:' + (width / 2) + 'px"><span>' + esc(m.label) + '</span>' +
+        (m.pnl ? '<span class="amt">' + esc(m.pnl) + '</span>' : '') + '</div>';
+      var holder = document.createElement('div');
+      holder.innerHTML = html;
+      fxLayer.appendChild(holder);
+      setTimeout(function () { if (holder.parentNode) holder.parentNode.removeChild(holder); }, 2600);
+    };
 
     /** One bar, for the in-progress candle arriving on the socket. */
     window.__updateBar = function (bar) {
@@ -462,6 +608,27 @@ export interface ChartLevel {
 /** The call injected to redraw the position lines. */
 export function setLevelsScript(levels: readonly ChartLevel[]): string {
   return `window.__setLevels(${scriptSafeJson(levels)}); true;`;
+}
+
+/** A moment drawn over the chart: where, in what colour, saying what. */
+export interface ChartMoment {
+  /** The news it is about, so the same moment is drawn once. */
+  readonly id: string;
+  readonly kind: 'opened' | 'target' | 'stop' | 'trail' | 'liquidated';
+  readonly price: string | null;
+  readonly label: string;
+  /** The result, already formatted, or `null` for an opening. */
+  readonly pnl: string | null;
+  readonly winning: boolean;
+  /** Sparks: a target, or a trailing stop that locked in a gain. */
+  readonly burst: boolean;
+  readonly colour: string;
+  readonly wash: string;
+}
+
+/** The call injected to play a moment on the chart. */
+export function momentScript(moment: ChartMoment): string {
+  return `window.__moment && window.__moment(${scriptSafeJson(moment)}); true;`;
 }
 
 /** The call injected to take the drag preview away, after the trader answered. */

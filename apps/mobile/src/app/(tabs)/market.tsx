@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useSession } from '../../lib/session';
 import { useRealtimeQuotes } from '../../lib/use-realtime-quotes';
-import { Empty, ErrorNote, InstrumentBadge, Screen } from '../../components/ui';
+import { Empty, ErrorNote, InstrumentBadge, Screen, TradeButton } from '../../components/ui';
 import { instrumentMark, type InstrumentFamily } from '../../lib/instrument-mark';
 import { useDayBars } from '../../components/sparkline';
 import { higherOf, lowerOf, pointsBetween, splitPips, spreadPoints } from '../../lib/price';
@@ -27,7 +27,7 @@ import { showPrice } from '../../lib/precisions';
 import { Icon } from '../../components/icons';
 import { NUMERIC_DIRECTION } from '../../lib/direction';
 import { changePercent } from '../../lib/spark';
-import { moved, theme, themedStyles } from '../../lib/theme';
+import { moved, theme, themedStyles, withAlpha } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 import { useOneTap } from '../../lib/one-tap';
 
@@ -174,12 +174,11 @@ export default function Market(): React.ReactElement {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: family === value }}
                 onPress={() => setFamily(value)}
-                style={styles.tab}
+                style={[styles.tab, family === value ? styles.tabOn : null]}
               >
                 <Text style={[styles.tabText, family === value ? styles.tabTextOn : null]}>
                   {t(`quotes.family.${value}`)}
                 </Text>
-                <View style={[styles.tabLine, family === value ? styles.tabLineOn : null]} />
               </Pressable>
             ))}
           </ScrollView>
@@ -214,7 +213,7 @@ export default function Market(): React.ReactElement {
         data={rows}
         keyExtractor={(item) => item.code}
         style={styles.list}
-        contentContainerStyle={{ paddingBottom: theme.spacing(2) }}
+        contentContainerStyle={styles.listCard}
         extraData={view}
         refreshControl={
           <RefreshControl
@@ -296,9 +295,21 @@ export default function Market(): React.ReactElement {
                   <InstrumentBadge code={item.code} size={38} />
                   <View style={styles.instrument}>
                     {item.sessionOpen ? (
-                      <Text style={[styles.change, { color: tone }]} numberOfLines={1}>
-                        {pct ?? '—'} {pts ?? ''}
-                      </Text>
+                      <View
+                        style={[
+                          styles.changePill,
+                          {
+                            backgroundColor: withAlpha(
+                              tone,
+                              tone === theme.colors.textMuted ? 0.1 : 0.12,
+                            ),
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.change, { color: tone }]} numberOfLines={1}>
+                          {pct ?? '—'} {pts ?? ''}
+                        </Text>
+                      </View>
                     ) : (
                       <Text
                         style={[styles.change, { color: theme.colors.warning }]}
@@ -461,29 +472,16 @@ function QuoteSheet({
     const price = quote === undefined ? null : quote[entrySideOf(value)];
     const sending = busy === `${instrument.code}:${value}`;
     return (
-      <Pressable
-        accessibilityRole="button"
+      <TradeButton
+        side={value}
+        label={t(buy ? 'common.BUY' : 'common.SELL')}
+        price={price}
+        precision={precision}
+        armed={armed}
+        busy={sending}
         accessibilityLabel={`${t(buy ? 'common.buy' : 'common.sell')} ${instrument.code}`}
-        accessibilityState={{ busy: sending, disabled: sending }}
-        disabled={sending}
         onPress={() => onTrade(value)}
-        style={({ pressed }) => [
-          styles.sheetSide,
-          {
-            backgroundColor: buy ? theme.colors.positive : theme.colors.negative,
-            borderColor: armed ? theme.colors.warning : 'transparent',
-            opacity: sending ? 0.55 : pressed ? 0.85 : 1,
-          },
-        ]}
-      >
-        <Text style={styles.sheetSideLabel}>
-          {armed ? '⚡ ' : ''}
-          {t(buy ? 'common.BUY' : 'common.SELL')}
-        </Text>
-        <Text style={styles.sheetSidePrice} numberOfLines={1} adjustsFontSizeToFit>
-          {price === null ? '—' : showPrice(price, precision)}
-        </Text>
-      </Pressable>
+      />
     );
   };
   return (
@@ -565,22 +563,37 @@ const styles = themedStyles(() => ({
     marginBottom: theme.spacing(0.5),
     minHeight: 40,
   },
-  tabs: { gap: theme.spacing(2), paddingRight: theme.spacing(1) },
-  tab: { paddingTop: 8, alignItems: 'center' },
+  tabs: { gap: theme.spacing(0.75), paddingRight: theme.spacing(1), alignItems: 'center' },
+  // The web watchlist's category pills: the chosen one filled in ink.
+  tab: {
+    minHeight: 32,
+    paddingHorizontal: theme.spacing(1.5),
+    borderRadius: theme.radius.pill,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabOn: { backgroundColor: theme.colors.text, borderColor: theme.colors.text },
   tabText: {
     fontFamily: theme.font.semibold,
     color: theme.colors.textMuted,
-    fontSize: theme.type.body,
+    fontSize: theme.type.small,
   },
-  tabTextOn: { color: theme.colors.text },
-  tabLine: {
-    height: 2,
-    alignSelf: 'stretch',
-    marginTop: 6,
-    borderRadius: 1,
-    backgroundColor: 'transparent',
+  tabTextOn: { color: theme.colors.background },
+  listCard: {
+    ...box(),
+    paddingHorizontal: theme.spacing(1.5),
+    marginBottom: theme.spacing(2),
+    overflow: 'hidden',
   },
-  tabLineOn: { backgroundColor: theme.colors.accent },
+  changePill: {
+    alignSelf: 'flex-start',
+    borderRadius: theme.radius.xs,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
   search: {
     ...box(),
     flex: 1,
@@ -590,7 +603,16 @@ const styles = themedStyles(() => ({
     paddingHorizontal: theme.spacing(1.5),
     fontSize: theme.type.body,
   },
-  barButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  barButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   barGlyph: { color: theme.colors.textMuted, fontSize: 22, lineHeight: 24 },
   row: {
     flexDirection: 'row',
@@ -602,7 +624,7 @@ const styles = themedStyles(() => ({
   },
   pressed: { backgroundColor: theme.colors.surfaceRaised },
   instrument: { flex: 1, minWidth: 0 },
-  change: { fontFamily: theme.font.medium, fontSize: theme.type.label },
+  change: { fontFamily: theme.font.monoBold, fontSize: theme.type.label },
   code: {
     fontFamily: theme.font.bold,
     color: theme.colors.text,
@@ -618,10 +640,10 @@ const styles = themedStyles(() => ({
   right: { alignItems: 'flex-end' },
   prices: { flexDirection: 'row', gap: theme.spacing(1.5) },
   big: { flexDirection: 'row', alignItems: 'flex-end' },
-  bigHead: { fontFamily: theme.font.semibold, fontSize: theme.type.title, lineHeight: 26 },
-  bigPips: { fontFamily: theme.font.bold, fontSize: 28, lineHeight: 32 },
+  bigHead: { fontFamily: theme.font.monoBold, fontSize: theme.type.title, lineHeight: 26 },
+  bigPips: { fontFamily: theme.font.monoHeavy, fontSize: 28, lineHeight: 32 },
   bigTail: {
-    fontFamily: theme.font.semibold,
+    fontFamily: theme.font.monoBold,
     fontSize: theme.type.label,
     alignSelf: 'flex-start',
     marginTop: 2,
@@ -650,7 +672,7 @@ const styles = themedStyles(() => ({
   spreadCol: { width: 44, textAlign: 'right' },
   tableInstrument: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   tableCode: { fontFamily: theme.font.bold, color: theme.colors.text, fontSize: theme.type.small },
-  tablePrice: { fontFamily: theme.font.medium, fontSize: theme.type.body },
+  tablePrice: { fontFamily: theme.font.monoBold, fontSize: theme.type.body },
   tableSpread: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
@@ -688,26 +710,6 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.small,
   },
   sheetSides: { flexDirection: 'row', gap: theme.spacing(1) },
-  sheetSide: {
-    flex: 1,
-    minHeight: 64,
-    borderRadius: theme.radius.md,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheetSideLabel: {
-    fontFamily: theme.font.bold,
-    color: theme.colors.onSide,
-    opacity: 0.9,
-    fontSize: theme.type.label,
-    letterSpacing: 1,
-  },
-  sheetSidePrice: {
-    fontFamily: theme.font.bold,
-    color: theme.colors.onSide,
-    fontSize: theme.type.heading,
-  },
   sheetArmed: {
     fontFamily: theme.font.medium,
     color: theme.colors.warning,
@@ -732,7 +734,7 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.caption,
   },
   factValue: {
-    fontFamily: theme.font.semibold,
+    fontFamily: theme.font.monoBold,
     color: theme.colors.text,
     fontSize: theme.type.small,
     marginTop: 2,

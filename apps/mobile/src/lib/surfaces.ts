@@ -1,4 +1,4 @@
-import { theme } from './theme';
+import { currentScheme, theme, withAlpha } from './theme';
 
 /**
  * The app's few kinds of surface, as style fragments every screen spreads
@@ -10,6 +10,25 @@ import { theme } from './theme';
  * `themedStyles` rebuilds, so switching dark and light recolours them too.
  */
 
+/**
+ * A box lifted off the page. By day a soft two-layer shadow, as the web's
+ * floating panels have; at night none — a shadow on near-black is mud, and
+ * the hairline edge does the separating.
+ */
+export const lift = () =>
+  currentScheme() === 'light'
+    ? ({
+        boxShadow: `0px 1px 2px ${withAlpha(theme.colors.shadow, 0.05)}, 0px 8px 22px -12px ${withAlpha(theme.colors.shadow, 0.22)}`,
+      } as const)
+    : ({} as const);
+
+/**
+ * A filled control's glow in its own colour — Buy green, Sell red, the signal
+ * blue — the web's `.tp-glow-*`, under the control rather than around it.
+ */
+export const glow = (colour: string, strength = 0.7) =>
+  ({ boxShadow: `0px 10px 22px -10px ${withAlpha(colour, strength)}` }) as const;
+
 /** A box on the page: a card, a section, a list row that stands alone. */
 export const box = () =>
   ({
@@ -17,6 +36,7 @@ export const box = () =>
     borderRadius: theme.radius.lg,
     borderWidth: 1,
     borderColor: theme.colors.border,
+    ...lift(),
   }) as const;
 
 /** Something set into a box: a field, a fact tile, a stepper, a segment track. */
@@ -28,14 +48,26 @@ export const sunken = () =>
     borderColor: theme.colors.border,
   }) as const;
 
-/** A box raised above its neighbours: the selected segment, a secondary button. */
+/**
+ * A box raised above its neighbours: the selected segment, a secondary button.
+ * By day it is white over the grey of its track, with a shadow; at night a
+ * lighter panel with a stronger edge.
+ */
 export const raised = () =>
-  ({
-    backgroundColor: theme.colors.surfaceRaised,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.borderStrong,
-  }) as const;
+  currentScheme() === 'light'
+    ? ({
+        backgroundColor: theme.colors.surface,
+        borderRadius: theme.radius.md,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        boxShadow: `0px 1px 3px ${withAlpha(theme.colors.shadow, 0.12)}`,
+      } as const)
+    : ({
+        backgroundColor: theme.colors.surfaceRaised,
+        borderRadius: theme.radius.md,
+        borderWidth: 1,
+        borderColor: theme.colors.borderStrong,
+      } as const);
 
 /**
  * A row of a list drawn as one box: positions, orders, a day's trades,
