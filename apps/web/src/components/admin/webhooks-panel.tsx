@@ -49,7 +49,7 @@ export function WebhooksPanel() {
           <pre className="whitespace-pre-wrap break-all rounded bg-terminal-bg px-3 py-2 font-mono text-caption text-terminal-text">
             {shown.secret}
           </pre>
-          <Button variant="ghost" className="px-2 py-0.5" onClick={() => setShown(null)}>
+          <Button variant="ghost" size="sm" onClick={() => setShown(null)}>
             I have copied it
           </Button>
         </div>
@@ -92,13 +92,13 @@ function Register({ onSecret }: { onSecret: (url: string, secret: string) => voi
     <div className="border-b border-terminal-border px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <input
-          className={cn(inputClass, 'w-72 py-1 text-xs')}
+          className={cn(inputClass, 'w-72 tp-ctl-sm')}
           placeholder="https://… — the receiver"
           value={url}
           onChange={(event) => setUrl(event.target.value)}
         />
         <input
-          className={cn(inputClass, 'min-w-48 flex-1 py-1 text-xs')}
+          className={cn(inputClass, 'min-w-48 flex-1 tp-ctl-sm')}
           placeholder="What it is for — the back office, the CRM…"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
@@ -106,7 +106,7 @@ function Register({ onSecret }: { onSecret: (url: string, secret: string) => voi
         <Button
           gate={create}
           variant="neutral"
-          className="px-2 py-0.5"
+          size="sm"
           disabled={!ready || create.isPending}
           onClick={() => {
             create.mutate(
@@ -210,7 +210,7 @@ function Endpoints({
                   <Button
                     gate={toggle}
                     variant="ghost"
-                    className="px-2 py-0.5"
+                    size="sm"
                     disabled={toggle.isPending}
                     onClick={() => toggle.mutate({ id: row.id, enabled: !row.enabled })}
                   >
@@ -219,7 +219,7 @@ function Endpoints({
                   <Button
                     gate={rotate}
                     variant="ghost"
-                    className="px-2 py-0.5"
+                    size="sm"
                     disabled={rotate.isPending}
                     onClick={() =>
                       rotate.mutate(
@@ -236,7 +236,7 @@ function Endpoints({
                   <Button
                     gate={remove}
                     variant="danger"
-                    className="px-2 py-0.5"
+                    size="sm"
                     disabled={remove.isPending}
                     onClick={() => remove.mutate({ id: row.id })}
                   >
@@ -311,7 +311,7 @@ function Deliveries({ endpointId }: { endpointId: string }) {
                   <Button
                     gate={replay}
                     variant="ghost"
-                    className="px-2 py-0.5"
+                    size="sm"
                     disabled={replay.isPending}
                     onClick={() => replay.mutate({ id: row.id })}
                   >

@@ -134,7 +134,7 @@ function InstrumentRow({
           <button
             type="button"
             onClick={onEdit}
-            className="rounded border border-terminal-border px-2 py-0.5 text-caption text-terminal-muted transition-colors hover:text-terminal-text"
+            className="tp-ctl-sm border border-terminal-border text-terminal-muted transition-colors hover:text-terminal-text"
           >
             {editing ? 'Close' : 'Edit'}
           </button>
@@ -208,7 +208,7 @@ function InstrumentEditor({ row }: { row: AdminInstrumentRow }) {
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           placeholder="Why this is changing"
-          className="rounded border border-terminal-border bg-terminal-bg px-2 py-1 text-xs text-terminal-text"
+          className="tp-ctl-sm border border-terminal-border bg-terminal-bg text-terminal-text"
         />
       </label>
 
@@ -244,7 +244,7 @@ function InstrumentEditor({ row }: { row: AdminInstrumentRow }) {
               { onSuccess: () => setReason('') },
             )
           }
-          className="rounded bg-terminal-accent px-3 py-1 text-xs font-medium text-terminal-bg disabled:opacity-40"
+          className="tp-ctl-sm bg-terminal-accent font-semibold text-terminal-bg disabled:opacity-40"
         >
           {changed.length === 0 ? 'No changes' : `Save ${changed.length} change(s)`}
         </button>
@@ -260,7 +260,7 @@ function InstrumentEditor({ row }: { row: AdminInstrumentRow }) {
             )
           }
           className={cn(
-            'rounded border px-3 py-1 text-xs transition-colors disabled:opacity-40',
+            'tp-ctl-sm border font-medium transition-colors disabled:opacity-40',
             row.enabled
               ? 'border-terminal-short/50 text-terminal-short hover:bg-terminal-short/10'
               : 'border-terminal-long/50 text-terminal-long hover:bg-terminal-long/10',
@@ -298,7 +298,7 @@ function Field({
         value={value}
         inputMode="decimal"
         onChange={(event) => onChange(event.target.value)}
-        className="numeric rounded border border-terminal-border bg-terminal-bg px-2 py-1 text-xs text-terminal-text"
+        className="numeric tp-ctl-sm border border-terminal-border bg-terminal-bg text-terminal-text"
       />
     </label>
   );
@@ -399,14 +399,14 @@ function SessionEditor({ code }: { code: string }) {
                   {name.slice(0, 3)}
                 </span>
                 <input
-                  className={cn(inputClass, 'py-1 text-center text-xs')}
+                  className={cn(inputClass, 'tp-ctl-sm text-center')}
                   value={current[day]?.open ?? ''}
                   onChange={(event) => set(day, 'open', event.target.value)}
                   placeholder="closed"
                   aria-label={`${name} opens`}
                 />
                 <input
-                  className={cn(inputClass, 'py-1 text-center text-xs')}
+                  className={cn(inputClass, 'tp-ctl-sm text-center')}
                   value={current[day]?.close ?? ''}
                   onChange={(event) => set(day, 'close', event.target.value)}
                   placeholder="closed"
@@ -421,7 +421,7 @@ function SessionEditor({ code }: { code: string }) {
                 Timezone
               </span>
               <input
-                className={cn(inputClass, 'py-1 text-xs')}
+                className={cn(inputClass, 'tp-ctl-sm')}
                 value={zone}
                 onChange={(event) => setTimezone(event.target.value)}
                 placeholder="Europe/London"
@@ -432,7 +432,7 @@ function SessionEditor({ code }: { code: string }) {
                 Why
               </span>
               <input
-                className={cn(inputClass, 'py-1 text-xs')}
+                className={cn(inputClass, 'tp-ctl-sm')}
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
                 placeholder="the venue moved its Friday close"

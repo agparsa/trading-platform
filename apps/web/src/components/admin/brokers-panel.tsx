@@ -173,7 +173,7 @@ export function BrokersPanel() {
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Slug" hint="lowercase, letters, digits and hyphens">
               <input
-                className={cn(inputClass, 'py-1 text-xs')}
+                className={cn(inputClass, 'tp-ctl-sm')}
                 value={slug}
                 onChange={(event) => setSlug(event.target.value)}
                 placeholder="acme-fx"
@@ -181,7 +181,7 @@ export function BrokersPanel() {
             </Field>
             <Field label="Name">
               <input
-                className={cn(inputClass, 'py-1 text-xs')}
+                className={cn(inputClass, 'tp-ctl-sm')}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="Acme FX"
@@ -189,14 +189,14 @@ export function BrokersPanel() {
             </Field>
             <Field label="Legal name" hint="optional">
               <input
-                className={cn(inputClass, 'py-1 text-xs')}
+                className={cn(inputClass, 'tp-ctl-sm')}
                 value={legalName}
                 onChange={(event) => setLegalName(event.target.value)}
               />
             </Field>
             <Field label="Hostname" hint="optional; the address the broker answers on">
               <input
-                className={cn(inputClass, 'py-1 text-xs')}
+                className={cn(inputClass, 'tp-ctl-sm')}
                 value={host}
                 onChange={(event) => setHost(event.target.value)}
                 placeholder="trade.acme.example"
@@ -204,7 +204,7 @@ export function BrokersPanel() {
             </Field>
             <Field label="Execution" hint="where new accounts execute unless told otherwise">
               <select
-                className={cn(inputClass, 'py-1 text-xs')}
+                className={cn(inputClass, 'tp-ctl-sm')}
                 value={mode}
                 onChange={(event) => setMode(event.target.value as typeof mode)}
               >

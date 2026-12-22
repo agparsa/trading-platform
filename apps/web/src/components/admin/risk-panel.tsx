@@ -62,7 +62,7 @@ function AtRisk() {
         <label className="flex items-center gap-2 text-caption text-terminal-muted">
           Margin level at or below
           <select
-            className="rounded border border-terminal-border bg-terminal-bg px-2 py-1 text-caption text-terminal-text"
+            className="tp-ctl-sm border border-terminal-border bg-terminal-bg text-terminal-text"
             value={below ?? 'all'}
             onChange={(event) =>
               setBelow(event.target.value === 'all' ? null : Number(event.target.value))
@@ -232,7 +232,7 @@ function Events() {
     <>
       <div className="flex items-center gap-2 border-b border-terminal-border px-3 py-2">
         <select
-          className="rounded border border-terminal-border bg-terminal-bg px-2 py-1 text-caption text-terminal-text"
+          className="tp-ctl-sm border border-terminal-border bg-terminal-bg text-terminal-text"
           value={severity}
           onChange={(event) => setSeverity(event.target.value)}
           aria-label="Severity"
@@ -397,7 +397,7 @@ function Ceilings() {
         <div className="grid gap-3 md:grid-cols-4">
           <Field label="Layer" hint="the platform layer is set from the platform only">
             <select
-              className={cn(inputClass, 'py-1 text-xs')}
+              className={cn(inputClass, 'tp-ctl-sm')}
               value={level}
               onChange={(event) => setLevel(event.target.value as 'PLATFORM' | 'BROKER')}
             >
@@ -407,7 +407,7 @@ function Ceilings() {
           </Field>
           <Field label="Max lots per position">
             <input
-              className={cn(inputClass, 'py-1 text-xs')}
+              className={cn(inputClass, 'tp-ctl-sm')}
               value={volume}
               onChange={(event) => setVolume(event.target.value)}
               placeholder="unset"
@@ -415,7 +415,7 @@ function Ceilings() {
           </Field>
           <Field label="Max open positions">
             <input
-              className={cn(inputClass, 'py-1 text-xs')}
+              className={cn(inputClass, 'tp-ctl-sm')}
               value={positions}
               onChange={(event) => setPositions(event.target.value)}
               placeholder="unset"

@@ -162,7 +162,7 @@ export function Watchlist({
           <input
             className={cn(
               inputClass,
-              'rounded-md border-transparent bg-terminal-raised py-1.5 ps-8 font-sans text-caption focus:border-terminal-accent',
+              'tp-ctl-sm border-transparent bg-terminal-raised ps-8 font-sans',
             )}
             placeholder={t('wl.search')}
             value={search}
@@ -176,7 +176,7 @@ export function Watchlist({
           aria-pressed={favouritesOnly}
           title={favouritesOnly ? t('wl.favouritesOn') : t('wl.favouritesOff')}
           className={cn(
-            'flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-caption transition-colors',
+            'tp-ctl-sm tp-ctl-icon transition-colors',
             favouritesOnly
               ? 'bg-terminal-warning/10 text-terminal-warning'
               : 'text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text',
@@ -190,7 +190,7 @@ export function Watchlist({
           aria-pressed={movers}
           title={movers ? t('wl.moversOn', { count: TOP_MOVERS }) : t('wl.moversOff')}
           className={cn(
-            'h-7 shrink-0 rounded-md px-2 text-caption font-medium transition-colors',
+            'tp-ctl-sm px-2 font-medium transition-colors',
             movers
               ? 'bg-terminal-accent/10 text-terminal-accent'
               : 'text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text',
@@ -563,12 +563,12 @@ function RowTicket({
             type="button"
             onClick={() => setVolume(stepVolume(symbol, volume, -1))}
             aria-label={t('wl.decrease', { code: symbol.code })}
-            className="shrink-0 rounded border border-terminal-border px-1.5 py-0.5 text-terminal-text hover:bg-terminal-raised"
+            className="tp-ctl-sm tp-ctl-icon border border-terminal-border text-terminal-text hover:bg-terminal-raised"
           >
             −
           </button>
           <input
-            className={cn(inputClass, 'numeric min-w-0 py-0.5 text-center text-xs')}
+            className={cn(inputClass, 'tp-ctl-sm min-w-0 text-center')}
             value={volume}
             inputMode="decimal"
             aria-label={t('wl.volume', { code: symbol.code })}
@@ -580,7 +580,7 @@ function RowTicket({
             type="button"
             onClick={() => setVolume(stepVolume(symbol, volume, 1))}
             aria-label={t('wl.increase', { code: symbol.code })}
-            className="shrink-0 rounded border border-terminal-border px-1.5 py-0.5 text-terminal-text hover:bg-terminal-raised"
+            className="tp-ctl-sm tp-ctl-icon border border-terminal-border text-terminal-text hover:bg-terminal-raised"
           >
             +
           </button>
@@ -614,7 +614,7 @@ function RowTicket({
                 // put the short colour on its own tint at 4.2:1, which the
                 // terminal's accessibility audit refused.
                 className={cn(
-                  'tp-btn flex-1 rounded px-1 py-1 text-caption font-medium disabled:cursor-not-allowed disabled:opacity-50',
+                  'tp-btn tp-ctl-sm flex-1 px-1 font-semibold disabled:cursor-not-allowed disabled:opacity-50',
                   side === 'BUY'
                     ? 'tp-glow-long bg-terminal-long text-terminal-bg hover:brightness-95'
                     : 'tp-glow-short bg-terminal-short text-terminal-bg hover:brightness-95',

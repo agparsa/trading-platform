@@ -59,8 +59,7 @@ export const en = {
   'settings.appearance.dark': 'Dark',
   'settings.appearance.light': 'Light',
   'settings.appearance.system': 'Same as this device',
-  'settings.appearance.note':
-    'For this browser only. The terminal is dark by default: it is looked at for hours.',
+  'settings.appearance.note': 'For this browser only. Light is the default.',
 
   'login.lead.code': 'Enter the code from your authenticator app.',
   'login.lead.signIn': 'Sign in to your terminal.',
@@ -1142,8 +1141,7 @@ export const fa: Messages = {
   'settings.appearance.dark': 'تیره',
   'settings.appearance.light': 'روشن',
   'settings.appearance.system': 'مثل این دستگاه',
-  'settings.appearance.note':
-    'فقط برای همین مرورگر. ترمینال به‌طور پیش‌فرض تیره است، چون ساعت‌ها به آن نگاه می‌شود.',
+  'settings.appearance.note': 'فقط برای همین مرورگر. حالت روشن پیش‌فرض است.',
 
   'login.lead.code': 'کد برنامهٔ احراز هویت را وارد کنید.',
   'login.lead.signIn': 'به ترمینال خود وارد شوید.',

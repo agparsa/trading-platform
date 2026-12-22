@@ -59,7 +59,7 @@ export function Sidebar({
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="rounded p-1 text-terminal-muted hover:text-terminal-text lg:hidden"
+          className="tp-ctl-md tp-ctl-icon text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text lg:hidden"
           aria-label="Close menu"
         >
           <NavIcon name="close" />
@@ -145,7 +145,7 @@ export function MenuButton() {
       type="button"
       aria-label="Menu"
       onClick={open}
-      className="rounded p-1.5 text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text lg:hidden"
+      className="tp-ctl-md tp-ctl-icon text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text lg:hidden"
     >
       <NavIcon name="menu" />
     </button>

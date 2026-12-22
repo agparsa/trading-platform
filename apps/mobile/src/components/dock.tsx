@@ -129,7 +129,7 @@ const styles = themedStyles(() => ({
   dock: {
     flexDirection: 'row',
     backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.lg + 6,
+    borderRadius: theme.radius.xl,
     borderWidth: 1,
     borderColor: theme.colors.border,
     padding: 6,

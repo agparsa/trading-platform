@@ -124,7 +124,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 onClick={() => void signOut()}
                 title="Sign out"
                 aria-label="Sign out"
-                className="rounded p-1 text-terminal-muted hover:text-terminal-short"
+                className="tp-ctl-sm tp-ctl-icon text-terminal-muted hover:bg-terminal-raised hover:text-terminal-short"
               >
                 <NavIcon name="logout" />
               </button>

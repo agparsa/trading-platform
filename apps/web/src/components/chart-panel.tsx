@@ -323,7 +323,7 @@ export function ChartPanel({
                 onClick={() => changeResolution(value)}
                 aria-pressed={value === resolution}
                 className={cn(
-                  'shrink-0 rounded-md px-2 py-0.5 text-caption font-medium transition-colors',
+                  'tp-ctl-sm px-2 font-medium transition-colors',
                   value === resolution
                     ? 'bg-terminal-accent/10 text-terminal-accent'
                     : 'text-terminal-muted hover:text-terminal-text',
@@ -413,14 +413,14 @@ export function ChartPanel({
                 <div
                   role="alertdialog"
                   aria-label={t('chart.clearDrawings', { count: drawings.length })}
-                  className="tp-menu-in tp-float absolute start-2 top-2 z-30 flex items-center gap-2 rounded-lg border border-terminal-border bg-terminal-surface px-3 py-2 text-caption"
+                  className="tp-menu-in tp-float absolute start-2 top-2 z-30 flex items-center gap-2 rounded-xl border border-terminal-border bg-terminal-surface px-3 py-2 text-caption"
                 >
                   <span className="text-terminal-text">
                     {t('chart.clearAsk', { count: drawings.length })}
                   </span>
                   <button
                     type="button"
-                    className="tp-btn tp-glow-short rounded-md bg-terminal-short px-2.5 py-1 font-semibold text-terminal-bg hover:brightness-95"
+                    className="tp-btn tp-glow-short tp-ctl-sm bg-terminal-short font-semibold text-terminal-bg hover:brightness-95"
                     onClick={() => {
                       commitDrawings([]);
                       setConfirmClear(false);
@@ -430,7 +430,7 @@ export function ChartPanel({
                   </button>
                   <button
                     type="button"
-                    className="rounded-md px-2.5 py-1 text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text"
+                    className="tp-ctl-sm text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text"
                     onClick={() => setConfirmClear(false)}
                   >
                     {t('wallet.cancel')}
@@ -1854,14 +1854,14 @@ function Candles({
       ) : null}
       {selectedDrawing === undefined ? null : (
         <div
-          className="tp-menu-in tp-float absolute bottom-8 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-terminal-border bg-terminal-surface py-1 pe-1 ps-3 text-caption"
+          className="tp-menu-in tp-float absolute bottom-8 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-terminal-border bg-terminal-surface py-1 pe-1 ps-3 text-caption"
           data-testid="drawing-selected"
         >
           <span className="text-terminal-text">{t(DRAWING_LABEL[selectedDrawing.tool])}</span>
           <button
             type="button"
             onClick={removeSelected}
-            className="ms-1 rounded-md px-2 py-0.5 text-terminal-short transition-colors hover:bg-terminal-short/10"
+            className="tp-ctl-sm ms-1 text-terminal-short transition-colors hover:bg-terminal-short/10"
             title={t('chart.deleteDrawingKey')}
           >
             {t('chart.deleteDrawing')}
@@ -1870,7 +1870,7 @@ function Candles({
             type="button"
             onClick={() => setSelected(null)}
             aria-label={t('wallet.cancel')}
-            className="flex h-6 w-6 items-center justify-center rounded-md text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
+            className="tp-ctl-sm tp-ctl-icon text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
           >
             ×
           </button>
@@ -1934,7 +1934,7 @@ function Candles({
         <button
           type="button"
           onClick={() => setRefusal(null)}
-          className="absolute left-1/2 top-2 z-10 -translate-x-1/2 rounded border border-terminal-short/50 bg-terminal-surface px-3 py-1 text-caption text-terminal-short"
+          className="absolute left-1/2 top-2 z-10 -translate-x-1/2 tp-ctl-sm border border-terminal-short/50 bg-terminal-surface text-terminal-short"
         >
           {refusal} — {t('pos.dismiss')}
         </button>
@@ -2818,7 +2818,7 @@ function LevelEditor({
           {empty ? (
             <button
               type="button"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-dashed border-terminal-border text-terminal-text transition-colors hover:border-terminal-accent hover:text-terminal-accent"
+              className="tp-ctl-sm tp-ctl-icon border border-dashed border-terminal-border text-terminal-text transition-colors hover:border-terminal-accent hover:text-terminal-accent"
               aria-label={t('chart.addLevel', { label })}
               disabled={saving}
               onClick={() => {
@@ -2837,7 +2837,7 @@ function LevelEditor({
           ) : (
             <button
               type="button"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-short"
+              className="tp-ctl-sm tp-ctl-icon text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-short"
               aria-label={t('chart.removeLevel', { label })}
               disabled={saving}
               onClick={() => onChange({ ...edit, [kind]: '' })}
@@ -2863,7 +2863,7 @@ function LevelEditor({
       role="dialog"
       aria-label={t('chart.editLevels', { symbol: position.symbol })}
       className={cn(
-        'tp-pop-in absolute z-30 w-60 rounded-lg border border-terminal-border bg-terminal-surface text-caption shadow-xl shadow-black/40',
+        'tp-pop-in absolute z-30 w-60 rounded-xl border border-terminal-border bg-terminal-surface text-caption shadow-xl shadow-black/40',
         placed ? null : 'bottom-2 start-2',
       )}
       style={placed ? { top, right: anchor.right } : undefined}
@@ -2896,7 +2896,7 @@ function LevelEditor({
         <PnlValue value={pnl} currency={currency} className="font-medium" />
         <button
           type="button"
-          className="-me-1 flex h-6 w-6 items-center justify-center rounded text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
+          className="tp-ctl-sm tp-ctl-icon -me-1 text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
           aria-label={t('wallet.cancel')}
           onClick={onDone}
           data-testid="sltp-cancel"
@@ -2944,7 +2944,7 @@ function LevelEditor({
         {half === null ? null : (
           <button
             type="button"
-            className="rounded px-2 py-1 text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text disabled:opacity-40"
+            className="tp-ctl-sm px-2 text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text disabled:opacity-40"
             disabled={closer.closing.has(position.id)}
             onClick={() => closer.close(position, half)}
             data-testid="position-chip-half"
@@ -2954,7 +2954,7 @@ function LevelEditor({
         )}
         <button
           type="button"
-          className="rounded px-2 py-1 text-terminal-short transition-colors hover:bg-terminal-short/10 disabled:opacity-40"
+          className="tp-ctl-sm px-2 text-terminal-short transition-colors hover:bg-terminal-short/10 disabled:opacity-40"
           disabled={closer.closing.has(position.id)}
           onClick={() => closer.close(position, null)}
           data-testid="position-chip-close"
@@ -2964,7 +2964,7 @@ function LevelEditor({
         <span className="flex-1" />
         <button
           type="button"
-          className="tp-btn tp-glow-accent rounded-md px-3 py-1 font-semibold enabled:bg-terminal-accent enabled:text-terminal-bg enabled:hover:brightness-95 disabled:bg-terminal-raised disabled:text-terminal-muted"
+          className="tp-btn tp-glow-accent tp-ctl-sm font-semibold enabled:bg-terminal-accent enabled:text-terminal-bg enabled:hover:brightness-95 disabled:bg-terminal-raised disabled:text-terminal-muted"
           onClick={save}
           disabled={!dirty || invalid || saving}
           data-testid="sltp-save"

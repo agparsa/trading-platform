@@ -189,7 +189,7 @@ export function PendingPanel({
                       <div className="flex justify-end gap-1">
                         <Button
                           variant="ghost"
-                          className="px-2 py-0.5"
+                          size="sm"
                           onClick={() =>
                             setEditing(editing === order.orderId ? null : order.orderId)
                           }
@@ -198,7 +198,7 @@ export function PendingPanel({
                         </Button>
                         <Button
                           variant="danger"
-                          className={cn('px-2 py-0.5')}
+                          size="sm"
                           disabled={working !== null}
                           onClick={() => void run(order.orderId)}
                         >

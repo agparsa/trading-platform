@@ -10,6 +10,8 @@ import {
   Panel,
   inputClass,
   wordInputClass,
+  segment,
+  segmentGroup,
 } from '@/components/primitives';
 import { money, signedMoney, toneClass, toneOf, utcTime } from '@/lib/format';
 import {
@@ -89,18 +91,14 @@ export default function WalletPage() {
       ) : (
         <div className="space-y-4">
           {rows.length > 1 ? (
-            <div className="flex flex-wrap gap-1">
+            <div className={segmentGroup}>
               {rows.map((row) => (
                 <button
                   key={row.id}
                   type="button"
                   onClick={() => setWalletId(row.id)}
                   aria-pressed={row.id === walletId}
-                  className={
-                    row.id === walletId
-                      ? 'rounded bg-terminal-raised px-2 py-1 text-caption text-terminal-text'
-                      : 'rounded px-2 py-1 text-caption text-terminal-muted hover:text-terminal-text'
-                  }
+                  className={segment(row.id === walletId)}
                 >
                   {row.currency}
                 </button>
@@ -683,7 +681,7 @@ function WithdrawSection({
                     {row.canCancel ? (
                       <Button
                         variant="ghost"
-                        className="px-2 py-0.5"
+                        size="sm"
                         disabled={busy}
                         onClick={() => onCancel(row.id)}
                       >

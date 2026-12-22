@@ -77,7 +77,7 @@ export function AppShell({
               onClick={() => void signOut()}
               title={t('shell.signOut')}
               aria-label={t('shell.signOut')}
-              className="rounded p-1 text-terminal-muted hover:text-terminal-short"
+              className="tp-ctl-sm tp-ctl-icon text-terminal-muted hover:bg-terminal-raised hover:text-terminal-short"
             >
               <NavIcon name="logout" />
             </button>
@@ -95,7 +95,7 @@ export function AppShell({
         <NotificationBell />
         <Link
           href="/terminal"
-          className="hidden rounded-md bg-terminal-accent px-3 py-1.5 text-caption font-medium text-terminal-bg hover:brightness-95 sm:inline-flex"
+          className="hidden tp-btn tp-glow-accent tp-ctl-md bg-terminal-accent font-semibold text-terminal-bg hover:brightness-95 sm:inline-flex"
         >
           {t('nav.terminal')}
         </Link>

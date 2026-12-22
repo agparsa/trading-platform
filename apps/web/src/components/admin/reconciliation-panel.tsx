@@ -57,7 +57,7 @@ export function ReconciliationPanel() {
           <Button
             gate={request}
             variant="neutral"
-            className="px-2 py-0.5"
+            size="sm"
             disabled={request.isPending}
             onClick={() => request.mutate()}
           >
@@ -82,7 +82,7 @@ function Findings() {
     <>
       <div className="flex items-center gap-2 border-b border-terminal-border px-3 py-2">
         <select
-          className="rounded border border-terminal-border bg-terminal-bg px-2 py-1 text-caption text-terminal-text"
+          className="tp-ctl-sm border border-terminal-border bg-terminal-bg text-terminal-text"
           value={status}
           onChange={(event) => setStatus(event.target.value)}
           aria-label="Finding status"
@@ -167,7 +167,7 @@ function Findings() {
                       <Button
                         gate={setFindingStatus}
                         variant="ghost"
-                        className="px-2 py-0.5"
+                        size="sm"
                         disabled={setFindingStatus.isPending}
                         onClick={() =>
                           setFindingStatus.mutate({
@@ -369,7 +369,7 @@ function VenueItems() {
     <>
       <div className="flex items-center gap-2 border-b border-terminal-border px-3 py-2">
         <select
-          className="rounded border border-terminal-border bg-terminal-bg px-2 py-1 text-caption text-terminal-text"
+          className="tp-ctl-sm border border-terminal-border bg-terminal-bg text-terminal-text"
           value={status}
           onChange={(event) => setStatus(event.target.value)}
           aria-label="Discrepancy kind"

@@ -131,7 +131,7 @@ export function AccountRow({
         <td className="px-2 py-1.5">
           <div className="flex flex-wrap items-center justify-end gap-1">
             <select
-              className={cn(inputClass, 'w-32 py-0.5 text-caption')}
+              className={cn(inputClass, 'w-32 tp-ctl-sm')}
               value={status}
               onChange={(event) => setStatus(event.target.value)}
               aria-label={`Status for ${account.number}`}
@@ -150,7 +150,7 @@ export function AccountRow({
               gate={gate}
               onConfirm={(reason) => onStatus(status, reason)}
             />
-            <Button variant="ghost" className="px-2 py-0.5" onClick={onAdjustToggle}>
+            <Button variant="ghost" size="sm" onClick={onAdjustToggle}>
               {adjusting ? 'Close' : 'Adjust'}
             </Button>
           </div>

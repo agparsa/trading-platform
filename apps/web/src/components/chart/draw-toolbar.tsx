@@ -50,8 +50,7 @@ export function DrawToolbar({
   onClear: () => void;
 }) {
   const t = useT();
-  const button =
-    'flex h-8 w-8 items-center justify-center rounded-md transition-colors duration-150';
+  const button = 'tp-ctl-sm tp-ctl-icon transition-colors duration-150';
   return (
     <div
       role="toolbar"

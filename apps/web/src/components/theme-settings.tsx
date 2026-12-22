@@ -1,10 +1,10 @@
 'use client';
 
-import { cn } from '@tp/ui';
 import { THEME_CHOICES, type ThemeChoice } from '@/lib/theme';
 import { useThemeChoice } from '@/lib/use-theme';
 import { useT } from '@/lib/use-locale';
 import type { MessageKey } from '@/lib/messages';
+import { segment, segmentGroup } from './primitives';
 
 const LABEL: Readonly<Record<ThemeChoice, MessageKey>> = {
   dark: 'settings.appearance.dark',
@@ -26,7 +26,7 @@ export function ThemeSettings() {
       <legend className="mb-1 text-sm font-semibold text-terminal-text">
         {t('settings.appearance')}
       </legend>
-      <div role="radiogroup" aria-label={t('settings.appearance')} className="flex flex-wrap gap-1">
+      <div role="radiogroup" aria-label={t('settings.appearance')} className={segmentGroup}>
         {THEME_CHOICES.map((value) => (
           <button
             key={value}
@@ -34,12 +34,7 @@ export function ThemeSettings() {
             role="radio"
             aria-checked={choice === value}
             onClick={() => setChoice(value)}
-            className={cn(
-              'rounded border px-3 py-1.5 text-xs transition-colors',
-              choice === value
-                ? 'border-terminal-accent text-terminal-text'
-                : 'border-terminal-border text-terminal-muted hover:text-terminal-text',
-            )}
+            className={segment(choice === value)}
           >
             {t(LABEL[value])}
           </button>

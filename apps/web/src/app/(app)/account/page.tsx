@@ -7,7 +7,7 @@ import { ACCOUNT_STATUS_WORDS, ACCOUNT_TYPE_WORDS } from '@/lib/server-words';
 import { useT } from '@/lib/use-locale';
 import { AccountHeader } from '@/components/account-header';
 import { FinancePanel } from '@/components/finance-panel';
-import { EmptyState, Panel } from '@/components/primitives';
+import { EmptyState, Panel, segment, segmentGroup } from '@/components/primitives';
 import { money, utcTime } from '@/lib/format';
 import { useAccounts, useOrders, usePositions } from '@/lib/queries';
 
@@ -46,18 +46,14 @@ export default function AccountPage() {
       ) : (
         <div className="space-y-4">
           {rows.length > 1 ? (
-            <div className="flex flex-wrap gap-1">
+            <div className={segmentGroup}>
               {rows.map((row) => (
                 <button
                   key={row.id}
                   type="button"
                   onClick={() => setAccountId(row.id)}
                   aria-pressed={row.id === accountId}
-                  className={
-                    row.id === accountId
-                      ? 'rounded bg-terminal-raised px-2 py-1 text-caption text-terminal-text'
-                      : 'rounded px-2 py-1 text-caption text-terminal-muted hover:text-terminal-text'
-                  }
+                  className={segment(row.id === accountId)}
                 >
                   #{row.number}
                 </button>

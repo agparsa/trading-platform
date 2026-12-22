@@ -737,6 +737,33 @@ the trade, the result, the entry and exit prices, the mark, and the site's addre
 - Download, copy, and the browser's own share sheet where it takes files. The
   picture is drawn on a canvas at three times its size, always light.
 
+## 4i. One size of control (22 Dec 2026)
+
+Asked for: boxes, buttons and sizes made standard. Counted first: the web had
+about a hundred combinations of height, padding, corner and type on its
+buttons, fields and selects, from 22 to 40 pixels tall, and a field was rarely
+the height of the button beside it.
+
+| Step | Web (`.tp-ctl-*`) | Corner | Type | For                                                 |
+| ---- | ----------------- | ------ | ---- | --------------------------------------------------- |
+| `sm` | 28px              | 6px    | 12px | toolbars, filters, a table row's own buttons        |
+| `md` | 36px              | 8px    | 13px | forms and a panel's buttons; the default (`Button`) |
+| `lg` | 44px              | 8px    | 14px | the one action a page exists for                    |
+
+- A button, a field and a select of one step are one height. A field's text at
+  `md` is 14px. `.tp-ctl-icon` makes a one-glyph button square.
+- **Boxes:** a panel, a card, a menu and a dialog have 12px corners; a box
+  inside one has 8px; a tag has 4px.
+- **A choice out of a few** (a period, a mode, an account) is one control
+  everywhere: a sunk track with the chosen one raised (`segmentGroup`,
+  `segment` in `primitives.tsx`). It had been drawn five ways.
+- **On and off** is a switch of 36 by 20 (`role="switch"`), in the caution
+  colour where it arms one-tap trading. A checkbox is 16px.
+- **On the phone app** the steps are `theme.control` (32, 36, 44, 52) and
+  `theme.radius` (6, 8, 10, 14, 20), larger because a finger is.
+- `scripts/control-sizes.test.ts` refuses a control that sizes itself, on both.
+  What is exempt is listed there with its reason.
+
 ## 5. What Phase 6 does not deliver
 
 Stated rather than stubbed. None of this is built:

@@ -69,7 +69,7 @@ export function BitycleChart({
               <button
                 type="button"
                 onClick={onBack}
-                className="tp-btn rounded-md border border-terminal-border px-3 py-1.5 font-semibold text-terminal-text"
+                className="tp-btn tp-ctl-md border border-terminal-border font-semibold text-terminal-text"
               >
                 {t('chart.bitycleBack')}
               </button>

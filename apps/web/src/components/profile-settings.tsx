@@ -126,7 +126,7 @@ export function ProfileSettings() {
       <button
         type="submit"
         disabled={!changed || name.trim() === '' || update.isPending}
-        className="min-h-8 rounded bg-terminal-accent px-3 text-sm font-medium text-terminal-bg disabled:opacity-40"
+        className="tp-btn tp-glow-accent tp-ctl-md bg-terminal-accent font-semibold text-terminal-bg disabled:opacity-40"
         data-testid="profile-save"
       >
         {update.isPending ? t('chart.saving') : t('chart.save')}

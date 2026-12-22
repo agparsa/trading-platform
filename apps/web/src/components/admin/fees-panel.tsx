@@ -15,6 +15,7 @@ import {
 } from '@/lib/admin-queries';
 import { utcTime } from '@/lib/format';
 import { ErrorLine, Head, Loading, Table } from './shared';
+import { segment, segmentGroup } from '../primitives';
 
 const RATE = /^\d{1,18}(\.\d{1,10})?$/;
 
@@ -48,12 +49,7 @@ export function FeesPanel() {
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={cn(
-              'rounded px-2.5 py-1 text-caption transition-colors',
-              tab === id
-                ? 'bg-terminal-raised text-terminal-text'
-                : 'text-terminal-muted hover:text-terminal-text',
-            )}
+            className={segment(tab === id)}
           >
             {label}
           </button>
@@ -143,12 +139,12 @@ function Schedules() {
                 </td>
                 <td className="px-2 py-1.5 text-end">
                   <div className="flex justify-end gap-1">
-                    <Button variant="ghost" className="px-2 py-0.5" onClick={() => setEditing(row)}>
+                    <Button variant="ghost" size="sm" onClick={() => setEditing(row)}>
                       Edit
                     </Button>
                     <Button
                       variant="danger"
-                      className="px-2 py-0.5"
+                      size="sm"
                       gate={remove}
                       disabled={row.accounts > 0 || remove.isPending}
                       title={
@@ -294,7 +290,7 @@ function ScheduleEditor({
                   </td>
                   <td className="px-2 py-1">
                     <input
-                      className={cn(inputClass, 'py-1')}
+                      className={cn(inputClass, 'tp-ctl-sm')}
                       aria-label={`${rule.symbol} commission per lot`}
                       value={rule.commissionPerLot}
                       inputMode="decimal"
@@ -311,7 +307,7 @@ function ScheduleEditor({
                   <td className="px-2 py-1 text-end">
                     <Button
                       variant="ghost"
-                      className="px-2 py-0.5"
+                      size="sm"
                       onClick={() => setRules(rules.filter((_, i) => i !== index))}
                     >
                       Remove
@@ -325,7 +321,7 @@ function ScheduleEditor({
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <select
             aria-label="Instrument to add"
-            className={cn(wordInputClass, 'w-auto py-1')}
+            className={cn(wordInputClass, 'w-auto tp-ctl-sm')}
             value={adding}
             onChange={(event) => setAdding(event.target.value)}
             data-testid="fees-add-symbol"
@@ -339,7 +335,7 @@ function ScheduleEditor({
           </select>
           <Button
             variant="ghost"
-            className="px-2 py-1"
+            size="sm"
             disabled={adding === ''}
             onClick={() => {
               setRules([
@@ -366,10 +362,9 @@ function ScheduleEditor({
       <div className="flex gap-2">
         <Button
           type="submit"
-          variant="neutral"
+          variant="primary"
           gate={save}
           disabled={problems.length > 0 || save.isPending}
-          className="border-transparent bg-terminal-accent font-medium text-terminal-bg hover:brightness-95"
           data-testid="fees-save"
         >
           {save.isPending ? 'Saving…' : 'Save schedule'}
@@ -403,19 +398,14 @@ function Report() {
 
   return (
     <div className="space-y-4 p-3" data-testid="fees-report">
-      <div className="flex flex-wrap items-center gap-1">
+      <div className={segmentGroup}>
         {PERIODS.map(([label, value]) => (
           <button
             key={value}
             type="button"
             aria-pressed={days === value}
             onClick={() => setDays(value)}
-            className={cn(
-              'rounded border px-2.5 py-1 text-caption transition-colors',
-              days === value
-                ? 'border-terminal-accent text-terminal-text'
-                : 'border-terminal-border text-terminal-muted hover:text-terminal-text',
-            )}
+            className={segment(days === value)}
           >
             {label}
           </button>

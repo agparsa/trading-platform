@@ -168,7 +168,7 @@ function PaymentRows({
                 />
               </>
             ) : null}
-            <Button variant="ghost" className="px-2 py-0.5" onClick={onToggle}>
+            <Button variant="ghost" size="sm" onClick={onToggle}>
               {expanded ? 'Hide' : 'History'}
             </Button>
           </div>

@@ -181,7 +181,7 @@ export function DeveloperReference() {
             </p>
           </div>
           <input
-            className={cn(inputClass, 'w-56 py-1 text-xs')}
+            className={cn(inputClass, 'w-56 tp-ctl-sm')}
             placeholder="Filter by path, tag or summary"
             value={filter}
             onChange={(event) => setFilter(event.target.value)}

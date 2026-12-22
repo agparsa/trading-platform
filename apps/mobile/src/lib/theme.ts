@@ -180,7 +180,7 @@ export const theme = {
    */
   spacing: (units: number) => Math.max(0, Math.round((units * 8) / 4) * 4),
   /** Corners: soft enough to read as a phone app, tight enough for a terminal. */
-  radius: { xs: 6, sm: 8, md: 10, lg: 14, pill: 999 },
+  radius: { xs: 6, sm: 8, md: 10, lg: 14, xl: 20, pill: 999 },
   /** The type scale. Seven sizes; no screen picks its own. */
   type: {
     // 12, not 11, since 1.11: the web raised its floor to 12 for secondary
@@ -193,8 +193,12 @@ export const theme = {
     heading: 20,
     display: 28,
   },
-  /** Control heights: chips and segments, tiles and inputs, buttons. */
-  control: { sm: 36, md: 44, lg: 52 },
+  /**
+   * Control heights, and every control is one of them: a chip or a round
+   * tool, a segment or a small field, a tile or a sheet's button, the button a
+   * screen exists for.
+   */
+  control: { xs: 32, sm: 36, md: 44, lg: 52 },
   /**
    * Families by weight. Android picks a face by family, not by `fontWeight`,
    * so each weight is its own family and styles name one rather than a

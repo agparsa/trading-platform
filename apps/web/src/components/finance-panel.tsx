@@ -93,7 +93,7 @@ export function FinancePanel({ accountId }: { accountId: string | null }) {
             variant="neutral"
             disabled={ledger.isFetchingNextPage}
             onClick={() => void ledger.fetchNextPage()}
-            className="px-3 py-1 text-caption"
+            size="sm"
           >
             {ledger.isFetchingNextPage ? t('common.loading') : t('finance.older')}
           </Button>

@@ -373,7 +373,7 @@ export function PositionsPanel({
         }
       >
         <input
-          className={cn(inputClass, 'w-40 rounded-md py-1 font-sans text-caption')}
+          className={cn(inputClass, 'tp-ctl-sm w-44 font-sans')}
           placeholder={t('pos.filterPlaceholder')}
           aria-label={t('pos.filter')}
           value={filter}
@@ -385,7 +385,7 @@ export function PositionsPanel({
         <label className="flex items-center gap-1.5 text-caption text-terminal-muted">
           {t('pos.sort')}
           <select
-            className="rounded-md border border-terminal-border bg-terminal-bg py-1 ps-2 text-caption text-terminal-text"
+            className="tp-ctl-sm border border-terminal-border bg-terminal-bg text-terminal-text"
             value={sort}
             onChange={(event) => setSort(event.target.value as BookSort)}
           >
@@ -407,7 +407,7 @@ export function PositionsPanel({
           </span>
           <Button
             variant="danger"
-            className="px-2 py-0.5"
+            size="sm"
             disabled={closeAll.isPending}
             onClick={() => {
               setNotice(null);
@@ -416,7 +416,7 @@ export function PositionsPanel({
           >
             {t('pos.closeSelected', { count: selected.length })}
           </Button>
-          <Button variant="ghost" className="px-2 py-0.5" onClick={() => setTicked(new Set())}>
+          <Button variant="ghost" size="sm" onClick={() => setTicked(new Set())}>
             {t('pos.clear')}
           </Button>
         </div>
@@ -560,7 +560,7 @@ export function PositionsPanel({
                       <Button
                         variant="ghost"
                         onClick={() => setEditing(editing === position.id ? null : position.id)}
-                        className="px-2 py-0.5"
+                        size="sm"
                       >
                         {editing === position.id ? t('pos.closePanel') : t('pos.manage')}
                       </Button>
@@ -632,7 +632,7 @@ function CopyRef({ full, label }: { full: string; label: string }) {
     <button
       type="button"
       title={t('pos.copyTitle', { ref: full })}
-      className="rounded px-1 py-0.5 text-label tracking-wide text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
+      className="tp-ctl-sm px-1 text-label text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
       onClick={() => {
         // Clipboard access is refused in insecure contexts and by some
         // policies. A reference that cannot be copied is still readable in the
@@ -700,10 +700,10 @@ function ConfirmClose({
                 symbol: prompt.position.symbol,
               })}
       </span>
-      <Button variant="danger" onClick={onConfirm} className="px-2 py-0.5">
+      <Button variant="danger" onClick={onConfirm} size="sm">
         {t('pos.close')}
       </Button>
-      <Button variant="ghost" onClick={onCancel} className="px-2 py-0.5">
+      <Button variant="ghost" onClick={onCancel} size="sm">
         {t('wallet.cancel')}
       </Button>
     </div>

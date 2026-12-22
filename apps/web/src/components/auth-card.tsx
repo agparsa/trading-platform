@@ -107,7 +107,7 @@ export function SlideTabs<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(option.value)}
-            className={`relative py-2 text-sm transition-colors ${
+            className={`tp-ctl-md relative transition-colors ${
               active
                 ? 'font-semibold text-terminal-text'
                 : 'text-terminal-muted hover:text-terminal-text'
@@ -145,7 +145,7 @@ export function ActionButton({
       onClick={onClick}
       disabled={disabled || busy}
       aria-busy={busy}
-      className={`relative w-full overflow-hidden rounded-lg py-3 text-sm font-bold transition ${
+      className={`relative w-full overflow-hidden tp-ctl-lg font-bold transition ${
         disabled && !busy
           ? 'border border-terminal-border bg-terminal-raised text-terminal-muted'
           : 'bg-terminal-accent text-terminal-bg hover:brightness-95 active:scale-95'
@@ -164,4 +164,4 @@ export function ActionButton({
 
 /** The card's primary button class, for the pages that still use a plain button. */
 export const authButtonClass =
-  'w-full rounded-lg border border-transparent bg-terminal-accent py-3 text-sm font-bold text-terminal-bg transition-[filter] hover:brightness-95 disabled:opacity-50';
+  'tp-ctl-lg w-full border border-transparent bg-terminal-accent font-bold text-terminal-bg transition-[filter] hover:brightness-95 disabled:opacity-50';

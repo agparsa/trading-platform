@@ -99,9 +99,9 @@ export function HeroBadge({ label, live }: { label: string; live: boolean }): Re
 }
 
 const styles = themedStyles(() => ({
-  outer: { borderRadius: theme.radius.lg + 4, marginBottom: theme.spacing(1.5) },
+  outer: { borderRadius: theme.radius.xl, marginBottom: theme.spacing(1.5) },
   clip: {
-    borderRadius: theme.radius.lg + 4,
+    borderRadius: theme.radius.xl,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: withAlpha('#FFFFFF', 0.12),

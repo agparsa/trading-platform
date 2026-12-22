@@ -127,7 +127,7 @@ export function ContractTable({
                     aria-controls={expanded ? `hours-${symbol.code}` : undefined}
                     aria-label={`${expanded ? 'Hide hours' : 'Hours'} for ${symbol.code}`}
                     onClick={() => setOpen(expanded ? null : symbol.code)}
-                    className="rounded border border-terminal-border px-2 py-0.5 text-caption text-terminal-text hover:bg-terminal-raised"
+                    className="tp-ctl-sm border border-terminal-border text-terminal-text hover:bg-terminal-raised"
                   >
                     {expanded ? 'Hide' : 'Hours'}
                   </button>

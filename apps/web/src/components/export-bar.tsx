@@ -46,7 +46,7 @@ export function ExportBar({
         {actions}
         <Button
           variant="ghost"
-          className="px-2 py-0.5"
+          size="sm"
           disabled={rows.length === 0}
           onClick={() =>
             downloadCsv(

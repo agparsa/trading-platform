@@ -676,11 +676,11 @@ function AccountSwitch({
   const live = useRealtime((state) => state.account);
   const state = accountView(accountId, snapshot.data, live);
   return (
-    <span className="flex h-8 items-center gap-2.5 rounded-md border border-terminal-border bg-terminal-raised ps-2.5 pe-1">
+    <span className="flex h-9 items-center gap-2.5 rounded-lg border border-terminal-border bg-terminal-raised ps-2.5 pe-1">
       <AccountTypeBadge type={account?.type} />
       {accounts.length > 1 ? (
         <select
-          className="numeric bg-transparent py-1 text-caption font-semibold text-terminal-text outline-none"
+          className="tp-ctl-sm numeric bg-transparent ps-0 font-semibold text-terminal-text outline-none"
           value={account?.id ?? ''}
           onChange={(event) => selectAccount(event.target.value)}
           aria-label={t('account.account')}

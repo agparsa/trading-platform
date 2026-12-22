@@ -43,7 +43,7 @@ export default async function StatusPage() {
       </header>
 
       <section
-        className="mt-8 divide-y divide-terminal-border rounded-lg border border-terminal-border bg-terminal-surface"
+        className="mt-8 divide-y divide-terminal-border rounded-xl border border-terminal-border bg-terminal-surface"
         data-testid="build-status"
       >
         <Row

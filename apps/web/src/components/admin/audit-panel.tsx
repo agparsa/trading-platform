@@ -40,7 +40,7 @@ export function AuditPanel() {
         */}
         <Button
           variant="ghost"
-          className="px-2 py-0.5"
+          size="sm"
           disabled={(rows.data ?? []).length === 0}
           onClick={() => downloadCsv(csv, `audit-${new Date().toISOString().slice(0, 10)}.csv`)}
         >
@@ -79,7 +79,7 @@ export function AuditPanel() {
                   <td className="px-2 py-1.5 text-end">
                     <Button
                       variant="ghost"
-                      className="px-2 py-0.5"
+                      size="sm"
                       onClick={() => setExpanded(expanded === row.id ? null : row.id)}
                     >
                       {expanded === row.id ? 'Hide' : 'Detail'}

@@ -358,7 +358,7 @@ function SideButton({
 const styles = themedStyles(() => ({
   panel: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: theme.spacing(1) },
   panelChip: {
-    minHeight: 30,
+    minHeight: theme.control.xs,
     paddingHorizontal: theme.spacing(1.25),
     borderRadius: theme.radius.xs,
     borderWidth: StyleSheet.hairlineWidth,

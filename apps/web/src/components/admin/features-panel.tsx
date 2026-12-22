@@ -40,7 +40,7 @@ export function FeaturesPanel() {
           </span>
           <select
             aria-label="Broker"
-            className={cn(inputClass, 'w-auto py-1 text-xs')}
+            className={cn(inputClass, 'w-auto tp-ctl-sm')}
             value={brokerId ?? ''}
             onChange={(event) => setBrokerId(event.target.value === '' ? null : event.target.value)}
           >

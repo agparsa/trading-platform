@@ -43,7 +43,7 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-label={unread === 0 ? t('bell.title') : t('bell.unread', { unread }, false)}
         className={cn(
-          'relative flex h-8 w-8 items-center justify-center rounded-md leading-none transition-colors hover:bg-terminal-raised',
+          'tp-ctl-md tp-ctl-icon relative transition-colors hover:bg-terminal-raised',
           unread > 0 ? 'text-terminal-warning' : 'text-terminal-muted hover:text-terminal-text',
         )}
       >
@@ -56,14 +56,14 @@ export function NotificationBell() {
       </button>
 
       {!open ? null : (
-        <div className="tp-menu-in tp-float absolute end-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-terminal-border bg-terminal-surface">
+        <div className="tp-menu-in tp-float absolute end-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-terminal-border bg-terminal-surface">
           <div className="flex items-center justify-between border-b border-terminal-border px-3 py-1.5">
             <span className="text-label uppercase tracking-wider text-terminal-muted">
               {t('bell.title')}
             </span>
             <Button
               variant="ghost"
-              className="px-2 py-0.5"
+              size="sm"
               disabled={unread === 0 || markAll.isPending}
               onClick={() => markAll.mutate()}
             >

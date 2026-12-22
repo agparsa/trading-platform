@@ -121,7 +121,7 @@ export function ConnectionsPanel() {
               <div className="grid gap-3 md:grid-cols-2">
                 <Field label="Name" hint="what this venue is called here">
                   <input
-                    className={cn(inputClass, 'py-1 text-xs')}
+                    className={cn(inputClass, 'tp-ctl-sm')}
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                     placeholder="Primary liquidity"
@@ -129,7 +129,7 @@ export function ConnectionsPanel() {
                 </Field>
                 <Field label="Connector">
                   <select
-                    className={cn(inputClass, 'py-1 text-xs')}
+                    className={cn(inputClass, 'tp-ctl-sm')}
                     value={chosen?.kind ?? ''}
                     onChange={(event) => setKind(event.target.value)}
                   >
@@ -414,7 +414,7 @@ function MappingsPane({ connectionId, mayManage }: { connectionId: string; mayMa
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Our instrument" hint="the platform's code, e.g. XAUUSD">
             <input
-              className={cn(inputClass, 'py-1 text-xs')}
+              className={cn(inputClass, 'tp-ctl-sm')}
               value={symbolCode}
               onChange={(event) => setSymbolCode(event.target.value)}
               placeholder="XAUUSD"
@@ -422,7 +422,7 @@ function MappingsPane({ connectionId, mayManage }: { connectionId: string; mayMa
           </Field>
           <Field label="Called there" hint={`${unmapped.length} unmapped at the venue`}>
             <select
-              className={cn(inputClass, 'py-1 text-xs')}
+              className={cn(inputClass, 'tp-ctl-sm')}
               value={externalSymbol}
               onChange={(event) => setExternalSymbol(event.target.value)}
             >
@@ -575,7 +575,7 @@ function CredentialForm({
         {wanted.map((field) => (
           <Field key={field.key} label={field.label}>
             <input
-              className={cn(inputClass, 'py-1 text-xs')}
+              className={cn(inputClass, 'tp-ctl-sm')}
               type={field.secret ? 'password' : 'text'}
               autoComplete="off"
               value={fields[field.key] ?? ''}

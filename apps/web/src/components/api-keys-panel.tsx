@@ -93,7 +93,7 @@ export function ApiKeysPanel() {
           <div className="flex items-center gap-2">
             <Button
               variant="neutral"
-              className="px-2 py-0.5"
+              size="sm"
               onClick={() => {
                 void navigator.clipboard?.writeText(shown.token).then(() => setCopied(true));
               }}
@@ -102,7 +102,7 @@ export function ApiKeysPanel() {
             </Button>
             <Button
               variant="ghost"
-              className="px-2 py-0.5"
+              size="sm"
               onClick={() => {
                 setShown(null);
                 setCopied(false);
@@ -255,7 +255,7 @@ export function ApiKeysPanel() {
               {row.status === 'ACTIVE' ? (
                 <Button
                   variant="danger"
-                  className="px-2 py-0.5"
+                  size="sm"
                   disabled={revoke.isPending}
                   onClick={() => revoke.mutate({ id: row.id })}
                 >

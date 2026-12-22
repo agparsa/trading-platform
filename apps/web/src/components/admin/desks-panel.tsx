@@ -112,7 +112,7 @@ function NewDesk() {
       <div className="grid gap-3 md:grid-cols-2">
         <Field label="Name" hint="what this desk is called here">
           <input
-            className={cn(inputClass, 'py-1 text-xs')}
+            className={cn(inputClass, 'tp-ctl-sm')}
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="London desk"
@@ -120,7 +120,7 @@ function NewDesk() {
         </Field>
         <Field label="Operator" hint="the person who will run it">
           <input
-            className={cn(inputClass, 'py-1 font-mono text-xs')}
+            className={cn(inputClass, 'tp-ctl-sm font-mono')}
             value={operatorUserId}
             onChange={(event) => setOperator(event.target.value)}
             placeholder="user id"
@@ -252,7 +252,7 @@ function DeskDetail({ desk, mayManage }: { desk: MasterAccountRow; mayManage: bo
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Account" hint="the account to delegate">
             <input
-              className={cn(inputClass, 'py-1 font-mono text-xs')}
+              className={cn(inputClass, 'tp-ctl-sm font-mono')}
               value={accountId}
               onChange={(event) => setAccountId(event.target.value)}
               placeholder="account id"
@@ -260,7 +260,7 @@ function DeskDetail({ desk, mayManage }: { desk: MasterAccountRow; mayManage: bo
           </Field>
           <Field label="As" hint={ROLES.find((one) => one.value === role)?.hint}>
             <select
-              className={cn(inputClass, 'py-1 text-xs')}
+              className={cn(inputClass, 'tp-ctl-sm')}
               value={role}
               onChange={(event) => setRole(event.target.value)}
             >
@@ -342,7 +342,7 @@ function DeskCeiling({ masterAccountId }: { masterAccountId: string }) {
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Max lots per position">
             <input
-              className={cn(inputClass, 'py-1 text-xs')}
+              className={cn(inputClass, 'tp-ctl-sm')}
               value={volume}
               onChange={(event) => setVolume(event.target.value)}
               placeholder={mine?.maxPositionVolume ?? 'unset'}
@@ -350,7 +350,7 @@ function DeskCeiling({ masterAccountId }: { masterAccountId: string }) {
           </Field>
           <Field label="Max open positions">
             <input
-              className={cn(inputClass, 'py-1 text-xs')}
+              className={cn(inputClass, 'tp-ctl-sm')}
               value={positions}
               onChange={(event) => setPositions(event.target.value)}
               placeholder={mine?.maxOpenPositions?.toString() ?? 'unset'}

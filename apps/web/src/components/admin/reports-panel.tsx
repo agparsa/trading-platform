@@ -101,7 +101,7 @@ export function ReportsPanel() {
 
   return (
     <div className="flex flex-col gap-3 p-3">
-      <section className="rounded border border-terminal-border">
+      <section className="rounded-xl border border-terminal-border">
         <div className="border-b border-terminal-border px-3 py-2 text-xs font-medium">
           Ask for a report
         </div>
@@ -111,7 +111,7 @@ export function ReportsPanel() {
             <select
               value={chosen?.kind ?? ''}
               onChange={(event) => setKind(event.target.value)}
-              className="rounded border border-terminal-border bg-terminal-raised px-2 py-1.5 text-xs text-terminal-text"
+              className="tp-ctl-sm border border-terminal-border bg-terminal-raised text-terminal-text"
             >
               {(kinds.data ?? []).map((one) => (
                 <option key={one.kind} value={one.kind}>
@@ -126,7 +126,7 @@ export function ReportsPanel() {
               type="date"
               value={from}
               onChange={(event) => setFrom(event.target.value)}
-              className="rounded border border-terminal-border bg-terminal-raised px-2 py-1.5 text-xs text-terminal-text"
+              className="tp-ctl-sm border border-terminal-border bg-terminal-raised text-terminal-text"
             />
           </label>
           <label className="flex flex-col gap-1 text-label uppercase tracking-wider text-terminal-muted">
@@ -135,7 +135,7 @@ export function ReportsPanel() {
               type="date"
               value={to}
               onChange={(event) => setTo(event.target.value)}
-              className="rounded border border-terminal-border bg-terminal-raised px-2 py-1.5 text-xs text-terminal-text"
+              className="tp-ctl-sm border border-terminal-border bg-terminal-raised text-terminal-text"
             />
           </label>
           <Button
@@ -171,7 +171,7 @@ export function ReportsPanel() {
         </div>
       </section>
 
-      <section className="rounded border border-terminal-border">
+      <section className="rounded-xl border border-terminal-border">
         <div className="border-b border-terminal-border px-3 py-2 text-xs font-medium">Reports</div>
         {downloadError !== null ? (
           <div className="px-3 pt-2">

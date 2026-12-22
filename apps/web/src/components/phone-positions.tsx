@@ -119,7 +119,7 @@ export function PhonePositions({
             aria-selected={section === one.id}
             onClick={() => setSection(one.id)}
             className={cn(
-              '-mb-px border-b-2 px-3 py-2 text-xs transition-colors',
+              'tp-ctl-md -mb-px rounded-none border-b-2 transition-colors',
               section === one.id
                 ? 'border-terminal-accent text-terminal-text'
                 : 'border-transparent text-terminal-muted',
@@ -155,7 +155,7 @@ export function PhonePositions({
               <label className="flex items-center gap-1.5 text-caption text-terminal-muted">
                 {t('pos.sort')}
                 <select
-                  className="rounded border border-terminal-border bg-terminal-bg px-1.5 py-1 text-caption text-terminal-text"
+                  className="tp-ctl-sm border border-terminal-border bg-terminal-bg text-terminal-text"
                   value={sort}
                   onChange={(event) => setSort(event.target.value as BookSort)}
                 >
@@ -181,7 +181,7 @@ export function PhonePositions({
             ))}
             <div className="pt-2">
               {ask !== null ? (
-                <div className="flex w-full items-center gap-2 rounded border border-terminal-warning/50 bg-terminal-warning/10 p-2">
+                <div className="flex w-full items-center gap-2 rounded-lg border border-terminal-warning/50 bg-terminal-warning/10 p-2">
                   <span className="flex-1 text-caption text-terminal-text">
                     {ask.ids === null
                       ? t(ask.count === 1 ? 'pos.confirm.allOne' : 'pos.confirm.allMany', {
@@ -193,7 +193,7 @@ export function PhonePositions({
                   </span>
                   <Button
                     variant="danger"
-                    className="px-2 py-1"
+                    className="px-1.5 text-caption"
                     disabled={closeAll.isPending || accountId === null}
                     onClick={() => {
                       const asked = ask;
@@ -221,7 +221,7 @@ export function PhonePositions({
                   >
                     {t('pos.close')}
                   </Button>
-                  <Button variant="ghost" className="px-2 py-1" onClick={() => setAsk(null)}>
+                  <Button variant="ghost" onClick={() => setAsk(null)}>
                     {t('wallet.cancel')}
                   </Button>
                 </div>
@@ -229,7 +229,7 @@ export function PhonePositions({
                 <div className="grid grid-cols-3 gap-2">
                   <Button
                     variant="neutral"
-                    className="px-2 py-2"
+                    className="px-1.5 text-caption"
                     disabled={closeAll.isPending || profitable.length === 0}
                     onClick={() => setAsk({ ids: profitable, count: profitable.length })}
                   >
@@ -237,7 +237,7 @@ export function PhonePositions({
                   </Button>
                   <Button
                     variant="neutral"
-                    className="px-2 py-2"
+                    className="px-1.5 text-caption"
                     disabled={closeAll.isPending || losing.length === 0}
                     onClick={() => setAsk({ ids: losing, count: losing.length })}
                   >
@@ -245,7 +245,7 @@ export function PhonePositions({
                   </Button>
                   <Button
                     variant="danger"
-                    className="px-2 py-2"
+                    className="px-1.5 text-caption"
                     disabled={closeAll.isPending}
                     onClick={() => setAsk({ ids: null, count: positions.length })}
                   >
@@ -379,17 +379,17 @@ function PositionCard({
           </dl>
 
           {asking ? (
-            <div className="flex items-center gap-2 rounded border border-terminal-warning/50 bg-terminal-warning/10 p-2">
+            <div className="flex items-center gap-2 rounded-lg border border-terminal-warning/50 bg-terminal-warning/10 p-2">
               <span className="flex-1 text-caption text-terminal-text">
                 {t('pos.confirm.one', {
                   volume: formatVolume(position.volume),
                   symbol: position.symbol,
                 })}
               </span>
-              <Button variant="danger" className="px-2 py-1" disabled={busy} onClick={closeNow}>
+              <Button variant="danger" disabled={busy} onClick={closeNow}>
                 {t('pos.close')}
               </Button>
-              <Button variant="ghost" className="px-2 py-1" onClick={() => setAsking(false)}>
+              <Button variant="ghost" onClick={() => setAsking(false)}>
                 {t('wallet.cancel')}
               </Button>
             </div>
@@ -397,7 +397,7 @@ function PositionCard({
             <div className="grid grid-cols-3 gap-2">
               <Button
                 variant="neutral"
-                className="py-2 text-caption"
+                className="px-1.5 text-caption"
                 aria-expanded={editing}
                 onClick={() => setEditing((now) => !now)}
               >
@@ -405,7 +405,7 @@ function PositionCard({
               </Button>
               <Button
                 variant="neutral"
-                className="py-2 text-caption"
+                className="px-1.5 text-caption"
                 disabled={busy}
                 title={t('pos.breakEvenTitle')}
                 onClick={() => {
@@ -424,7 +424,7 @@ function PositionCard({
               </Button>
               <Button
                 variant="danger"
-                className="py-2 text-caption"
+                className="px-1.5 text-caption"
                 disabled={busy}
                 onClick={() => (confirm ? setAsking(true) : closeNow())}
               >

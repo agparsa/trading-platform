@@ -43,7 +43,7 @@ export default function InstrumentsPage() {
               <label htmlFor="margin-account">{t('instruments.marginFor')}</label>
               <select
                 id="margin-account"
-                className="numeric rounded border border-terminal-border bg-terminal-bg px-2 py-1 text-caption text-terminal-text"
+                className="numeric tp-ctl-sm border border-terminal-border bg-terminal-bg text-terminal-text"
                 value={accountId ?? ''}
                 onChange={(event) => setAccountId(event.target.value)}
               >

@@ -85,14 +85,14 @@ function Rules({ data }: { data: NonNullable<ReturnType<typeof useIpRules>['data
       <div className="flex flex-wrap items-center gap-2 border-b border-terminal-border px-3 py-2">
         <input
           aria-label="Address or range"
-          className={cn(inputClass, 'w-44 py-1 text-xs')}
+          className={cn(inputClass, 'w-44 tp-ctl-sm')}
           placeholder="Address or range, e.g. 203.0.113.0/24"
           value={cidr}
           onChange={(event) => setCidr(event.target.value)}
         />
         <select
           aria-label="Allow or deny"
-          className={cn(inputClass, 'w-auto py-1 text-xs')}
+          className={cn(inputClass, 'w-auto tp-ctl-sm')}
           value={kind}
           onChange={(event) => setKind(event.target.value as 'ALLOW' | 'DENY')}
         >
@@ -101,7 +101,7 @@ function Rules({ data }: { data: NonNullable<ReturnType<typeof useIpRules>['data
         </select>
         <select
           aria-label="Who the rule applies to"
-          className={cn(inputClass, 'w-auto py-1 text-xs')}
+          className={cn(inputClass, 'w-auto tp-ctl-sm')}
           value={scope}
           onChange={(event) => setScope(event.target.value as 'STAFF' | 'EVERYONE')}
         >
@@ -110,7 +110,7 @@ function Rules({ data }: { data: NonNullable<ReturnType<typeof useIpRules>['data
         </select>
         <input
           aria-label="Why this rule exists"
-          className={cn(inputClass, 'min-w-48 flex-1 py-1 text-xs')}
+          className={cn(inputClass, 'min-w-48 flex-1 tp-ctl-sm')}
           placeholder="Why — the Amsterdam office, a range we saw stuffing from…"
           value={note}
           onChange={(event) => setNote(event.target.value)}
@@ -118,7 +118,7 @@ function Rules({ data }: { data: NonNullable<ReturnType<typeof useIpRules>['data
         <Button
           gate={create}
           variant="neutral"
-          className="px-2 py-0.5"
+          size="sm"
           disabled={!ready || !data.enforceable || create.isPending}
           onClick={() => {
             create.mutate(
@@ -189,7 +189,7 @@ function Rules({ data }: { data: NonNullable<ReturnType<typeof useIpRules>['data
                     <Button
                       gate={toggle}
                       variant="ghost"
-                      className="px-2 py-0.5"
+                      size="sm"
                       disabled={toggle.isPending}
                       onClick={() => toggle.mutate({ id: rule.id, enabled: !rule.enabled })}
                     >
@@ -198,7 +198,7 @@ function Rules({ data }: { data: NonNullable<ReturnType<typeof useIpRules>['data
                     <Button
                       gate={remove}
                       variant="danger"
-                      className="px-2 py-0.5"
+                      size="sm"
                       disabled={remove.isPending}
                       onClick={() => remove.mutate({ id: rule.id })}
                     >

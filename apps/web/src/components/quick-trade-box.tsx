@@ -272,7 +272,7 @@ export function QuickTradeBox({
               aria-label={t('trade.oneClick')}
               title={armed ? t('qt.oneClickOn') : t('qt.oneClickOff')}
               className={cn(
-                'rounded px-1.5 py-0.5 text-micro font-semibold',
+                'tp-ctl-sm px-1.5 text-label font-semibold',
                 armed
                   ? 'bg-terminal-warning/20 text-terminal-warning'
                   : 'text-terminal-muted hover:text-terminal-text',
@@ -288,7 +288,7 @@ export function QuickTradeBox({
           ) : null}
           <button
             type="button"
-            className="px-1 text-terminal-muted hover:text-terminal-text"
+            className="tp-ctl-sm tp-ctl-icon text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text"
             aria-label={t('qt.hide')}
             title={t('qt.hide')}
             onClick={() => setCollapsed(true)}
@@ -304,7 +304,7 @@ export function QuickTradeBox({
           <div className="flex gap-2">
             <button
               type="button"
-              className="flex-1 rounded bg-terminal-warning px-2 py-1 font-medium text-terminal-bg"
+              className="tp-ctl-sm flex-1 bg-terminal-warning font-semibold text-terminal-bg"
               onClick={() => {
                 setAsking(false);
                 onPreferencesChange({ oneClick: true, confirm: false });
@@ -315,7 +315,7 @@ export function QuickTradeBox({
             </button>
             <button
               type="button"
-              className="flex-1 rounded border border-terminal-border px-2 py-1 text-terminal-muted"
+              className="tp-ctl-sm flex-1 border border-terminal-border text-terminal-muted"
               onClick={() => setAsking(false)}
             >
               {t('wallet.cancel')}
@@ -340,7 +340,7 @@ export function QuickTradeBox({
           <div className="flex items-center">
             <button
               type="button"
-              className="px-2 py-1 text-terminal-text"
+              className="tp-ctl-sm tp-ctl-icon text-terminal-text hover:bg-terminal-border/60"
               disabled={sizing}
               onClick={() => setVolume(stepVolume(symbol, volume, -1))}
               aria-label={t('ticket.decrease')}
@@ -350,10 +350,7 @@ export function QuickTradeBox({
             <label className="min-w-0 flex-1">
               <span className="sr-only">{t('ticket.volume')}</span>
               <input
-                className={cn(
-                  inputClass,
-                  'border-0 bg-transparent px-0 py-0 text-center text-sm focus:border-0',
-                )}
+                className={cn(inputClass, 'h-auto border-0 bg-transparent px-0 text-center')}
                 value={sizing ? preview.volume : volume}
                 readOnly={sizing}
                 title={sizing ? t('qt.sizedTitle') : undefined}
@@ -365,7 +362,7 @@ export function QuickTradeBox({
             </label>
             <button
               type="button"
-              className="px-2 py-1 text-terminal-text"
+              className="tp-ctl-sm tp-ctl-icon text-terminal-text hover:bg-terminal-border/60"
               disabled={sizing}
               onClick={() => setVolume(stepVolume(symbol, volume, 1))}
               aria-label={t('ticket.increase')}
@@ -434,7 +431,7 @@ export function QuickTradeBox({
           aria-expanded={levelsOpen}
           onClick={() => setShowLevels(!levelsOpen)}
           className={cn(
-            'rounded px-1.5 py-0.5 font-medium transition-colors hover:bg-terminal-raised hover:text-terminal-text',
+            'tp-ctl-sm px-1.5 text-label font-medium transition-colors hover:bg-terminal-raised hover:text-terminal-text',
             levelsOpen ? 'text-terminal-text' : 'text-terminal-muted',
           )}
           data-testid="quick-trade-levels"
@@ -526,7 +523,7 @@ function LevelField({
         {label}
       </span>
       <input
-        className={cn(inputClass, 'border-0 bg-transparent px-0 py-0 text-sm focus:border-0')}
+        className={cn(inputClass, 'h-auto border-0 bg-transparent px-0')}
         value={value}
         placeholder={placeholder}
         inputMode="decimal"

@@ -81,8 +81,7 @@ const FIELDS: ReadonlyArray<[keyof Draft, string]> = [
   ['marginRate', 'Margin rate'],
 ];
 
-const input =
-  'rounded border border-terminal-border bg-terminal-bg px-2 py-1 text-xs text-terminal-text';
+const input = 'tp-ctl-sm border border-terminal-border bg-terminal-bg text-terminal-text';
 
 /**
  * Adding an instrument — SOLUSD, a new pair. It is created **suspended**: it has
@@ -106,7 +105,7 @@ export function AddInstrument() {
     return (
       <button
         type="button"
-        className="mt-3 rounded border border-terminal-border px-3 py-1 text-xs text-terminal-text disabled:opacity-40"
+        className="tp-ctl-md mt-3 border border-terminal-border bg-terminal-raised font-medium text-terminal-text hover:border-terminal-muted disabled:opacity-40"
         onClick={() => setOpen(true)}
         disabled={!create.allowed}
         title={create.allowed ? undefined : `Your role does not carry ${create.requires}`}
@@ -151,7 +150,7 @@ export function AddInstrument() {
           <button
             key={name}
             type="button"
-            className="rounded border border-terminal-border px-2 py-1 text-xs text-terminal-text"
+            className="tp-ctl-sm border border-terminal-border text-terminal-text hover:border-terminal-muted"
             onClick={() => set(template)}
           >
             {name}
@@ -242,14 +241,14 @@ export function AddInstrument() {
         <button
           type="submit"
           disabled={!ready || create.isPending || !create.allowed}
-          className="rounded bg-terminal-accent px-3 py-1 text-xs font-medium text-terminal-bg disabled:opacity-40"
+          className="tp-btn tp-glow-accent tp-ctl-md bg-terminal-accent font-semibold text-terminal-bg disabled:opacity-40"
           data-testid="add-instrument-save"
         >
           {create.isPending ? 'Adding…' : 'Add, suspended'}
         </button>
         <button
           type="button"
-          className="rounded border border-terminal-border px-3 py-1 text-xs text-terminal-muted"
+          className="tp-ctl-md border border-terminal-border font-medium text-terminal-muted hover:text-terminal-text"
           onClick={() => setOpen(false)}
         >
           Close

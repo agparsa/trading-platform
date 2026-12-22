@@ -51,7 +51,7 @@ export function ShareTradeButton({
         aria-label={t('share.open', { symbol: trade.symbol })}
         title={t('share.open', { symbol: trade.symbol })}
         onClick={() => setOpen(true)}
-        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-accent"
+        className="tp-ctl-sm tp-ctl-icon text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-accent"
       >
         <svg
           aria-hidden
@@ -212,7 +212,7 @@ function ShareCardDialog({
   };
 
   const quiet =
-    'tp-btn flex-1 rounded-md border border-terminal-border bg-terminal-raised px-3 py-2 text-xs font-semibold text-terminal-text disabled:opacity-50';
+    'tp-btn tp-ctl-md flex-1 border border-terminal-border bg-terminal-raised font-semibold text-terminal-text disabled:opacity-50';
 
   return createPortal(
     <div
@@ -224,7 +224,7 @@ function ShareCardDialog({
         aria-modal="true"
         aria-label={t('share.title')}
         data-testid="share-card"
-        className="tp-menu-in my-auto w-full max-w-sm rounded-2xl border border-terminal-border bg-terminal-surface p-4 shadow-xl"
+        className="tp-menu-in my-auto w-full max-w-sm rounded-xl border border-terminal-border bg-terminal-surface p-4 shadow-xl"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="mb-3 flex items-center justify-between">
@@ -234,7 +234,7 @@ function ShareCardDialog({
             type="button"
             onClick={onClose}
             aria-label={t('share.close')}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text"
+            className="tp-ctl-md tp-ctl-icon text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text"
           >
             ×
           </button>
@@ -266,7 +266,7 @@ function ShareCardDialog({
               type="button"
               disabled={!drawn}
               onClick={() => void share()}
-              className="tp-btn tp-glow-accent flex-1 rounded-md bg-terminal-accent px-3 py-2 text-xs font-semibold text-terminal-bg disabled:opacity-50"
+              className="tp-btn tp-glow-accent tp-ctl-md flex-1 bg-terminal-accent font-semibold text-terminal-bg disabled:opacity-50"
             >
               {t('share.share')}
             </button>
@@ -278,7 +278,7 @@ function ShareCardDialog({
             className={
               canShare
                 ? quiet
-                : 'tp-btn tp-glow-accent flex-1 rounded-md bg-terminal-accent px-3 py-2 text-xs font-semibold text-terminal-bg disabled:opacity-50'
+                : 'tp-btn tp-glow-accent tp-ctl-md flex-1 bg-terminal-accent font-semibold text-terminal-bg disabled:opacity-50'
             }
           >
             {t('share.download')}

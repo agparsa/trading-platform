@@ -118,7 +118,7 @@ function ToastCard({
     <div
       role={toast.tone === 'danger' ? 'alert' : 'status'}
       className={cn(
-        'tp-float pointer-events-auto relative flex items-start gap-2.5 overflow-hidden rounded-lg border border-terminal-border bg-terminal-surface py-2.5 pe-2 ps-3 text-terminal-text transition-all duration-200 ease-out motion-reduce:transition-none',
+        'tp-float pointer-events-auto relative flex items-start gap-2.5 overflow-hidden rounded-xl border border-terminal-border bg-terminal-surface py-2.5 pe-2 ps-3 text-terminal-text transition-all duration-200 ease-out motion-reduce:transition-none',
         shown && !leaving
           ? 'translate-x-0 translate-y-0 opacity-100'
           : `${ENTER_FROM[placement]} opacity-0`,
@@ -143,7 +143,7 @@ function ToastCard({
         type="button"
         onClick={leave}
         aria-label={t('toast.dismiss')}
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-caption leading-none text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
+        className="tp-ctl-sm tp-ctl-icon text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
       >
         ×
       </button>

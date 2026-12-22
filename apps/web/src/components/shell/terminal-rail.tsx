@@ -57,7 +57,7 @@ export function TerminalRail({
                   aria-label={label}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'relative flex h-9 w-10 items-center justify-center rounded-lg transition-colors duration-150',
+                    'tp-ctl-md relative w-10 px-0 transition-colors duration-150',
                     active
                       ? 'bg-terminal-accent/10 text-terminal-accent'
                       : 'text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text',
@@ -82,7 +82,7 @@ export function TerminalRail({
             href="/admin"
             title={t('shell.administration')}
             aria-label={t('shell.administration')}
-            className="flex h-9 w-10 items-center justify-center rounded-md text-terminal-warning transition-colors hover:bg-terminal-raised"
+            className="tp-ctl-md w-10 px-0 text-terminal-warning transition-colors hover:bg-terminal-raised"
           >
             <NavIcon name="roles" />
           </Link>
@@ -92,7 +92,7 @@ export function TerminalRail({
           onClick={onHelp}
           title={t('terminal.shortcuts')}
           aria-label={t('terminal.shortcuts')}
-          className="flex h-9 w-10 items-center justify-center rounded-md text-sm font-semibold text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
+          className="tp-ctl-md w-10 px-0 text-sm font-semibold text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
         >
           ?
         </button>
@@ -101,7 +101,7 @@ export function TerminalRail({
           onClick={onSignOut}
           title={signOutTitle ?? t('shell.signOut')}
           aria-label={t('shell.signOut')}
-          className="flex h-9 w-10 items-center justify-center rounded-md text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-short"
+          className="tp-ctl-md w-10 px-0 text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-short"
         >
           <svg
             aria-hidden

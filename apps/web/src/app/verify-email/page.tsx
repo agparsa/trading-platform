@@ -59,10 +59,7 @@ function VerifyEmail() {
           <p className="text-sm text-terminal-long" role="status" data-testid="verify-done">
             {t('verify.done')}
           </p>
-          <Link
-            href={user === null ? '/login' : '/dashboard'}
-            className={`block text-center ${authButtonClass}`}
-          >
+          <Link href={user === null ? '/login' : '/dashboard'} className={authButtonClass}>
             {user === null ? t('login.signIn') : t('verify.toDashboard')}
           </Link>
         </>
@@ -72,10 +69,7 @@ function VerifyEmail() {
             {message ?? t('verify.missing')}
           </p>
           <p className="text-caption leading-relaxed text-terminal-muted">{t('verify.again')}</p>
-          <Link
-            href={user === null ? '/login' : '/settings'}
-            className={`block text-center ${authButtonClass}`}
-          >
+          <Link href={user === null ? '/login' : '/settings'} className={authButtonClass}>
             {user === null ? t('login.signIn') : t('nav.settings')}
           </Link>
         </>

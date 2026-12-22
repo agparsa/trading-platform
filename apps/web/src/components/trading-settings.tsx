@@ -139,7 +139,7 @@ export function TradingSettings({
         type="button"
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          'flex h-8 items-center gap-1.5 rounded-md px-2.5 text-caption font-medium transition-colors',
+          'tp-ctl-md font-medium transition-colors',
           armed
             ? 'bg-terminal-warning/10 text-terminal-warning ring-1 ring-inset ring-terminal-warning/40'
             : 'text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text',
@@ -151,7 +151,7 @@ export function TradingSettings({
       </button>
 
       {!open ? null : (
-        <div className="tp-menu-in tp-float absolute end-0 top-full z-30 mt-2 w-72 rounded-lg border border-terminal-border bg-terminal-surface p-3">
+        <div className="tp-menu-in tp-float absolute end-0 top-full z-30 mt-2 w-72 rounded-xl border border-terminal-border bg-terminal-surface p-3">
           {body}
         </div>
       )}

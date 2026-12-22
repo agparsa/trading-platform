@@ -49,7 +49,6 @@ export function SoundSettings() {
         <input
           type="checkbox"
           role="switch"
-          className="h-5 w-9"
           checked={settings.data?.tradingEnabled ?? false}
           onChange={(event) => update.mutate({ tradingEnabled: event.target.checked })}
           data-testid="notices-enabled"
@@ -60,7 +59,6 @@ export function SoundSettings() {
         <input
           type="checkbox"
           role="switch"
-          className="h-5 w-9"
           checked={enabled}
           onChange={(event) => update.mutate({ soundEnabled: event.target.checked })}
           data-testid="sound-enabled"
@@ -92,7 +90,7 @@ export function SoundSettings() {
             key={sample.id}
             type="button"
             className={cn(
-              'min-h-8 rounded border border-terminal-border px-2 text-caption',
+              'tp-ctl-sm border border-terminal-border font-medium hover:border-terminal-muted',
               // Quieter while sounds are off, but still a readable control —
               // the preview plays either way, so it is not disabled.
               enabled ? 'text-terminal-text' : 'text-terminal-muted',

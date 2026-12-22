@@ -135,7 +135,7 @@ const styles = themedStyles(() => ({
   avatar: {
     width: 52,
     height: 52,
-    borderRadius: 26,
+    borderRadius: theme.radius.pill,
     backgroundColor: theme.colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
@@ -157,9 +157,9 @@ const styles = themedStyles(() => ({
     overflow: 'hidden',
   },
   iconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: theme.control.sm,
+    height: theme.control.sm,
+    borderRadius: theme.radius.md,
     backgroundColor: theme.colors.accentTint,
     alignItems: 'center',
     justifyContent: 'center',

@@ -413,6 +413,12 @@ levels were changed from the position's row. The lines are draggable now: see
 (0.7.1), so a stop or target off the visible range is still on screen; the web
 build's frame draws the same lines.
 
+## One size of control (1.12.2)
+
+Chips, round tools, segments, tiles and buttons take their height from
+`theme.control` and their corner from `theme.radius`; the 30s, 38s, 40s and 46s
+that had grown between the steps are gone. See uiux.md §4i.
+
 ## Sharing a closed trade as a card (1.12.1)
 
 Each trade in History has a share button. It opens the same card the web draws

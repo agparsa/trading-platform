@@ -53,7 +53,7 @@ export function AccountPicker(): React.ReactElement | null {
 const styles = themedStyles(() => ({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingTop: 12 },
   chip: {
-    borderRadius: 999,
+    borderRadius: theme.radius.pill,
     borderWidth: 1,
     borderColor: theme.colors.border,
     paddingHorizontal: 8,

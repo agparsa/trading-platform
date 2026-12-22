@@ -13,6 +13,7 @@ import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/use-locale';
 import { Dropdown, MenuItem } from '../menu';
 import { ChartIcon, type ChartIconName } from './chart-icons';
+import { segment, segmentGroup } from '../primitives';
 
 const TYPE_ICON: Readonly<Record<ChartType, ChartIconName>> = {
   candles: 'candles',
@@ -42,7 +43,7 @@ const CHART_SOURCES: readonly ChartSource[] = ['ours', 'bitycle'];
 
 /** A toolbar button: quiet until pointed at, lit when it is the chosen one. */
 export const toolButton =
-  'flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md text-caption font-medium transition-colors duration-150 disabled:opacity-40';
+  'tp-ctl-sm font-medium transition-colors duration-150 disabled:opacity-40';
 const quiet = 'text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text';
 const lit = 'bg-terminal-accent/10 text-terminal-accent';
 
@@ -93,7 +94,7 @@ export function ChartToolbar({
           <div
             role="group"
             aria-label={t('chart.source')}
-            className="flex shrink-0 items-center gap-0.5 rounded-md bg-terminal-raised p-0.5"
+            className={cn(segmentGroup, 'shrink-0 flex-nowrap border-0')}
           >
             {CHART_SOURCES.map((value) => (
               <button
@@ -101,12 +102,7 @@ export function ChartToolbar({
                 type="button"
                 onClick={() => source.onChange(value)}
                 aria-pressed={value === source.value}
-                className={cn(
-                  'flex h-6 items-center rounded px-2 text-caption font-medium transition-colors duration-150',
-                  value === source.value
-                    ? 'bg-terminal-surface text-terminal-text'
-                    : 'text-terminal-muted hover:text-terminal-text',
-                )}
+                className={segment(value === source.value)}
               >
                 {t(value === 'ours' ? 'chart.sourceOurs' : 'chart.sourceBitycle')}
               </button>
@@ -215,7 +211,7 @@ export function ChartToolbar({
           onClick={onSnapshot}
           title={t('chart.snapshot')}
           aria-label={t('chart.snapshot')}
-          className={cn(toolButton, quiet, 'w-8')}
+          className={cn(toolButton, quiet, 'tp-ctl-icon')}
         >
           <ChartIcon name="camera" />
         </button>
@@ -226,7 +222,7 @@ export function ChartToolbar({
         title={fullscreen ? t('chart.exitFullscreen') : t('chart.fullscreen')}
         aria-label={fullscreen ? t('chart.exitFullscreen') : t('chart.fullscreen')}
         aria-pressed={fullscreen}
-        className={cn(toolButton, quiet, 'w-8')}
+        className={cn(toolButton, quiet, 'tp-ctl-icon')}
       >
         <ChartIcon name={fullscreen ? 'collapse' : 'expand'} />
       </button>

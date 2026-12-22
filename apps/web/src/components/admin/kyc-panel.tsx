@@ -103,7 +103,7 @@ export function KycPanel() {
                 <td className="px-3 py-1.5 text-end">
                   <Button
                     variant="ghost"
-                    className="px-2 py-0.5"
+                    size="sm"
                     onClick={() => setSelected(selected === row.id ? null : row.id)}
                   >
                     {selected === row.id ? 'Close' : 'Review'}
@@ -157,7 +157,7 @@ function RecordReview({ id, onDone }: { id: string; onDone: () => void }) {
                 <Button
                   gate={claim}
                   variant="neutral"
-                  className="px-2 py-0.5"
+                  size="sm"
                   disabled={busy}
                   onClick={() => claim.mutate({ id })}
                 >
@@ -168,7 +168,7 @@ function RecordReview({ id, onDone }: { id: string; onDone: () => void }) {
                 <Button
                   gate={release}
                   variant="ghost"
-                  className="px-2 py-0.5"
+                  size="sm"
                   disabled={busy}
                   onClick={() => release.mutate({ id })}
                 >
@@ -239,7 +239,7 @@ function DocumentCard({ recordId, document }: { recordId: string; document: Admi
   }, [url]);
 
   return (
-    <div className="rounded border border-terminal-border/60 bg-terminal-bg p-2">
+    <div className="rounded-lg border border-terminal-border/60 bg-terminal-bg p-2">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <div>
           <p className="text-caption text-terminal-text">
@@ -261,7 +261,7 @@ function DocumentCard({ recordId, document }: { recordId: string; document: Admi
           <Button
             gate={open}
             variant="neutral"
-            className="px-2 py-0.5"
+            size="sm"
             disabled={open.isPending}
             onClick={() =>
               open.mutate(
@@ -280,7 +280,7 @@ function DocumentCard({ recordId, document }: { recordId: string; document: Admi
         ) : (
           <Button
             variant="ghost"
-            className="px-2 py-0.5"
+            size="sm"
             onClick={() => {
               URL.revokeObjectURL(url);
               setUrl(null);

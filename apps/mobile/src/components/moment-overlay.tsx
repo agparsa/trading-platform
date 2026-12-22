@@ -261,7 +261,7 @@ const styles = themedStyles(() => ({
     paddingVertical: theme.spacing(1.25),
     paddingLeft: theme.spacing(1.25),
     paddingRight: theme.spacing(1.5),
-    borderRadius: theme.radius.lg + 4,
+    borderRadius: theme.radius.xl,
     borderWidth: 1,
     borderColor: theme.colors.border,
     backgroundColor: theme.colors.surface,

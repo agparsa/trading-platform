@@ -14,8 +14,17 @@ import { extendTailwindMerge } from 'tailwind-merge';
  */
 export const TYPE_SCALE = ['micro', 'label', 'caption', 'body'] as const;
 
-const merge = extendTailwindMerge({
-  extend: { theme: { text: [...TYPE_SCALE] } },
+/**
+ * The control sizes (`.tp-ctl-*`, globals.css). One group, so a field that is
+ * `md` by default and asked to be `sm` is `sm`, not both.
+ */
+export const CONTROL_SIZES = ['sm', 'md', 'lg'] as const;
+
+const merge = extendTailwindMerge<'control'>({
+  extend: {
+    theme: { text: [...TYPE_SCALE] },
+    classGroups: { control: [{ 'tp-ctl': [...CONTROL_SIZES] }] },
+  },
 });
 
 /** Merge conditional class names, with later Tailwind utilities winning. */

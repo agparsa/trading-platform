@@ -41,7 +41,7 @@ export function SearchBox({
 }) {
   return (
     <input
-      className={cn(inputClass, 'max-w-xs py-1 text-xs')}
+      className={cn(inputClass, 'max-w-xs tp-ctl-sm')}
       value={value}
       placeholder={placeholder}
       onChange={(event) => onChange(event.target.value)}
@@ -111,9 +111,9 @@ export function ReasonedAction({
     return (
       <Button
         variant={variant === 'danger' ? 'ghost' : variant}
+        size="sm"
         className={cn(
-          'px-2 py-0.5',
-          variant === 'danger' && 'hover:border-terminal-short/40 hover:text-terminal-short',
+          variant === 'danger' && 'hover:bg-terminal-short/10 hover:text-terminal-short',
         )}
         gate={gate}
         onClick={() => setOpen(true)}
@@ -126,7 +126,7 @@ export function ReasonedAction({
   return (
     <div className="flex flex-wrap items-center gap-1">
       <input
-        className={cn(inputClass, 'w-56 py-1 text-xs')}
+        className={cn(inputClass, 'w-56 tp-ctl-sm')}
         placeholder={title}
         value={reason}
         autoFocus
@@ -134,7 +134,7 @@ export function ReasonedAction({
       />
       <Button
         variant={variant}
-        className="px-2 py-0.5"
+        size="sm"
         disabled={busy || reason.trim().length < minLength}
         onClick={() => {
           onConfirm(reason.trim());
@@ -146,7 +146,7 @@ export function ReasonedAction({
       </Button>
       <Button
         variant="ghost"
-        className="px-2 py-0.5"
+        size="sm"
         onClick={() => {
           setOpen(false);
           setReason('');

@@ -159,7 +159,7 @@ function RaisedTable({
                 {row.acknowledgedAt !== null ? null : noting === row.id ? (
                   <div className="flex flex-wrap items-center justify-end gap-1">
                     <input
-                      className={cn(inputClass, 'w-56 py-1 text-xs')}
+                      className={cn(inputClass, 'w-56 tp-ctl-sm')}
                       placeholder="Note (optional)"
                       value={note}
                       autoFocus
@@ -167,7 +167,7 @@ function RaisedTable({
                     />
                     <Button
                       variant="neutral"
-                      className="px-2 py-0.5"
+                      size="sm"
                       gate={ack}
                       disabled={ack.isPending}
                       onClick={() =>
@@ -184,14 +184,14 @@ function RaisedTable({
                     >
                       Acknowledge
                     </Button>
-                    <Button variant="ghost" className="px-2 py-0.5" onClick={() => setNoting(null)}>
+                    <Button variant="ghost" size="sm" onClick={() => setNoting(null)}>
                       Cancel
                     </Button>
                   </div>
                 ) : (
                   <Button
                     variant="neutral"
-                    className="px-2 py-0.5"
+                    size="sm"
                     gate={ack}
                     onClick={() => {
                       setNoting(row.id);
@@ -265,12 +265,12 @@ function RulesTable({
               </td>
               <td className="px-2 py-1.5 text-end">
                 <div className="flex justify-end gap-1">
-                  <Button variant="ghost" className="px-2 py-0.5" onClick={() => onEdit(row)}>
+                  <Button variant="ghost" size="sm" onClick={() => onEdit(row)}>
                     Edit
                   </Button>
                   <Button
                     variant="danger"
-                    className="px-2 py-0.5"
+                    size="sm"
                     gate={remove}
                     disabled={remove.isPending}
                     onClick={() => remove.mutate(row.id)}
@@ -430,10 +430,9 @@ function RuleEditor({ rule, onDone }: { rule: AlertRuleRow | null; onDone: () =>
       <div className="flex gap-2">
         <Button
           type="submit"
-          variant="neutral"
+          variant="primary"
           gate={save}
           disabled={problems.length > 0 || save.isPending}
-          className="border-transparent bg-terminal-accent font-medium text-terminal-bg hover:brightness-95"
           data-testid="alerts-save"
         >
           {save.isPending ? 'Saving…' : 'Save rule'}

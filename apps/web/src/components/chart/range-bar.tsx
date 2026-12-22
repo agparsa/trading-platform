@@ -46,7 +46,7 @@ export function RangeBar({
                 ? t('chart.range.ALL')
                 : t('chart.rangeTitle', { range: preset.id })
             }
-            className={cn(toolButton, 'h-6 px-2 text-label', toggle(preset.id === range))}
+            className={cn(toolButton, 'px-2', toggle(preset.id === range))}
           >
             {preset.id === 'ALL' ? t('chart.range.ALL') : preset.id}
           </button>
@@ -61,7 +61,7 @@ export function RangeBar({
         aria-pressed={scale === 'percent'}
         title={t('chart.scale.percent')}
         aria-label={t('chart.scale.percent')}
-        className={cn(toolButton, 'h-6 w-7 text-label', toggle(scale === 'percent'))}
+        className={cn(toolButton, 'tp-ctl-icon', toggle(scale === 'percent'))}
       >
         %
       </button>
@@ -71,7 +71,7 @@ export function RangeBar({
         aria-pressed={scale === 'log'}
         title={t('chart.scale.log')}
         aria-label={t('chart.scale.log')}
-        className={cn(toolButton, 'h-6 px-1.5 text-label', toggle(scale === 'log'))}
+        className={cn(toolButton, 'px-2', toggle(scale === 'log'))}
       >
         log
       </button>
@@ -81,7 +81,7 @@ export function RangeBar({
         aria-pressed={autoScale}
         title={t('chart.scale.auto')}
         aria-label={t('chart.scale.auto')}
-        className={cn(toolButton, 'h-6 px-1.5 text-label', toggle(autoScale))}
+        className={cn(toolButton, 'px-2', toggle(autoScale))}
       >
         auto
       </button>

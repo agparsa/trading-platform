@@ -117,7 +117,7 @@ export default function VerificationPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label={t('kyc.documentType')}
-                  className="rounded border border-terminal-border bg-terminal-bg px-2 py-1 text-caption text-terminal-text"
+                  className="tp-ctl-sm border border-terminal-border bg-terminal-bg text-terminal-text"
                   value={kind}
                   onChange={(event) => setKind(event.target.value)}
                 >

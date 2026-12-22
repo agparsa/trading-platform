@@ -103,7 +103,7 @@ export function LogsPanel({ accountId }: { accountId: string | null }) {
             variant="neutral"
             disabled={log.isFetchingNextPage}
             onClick={() => void log.fetchNextPage()}
-            className="px-3 py-1 text-caption"
+            size="sm"
           >
             {log.isFetchingNextPage ? t('common.loading') : t('logs.older')}
           </Button>

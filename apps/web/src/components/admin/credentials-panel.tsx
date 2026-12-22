@@ -166,7 +166,7 @@ function TokensTab() {
             <pre className="whitespace-pre-wrap break-all rounded bg-terminal-bg px-3 py-2 font-mono text-caption text-terminal-text">
               {shown}
             </pre>
-            <Button variant="ghost" className="px-2 py-0.5" onClick={() => setShown(null)}>
+            <Button variant="ghost" size="sm" onClick={() => setShown(null)}>
               I have saved it
             </Button>
           </div>

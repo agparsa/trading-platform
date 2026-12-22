@@ -25,7 +25,7 @@ export function SecurityPanel() {
       <div className="flex flex-wrap items-center gap-2 px-3 py-2">
         <select
           aria-label="Severity"
-          className={cn(inputClass, 'w-auto py-1 text-xs')}
+          className={cn(inputClass, 'w-auto tp-ctl-sm')}
           value={severity}
           onChange={(event) => setSeverity(event.target.value as Severity)}
         >
@@ -36,7 +36,7 @@ export function SecurityPanel() {
         </select>
         <input
           aria-label="Event kind"
-          className={cn(inputClass, 'max-w-xs py-1 text-xs')}
+          className={cn(inputClass, 'max-w-xs tp-ctl-sm')}
           value={kind}
           placeholder="Kind, e.g. SIGN_IN_FAILED"
           onChange={(event) => setKind(event.target.value)}

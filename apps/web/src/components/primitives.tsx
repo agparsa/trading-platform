@@ -32,7 +32,7 @@ export function Panel({
   return (
     <section
       className={cn(
-        'flex min-h-0 flex-col overflow-hidden rounded-lg border border-terminal-border bg-terminal-surface',
+        'flex min-h-0 flex-col overflow-hidden rounded-xl border border-terminal-border bg-terminal-surface',
         outer.join(' '),
       )}
     >
@@ -106,7 +106,7 @@ export function Tabs<T extends string>({
           onClick={() => onChange(tab.id)}
           className={cn(
             'flex shrink-0 items-center whitespace-nowrap transition-colors',
-            strip ? 'h-full px-3 text-caption font-medium' : 'rounded px-2.5 py-1 text-xs',
+            strip ? 'h-full px-3 text-caption font-medium' : 'tp-ctl-sm',
             tab.id === active
               ? strip
                 ? 'text-terminal-text'
@@ -172,7 +172,7 @@ export function Field({
 }
 
 const inputFrame =
-  'w-full rounded border border-terminal-border bg-terminal-bg px-2.5 py-1.5 text-sm text-terminal-text outline-none transition-colors focus:border-terminal-muted disabled:opacity-50';
+  'tp-ctl-md w-full border border-terminal-border bg-terminal-bg text-terminal-text outline-none transition-colors hover:border-terminal-muted/60 focus:border-terminal-accent disabled:opacity-50';
 
 /** A field that holds a figure or a code: monospaced, and left to right in every language. */
 export const inputClass = `numeric ${inputFrame}`;
@@ -195,13 +195,34 @@ export interface ButtonGate {
   readonly requires: string;
 }
 
+/**
+ * One choice out of a few, side by side: a sunk track with the chosen one
+ * raised on it. Every period, filter and mode picker uses these two, so a
+ * choice looks like a choice wherever it is.
+ */
+export const segmentGroup =
+  'inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-terminal-border bg-terminal-raised p-0.5';
+export function segment(on: boolean): string {
+  return cn(
+    'tp-ctl-sm font-medium transition-colors duration-150',
+    on
+      ? 'bg-terminal-surface text-terminal-text shadow-sm'
+      : 'text-terminal-muted hover:text-terminal-text',
+  );
+}
+
+const CONTROL = { sm: 'tp-ctl-sm', md: 'tp-ctl-md', lg: 'tp-ctl-lg' } as const;
+
 export function Button({
   variant = 'neutral',
+  size = 'md',
   className,
   gate,
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'neutral' | 'primary' | 'long' | 'short' | 'ghost' | 'danger';
+  /** `sm` in toolbars and table rows, `md` in forms, `lg` for a page's one action. */
+  size?: keyof typeof CONTROL;
   gate?: ButtonGate;
 }) {
   const refused = gate !== undefined && !gate.allowed;
@@ -225,7 +246,8 @@ export function Button({
       title={refused ? `Your role does not carry ${gate.requires}` : props.title}
       data-requires={refused ? gate.requires : undefined}
       className={cn(
-        'rounded px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+        CONTROL[size],
+        'font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
         variants[variant],
         className,
       )}

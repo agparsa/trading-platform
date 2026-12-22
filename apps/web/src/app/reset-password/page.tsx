@@ -39,7 +39,7 @@ function ResetPassword() {
         <p className="text-sm text-terminal-short" role="alert">
           {t('reset.missing')}
         </p>
-        <Link href="/login?mode=forgot" className={`block text-center ${authButtonClass}`}>
+        <Link href="/login?mode=forgot" className={authButtonClass}>
           {t('reset.requestAgain')}
         </Link>
       </AuthCard>
@@ -52,7 +52,7 @@ function ResetPassword() {
         <p className="text-sm text-terminal-long" role="status" data-testid="reset-done">
           {t('reset.done')}
         </p>
-        <Link href="/login" className={`block text-center ${authButtonClass}`}>
+        <Link href="/login" className={authButtonClass}>
           {t('login.signIn')}
         </Link>
       </AuthCard>

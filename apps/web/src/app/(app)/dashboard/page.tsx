@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { cn } from '@tp/ui';
 import { AppShell } from '@/components/shell/app-shell';
 import { EquityChart } from '@/components/dashboard/equity-chart';
-import { SideBadge } from '@/components/primitives';
+import { SideBadge, segment, segmentGroup } from '@/components/primitives';
 import { money, percent, signedMoney, toneClass, toneOf, utcTime } from '@/lib/format';
 import { wordsFor, type MessageKey } from '@/lib/messages';
 import {
@@ -67,13 +67,13 @@ export default function DashboardPage() {
           <div className="flex flex-wrap gap-2">
             <Link
               href="/wallet"
-              className="rounded-md border border-terminal-border px-3 py-1.5 text-caption text-terminal-text hover:border-terminal-muted"
+              className="tp-ctl-md border border-terminal-border bg-terminal-surface font-medium text-terminal-text hover:border-terminal-muted"
             >
               {t('more.deposit')}
             </Link>
             <Link
               href="/terminal"
-              className="rounded-md bg-terminal-accent px-3 py-1.5 text-caption font-medium text-terminal-bg hover:brightness-95"
+              className="tp-btn tp-glow-accent tp-ctl-md bg-terminal-accent font-semibold text-terminal-bg hover:brightness-95"
               data-testid="dashboard-open-terminal"
             >
               {t('dash.openTerminal')}
@@ -125,19 +125,14 @@ function AccountPicker({
   const t = useT();
   if (rows.length === 0) return <span />;
   return (
-    <div className="flex flex-wrap gap-1" role="group" aria-label={t('more.accounts')}>
+    <div className={segmentGroup} role="group" aria-label={t('more.accounts')}>
       {rows.map((row) => (
         <button
           key={row.id}
           type="button"
           onClick={() => onPick(row.id)}
           aria-pressed={row.id === accountId}
-          className={cn(
-            'flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-caption',
-            row.id === accountId
-              ? 'border-terminal-accent/60 bg-terminal-raised text-terminal-text'
-              : 'border-terminal-border text-terminal-muted hover:text-terminal-text',
-          )}
+          className={segment(row.id === accountId)}
         >
           <span
             className={cn(

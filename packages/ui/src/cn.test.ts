@@ -17,4 +17,8 @@ describe('cn', () => {
   it('still lets a later colour win over an earlier one', () => {
     expect(cn('text-terminal-muted', 'text-terminal-text')).toBe('text-terminal-text');
   });
+
+  it('keeps one control size, the later one, and leaves the rest alone', () => {
+    expect(cn('tp-ctl-md w-full tp-ctl-icon', 'tp-ctl-sm')).toBe('w-full tp-ctl-icon tp-ctl-sm');
+  });
 });

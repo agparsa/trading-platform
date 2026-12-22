@@ -80,7 +80,7 @@ export function NotificationsPanel() {
       <div className="flex flex-wrap items-center gap-2 px-3 py-2">
         <select
           aria-label="Outcome"
-          className={cn(inputClass, 'w-auto py-1 text-xs')}
+          className={cn(inputClass, 'w-auto tp-ctl-sm')}
           value={status}
           onChange={(event) => setStatus(event.target.value as StatusFilter)}
         >
@@ -93,14 +93,14 @@ export function NotificationsPanel() {
         </select>
         <input
           aria-label="Notification kind"
-          className={cn(inputClass, 'max-w-xs py-1 text-xs')}
+          className={cn(inputClass, 'max-w-xs tp-ctl-sm')}
           value={kind}
           placeholder="Kind prefix, e.g. order."
           onChange={(event) => setKind(event.target.value)}
         />
         <select
           aria-label="Error code"
-          className={cn(inputClass, 'w-auto py-1 text-xs')}
+          className={cn(inputClass, 'w-auto tp-ctl-sm')}
           value={errorCode}
           onChange={(event) => setErrorCode(event.target.value)}
         >

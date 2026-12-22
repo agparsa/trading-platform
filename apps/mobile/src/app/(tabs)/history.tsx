@@ -452,9 +452,9 @@ const styles = themedStyles(() => ({
     marginTop: theme.spacing(0.75),
   },
   share: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: theme.control.xs,
+    height: theme.control.xs,
+    borderRadius: theme.radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: theme.colors.accentTint,
@@ -462,7 +462,7 @@ const styles = themedStyles(() => ({
   reason: {
     fontFamily: theme.font.semibold,
     fontSize: theme.type.caption,
-    borderRadius: 4,
+    borderRadius: theme.radius.xs,
     paddingHorizontal: 6,
     paddingVertical: 1,
     overflow: 'hidden',

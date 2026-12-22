@@ -6,6 +6,7 @@ import { curveGeometry } from '@/lib/curve-path';
 import { money } from '@/lib/format';
 import { useEquityCurve, type EquityCurvePeriod } from '@/lib/queries';
 import { useT } from '@/lib/use-locale';
+import { segment, segmentGroup } from '../primitives';
 
 const PERIODS: readonly EquityCurvePeriod[] = ['1W', '1M', '3M'];
 const W = 640;
@@ -47,7 +48,7 @@ export function EquityChart({ accountId }: { accountId: string | null }) {
           </h2>
           <p className="mt-0.5 text-caption text-terminal-muted">{t('dash.curve.lead')}</p>
         </div>
-        <div className="flex gap-1" role="group" aria-label={t('perf.period')}>
+        <div className={segmentGroup} role="group" aria-label={t('perf.period')}>
           {PERIODS.map((one) => (
             <button
               key={one}
@@ -57,12 +58,7 @@ export function EquityChart({ accountId }: { accountId: string | null }) {
                 setHover(null);
               }}
               aria-pressed={period === one}
-              className={cn(
-                'rounded px-2 py-1 text-caption',
-                period === one
-                  ? 'bg-terminal-raised text-terminal-text'
-                  : 'text-terminal-muted hover:text-terminal-text',
-              )}
+              className={segment(period === one)}
             >
               {t(`dash.curve.${one}`)}
             </button>

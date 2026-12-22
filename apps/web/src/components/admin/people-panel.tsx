@@ -158,7 +158,7 @@ export function PeoplePanel({
                       <Button
                         gate={unlock}
                         variant="ghost"
-                        className="px-2 py-0.5"
+                        size="sm"
                         disabled={unlock.isPending}
                         onClick={() => unlock.mutate({ userId: user.id })}
                       >
@@ -357,7 +357,7 @@ function DevicesSection({ userId, email }: { userId: string; email: string }) {
                           { onSettled: () => setActing(null) },
                         );
                       }}
-                      className="border border-terminal-border px-2 py-0.5 text-caption text-terminal-text transition-colors hover:border-terminal-text disabled:opacity-40"
+                      className="tp-ctl-sm border border-terminal-border text-terminal-text transition-colors hover:border-terminal-text disabled:opacity-40"
                     >
                       {acting === device.id ? '…' : staffRevoked ? 'Restore' : 'Revoke'}
                     </button>
@@ -376,7 +376,7 @@ function DevicesSection({ userId, email }: { userId: string; email: string }) {
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               placeholder="Why — required, and recorded in their security feed"
-              className="w-full border border-terminal-border bg-terminal-bg px-2 py-1 text-caption text-terminal-text placeholder:text-terminal-muted"
+              className="tp-ctl-sm w-full border border-terminal-border bg-terminal-bg text-terminal-text placeholder:text-terminal-muted"
             />
           </label>
           <p className="mt-1 text-label text-terminal-muted">
@@ -444,7 +444,7 @@ function RoleCell({
     <div className="flex flex-wrap items-center gap-1" data-user={userId}>
       <select
         aria-label="Role"
-        className={cn(inputClass, 'w-36 py-1 text-xs')}
+        className={cn(inputClass, 'w-36 tp-ctl-sm')}
         value={next}
         onChange={(event) => setNext(event.target.value)}
       >
@@ -456,14 +456,14 @@ function RoleCell({
       </select>
       <input
         aria-label="Why this role changes"
-        className={cn(inputClass, 'w-48 py-1 text-xs')}
+        className={cn(inputClass, 'w-48 tp-ctl-sm')}
         placeholder="Why — their sessions will end"
         value={reason}
         onChange={(event) => setReason(event.target.value)}
       />
       <Button
         variant={next === 'ADMIN' || next === 'FINANCE' ? 'danger' : 'neutral'}
-        className="px-2 py-0.5"
+        size="sm"
         disabled={busy || next === role || reason.trim().length < 4}
         onClick={() => {
           onAssign(next, reason.trim());
@@ -473,7 +473,7 @@ function RoleCell({
       >
         Change
       </Button>
-      <Button variant="ghost" className="px-2 py-0.5" onClick={() => setEditing(false)}>
+      <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
         Cancel
       </Button>
     </div>

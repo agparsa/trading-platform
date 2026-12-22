@@ -129,7 +129,7 @@ function FeeScheduleControl({
       <div className="flex flex-wrap items-center gap-2">
         <select
           aria-label="Commission schedule"
-          className={cn(wordInputClass, 'w-auto py-1')}
+          className={cn(wordInputClass, 'w-auto tp-ctl-sm')}
           value={choice}
           onChange={(event) => setChoice(event.target.value)}
         >
@@ -143,14 +143,14 @@ function FeeScheduleControl({
         {changed ? (
           <>
             <input
-              className={cn(inputClass, 'w-64 py-1 text-xs')}
+              className={cn(inputClass, 'w-64 tp-ctl-sm')}
               placeholder="Why (kept in the audit log)"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
             />
             <Button
               variant="neutral"
-              className="px-2 py-1"
+              size="sm"
               gate={assign}
               disabled={reason.trim().length < 3 || assign.isPending}
               onClick={() =>

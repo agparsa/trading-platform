@@ -266,8 +266,8 @@ const styles = themedStyles(() => ({
   art: { width: '100%', maxWidth: 320, marginBottom: theme.spacing(4) },
   badge: {
     width: 52,
-    height: 52,
-    borderRadius: 26,
+    height: theme.control.lg,
+    borderRadius: theme.radius.pill,
     backgroundColor: theme.colors.accentTint,
     alignItems: 'center',
     justifyContent: 'center',

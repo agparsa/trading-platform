@@ -219,7 +219,7 @@ export function PhoneAccount({
       <button
         type="button"
         onClick={onSignOut}
-        className="flex w-full items-center gap-3 rounded-xl bg-terminal-surface px-3 py-3 text-sm text-terminal-short"
+        className="tp-ctl-lg w-full justify-start gap-3 bg-terminal-surface px-3 text-terminal-short"
         data-testid="phone-sign-out"
       >
         <span aria-hidden>⎋</span>

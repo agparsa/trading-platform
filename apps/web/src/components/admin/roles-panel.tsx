@@ -135,7 +135,7 @@ export function RolesPanel() {
                                 })
                               }
                               className={cn(
-                                'rounded border px-1.5 py-0.5 font-mono text-label transition-colors',
+                                'tp-ctl-sm border font-mono transition-colors',
                                 on
                                   ? 'border-terminal-accent bg-terminal-accent/15 text-terminal-text'
                                   : 'border-terminal-border text-terminal-muted hover:text-terminal-text',

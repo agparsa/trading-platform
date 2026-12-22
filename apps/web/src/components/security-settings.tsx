@@ -167,11 +167,7 @@ export function SecuritySettings({
               <li key={value}>{value}</li>
             ))}
           </ul>
-          <Button
-            variant="neutral"
-            className="w-full py-1.5"
-            onClick={() => setRecoveryCodes(null)}
-          >
+          <Button variant="neutral" className="w-full" onClick={() => setRecoveryCodes(null)}>
             {t('sec.saved')}
           </Button>
         </div>
@@ -204,7 +200,7 @@ export function SecuritySettings({
           </Field>
           <Button
             variant="neutral"
-            className="w-full py-1.5"
+            className="w-full"
             disabled={busy}
             onClick={() => void activate()}
           >
@@ -247,7 +243,7 @@ export function SecuritySettings({
           </Field>
           <Button
             variant="danger"
-            className="w-full py-1.5"
+            className="w-full"
             disabled={busy || password.length === 0 || code.length === 0}
             onClick={() => void disable()}
           >
@@ -260,12 +256,7 @@ export function SecuritySettings({
           {status.pending ? (
             <p className="text-label text-terminal-warning">{t('sec.pending')}</p>
           ) : null}
-          <Button
-            variant="neutral"
-            className="w-full py-1.5"
-            disabled={busy}
-            onClick={() => void begin()}
-          >
+          <Button variant="neutral" className="w-full" disabled={busy} onClick={() => void begin()}>
             {busy ? t('login.working') : t('sec.setUp')}
           </Button>
         </div>
@@ -321,7 +312,7 @@ export function SecuritySettings({
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-caption font-medium text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
+        className="tp-ctl-md font-medium text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
         title={t('sec.popoverTitle')}
         aria-expanded={open}
       >
@@ -330,7 +321,7 @@ export function SecuritySettings({
       </button>
 
       {!open ? null : (
-        <div className="tp-menu-in tp-float absolute end-0 top-full z-30 mt-2 w-80 rounded-lg border border-terminal-border bg-terminal-surface p-3">
+        <div className="tp-menu-in tp-float absolute end-0 top-full z-30 mt-2 w-80 rounded-xl border border-terminal-border bg-terminal-surface p-3">
           {body}
         </div>
       )}

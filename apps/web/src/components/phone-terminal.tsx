@@ -115,7 +115,7 @@ export function PhoneTerminal({
           <button
             type="button"
             onClick={() => setPicking(true)}
-            className="flex min-w-0 items-center gap-1 rounded py-1 text-sm font-medium text-terminal-text"
+            className="tp-ctl-md min-w-0 justify-start gap-1 px-0 font-semibold text-terminal-text"
             aria-haspopup="dialog"
             aria-label={t('phone.pickInstrument', { code: activeSymbol?.code ?? '—' }, false)}
           >
@@ -359,7 +359,7 @@ function QuickTrade({
         <div className="flex items-center rounded-lg bg-terminal-raised">
           <button
             type="button"
-            className="px-2.5 py-2 text-terminal-text"
+            className="tp-ctl-lg px-3 text-terminal-text"
             onClick={() => setVolume(stepVolume(symbol, volume, -1))}
             aria-label={t('ticket.decrease')}
           >
@@ -368,10 +368,7 @@ function QuickTrade({
           <label className="min-w-0 flex-1 text-center">
             <span className="sr-only">{t('ticket.volume')}</span>
             <input
-              className={cn(
-                inputClass,
-                'border-0 bg-transparent px-0 py-0 text-center text-sm focus:border-0',
-              )}
+              className={cn(inputClass, 'h-auto border-0 bg-transparent px-0 text-center')}
               value={volume}
               inputMode="decimal"
               aria-invalid={problem !== null}
@@ -383,7 +380,7 @@ function QuickTrade({
           </label>
           <button
             type="button"
-            className="px-2.5 py-2 text-terminal-text"
+            className="tp-ctl-lg px-3 text-terminal-text"
             onClick={() => setVolume(stepVolume(symbol, volume, 1))}
             aria-label={t('ticket.increase')}
           >
@@ -420,7 +417,7 @@ function QuickTrade({
           <input
             type="checkbox"
             role="switch"
-            className="h-5 w-9 accent-terminal-warning"
+            className="tp-switch-caution"
             checked={armed}
             onChange={(event) => onArm(event.target.checked)}
             aria-label={t('trade.oneClick')}
@@ -481,7 +478,7 @@ function SideButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'rounded-lg px-2 py-1.5 text-center font-medium text-terminal-bg transition-opacity disabled:cursor-not-allowed disabled:opacity-50',
+        'min-h-11 rounded-lg px-2 py-1.5 text-center font-medium text-terminal-bg transition-opacity disabled:cursor-not-allowed disabled:opacity-50',
         side === 'BUY' ? 'bg-terminal-long' : 'bg-terminal-short',
       )}
     >

@@ -6,7 +6,7 @@ import { signedMoney, toneClass, toneOf } from '@/lib/format';
 import { usePerformance, type PerformanceRow } from '@/lib/queries';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/use-locale';
-import { EmptyState, Panel } from './primitives';
+import { EmptyState, Panel, segment, segmentGroup } from './primitives';
 
 const PERIODS: ReadonlyArray<{ id: PerformanceRow['period']; label: MessageKey }> = [
   { id: '3M', label: 'perf.period.3M' },
@@ -81,7 +81,7 @@ export function PerformanceView({ accountId }: { accountId: string | null }) {
 
   return (
     <div className="space-y-3" data-testid="performance">
-      <div role="radiogroup" aria-label={t('perf.period')} className="flex gap-1">
+      <div role="radiogroup" aria-label={t('perf.period')} className={segmentGroup}>
         {PERIODS.map((option) => (
           <button
             key={option.id}
@@ -89,12 +89,7 @@ export function PerformanceView({ accountId }: { accountId: string | null }) {
             role="radio"
             aria-checked={period === option.id}
             onClick={() => setPeriod(option.id)}
-            className={cn(
-              'rounded border px-3 py-1 text-xs',
-              period === option.id
-                ? 'border-terminal-accent text-terminal-text'
-                : 'border-terminal-border text-terminal-muted hover:text-terminal-text',
-            )}
+            className={segment(period === option.id)}
           >
             {t(option.label)}
           </button>

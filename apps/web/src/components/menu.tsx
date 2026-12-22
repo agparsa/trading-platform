@@ -141,7 +141,7 @@ export function Dropdown({
               role="menu"
               onKeyDown={onMenuKey}
               className={cn(
-                'tp-menu-in tp-float fixed z-50 min-w-44 rounded-lg border border-terminal-border bg-terminal-surface p-1',
+                'tp-menu-in tp-float fixed z-50 min-w-44 rounded-xl border border-terminal-border bg-terminal-surface p-1',
                 menuClassName,
               )}
               style={

@@ -39,7 +39,7 @@ import { useRealtime } from '@/lib/realtime-store';
 import { ShortcutAction } from '@/lib/shortcuts';
 import { needsConfirmation } from '@/lib/shortcuts';
 import type { TradingPreferences } from '@/lib/trading-preferences';
-import { Button, EmptyState, Field, inputClass } from './primitives';
+import { Button, EmptyState, Field, inputClass, segment, segmentGroup } from './primitives';
 import { PipPrice } from './pip-price';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/use-locale';
@@ -525,7 +525,7 @@ export function OrderTicket({
 
   return (
     <div className="flex min-h-full flex-col gap-3 p-3">
-      <div className="flex items-center gap-0.5 rounded-lg bg-terminal-raised p-0.5">
+      <div className={cn(segmentGroup, 'flex flex-nowrap')}>
         {ORDER_TYPES.map((value) => (
           <button
             key={value}
@@ -533,12 +533,7 @@ export function OrderTicket({
             onClick={() => setOrderType(value)}
             aria-pressed={value === orderType}
             title={t(ORDER_TYPE_HINT[value])}
-            className={cn(
-              'flex-1 whitespace-nowrap rounded-md px-1 py-1.5 text-label font-semibold transition-all duration-150',
-              value === orderType
-                ? 'bg-terminal-surface text-terminal-text shadow-sm'
-                : 'text-terminal-muted hover:text-terminal-text',
-            )}
+            className={cn(segment(value === orderType), 'flex-1 px-1 text-label font-semibold')}
           >
             {t(ORDER_TYPE_LABEL[value])}
           </button>
@@ -581,7 +576,7 @@ export function OrderTicket({
           </span>
         }
       >
-        <div className="flex h-9 items-stretch overflow-hidden rounded-md border border-terminal-border bg-terminal-bg transition-colors focus-within:border-terminal-accent">
+        <div className="flex h-9 items-stretch overflow-hidden rounded-lg border border-terminal-border bg-terminal-bg transition-colors focus-within:border-terminal-accent">
           <button
             type="button"
             className="w-9 shrink-0 text-base text-terminal-muted transition-colors hover:bg-terminal-raised hover:text-terminal-text"
@@ -619,7 +614,7 @@ export function OrderTicket({
             aria-pressed={volume.trim() === size}
             aria-label={t('ticket.chip', { size })}
             className={cn(
-              'numeric rounded-md border py-1 text-caption font-medium transition-colors disabled:opacity-40',
+              'numeric tp-ctl-sm border px-1 font-medium transition-colors disabled:opacity-40',
               volume.trim() === size
                 ? 'border-terminal-accent bg-terminal-accent/10 text-terminal-accent'
                 : 'border-terminal-border text-terminal-muted hover:border-terminal-muted hover:text-terminal-text',
@@ -801,7 +796,7 @@ export function OrderTicket({
         <div
           role="status"
           data-testid="order-preview-refusal"
-          className="rounded border border-terminal-short/50 bg-terminal-short/10 px-2.5 py-2 text-caption text-terminal-text"
+          className="rounded-lg border border-terminal-short/50 bg-terminal-short/10 px-2.5 py-2 text-caption text-terminal-text"
         >
           <p className="font-medium">{t('ticket.refused')}</p>
           <ul className="mt-1 list-disc space-y-0.5 ps-4">
@@ -922,7 +917,8 @@ export function OrderTicket({
             variant={side === 'BUY' ? 'long' : 'short'}
             disabled={!canSubmit}
             onClick={() => void submit()}
-            className="flex flex-col items-center gap-0.5 rounded-lg py-2.5 text-sm font-bold"
+            size="lg"
+            className="h-auto flex-col gap-0.5 py-2.5 font-bold"
           >
             <span>
               {busy
@@ -969,15 +965,11 @@ export function OrderTicket({
                   setPendingConfirm(null);
                   void send(requested);
                 }}
-                className="flex-1 py-1.5 text-xs"
+                className="flex-1"
               >
                 {t('ticket.confirm.send')}
               </Button>
-              <Button
-                variant="neutral"
-                onClick={() => setPendingConfirm(null)}
-                className="flex-1 py-1.5 text-xs"
-              >
+              <Button variant="neutral" onClick={() => setPendingConfirm(null)} className="flex-1">
                 {t('wallet.cancel')}
               </Button>
             </div>

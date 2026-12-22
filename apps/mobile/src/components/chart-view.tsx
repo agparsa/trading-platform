@@ -481,7 +481,7 @@ const styles = themedStyles(() => ({
     flexGrow: 1,
     paddingHorizontal: theme.spacing(1),
     borderRadius: theme.radius.sm,
-    minHeight: 30,
+    minHeight: theme.control.xs,
     alignItems: 'center',
     justifyContent: 'center',
   },

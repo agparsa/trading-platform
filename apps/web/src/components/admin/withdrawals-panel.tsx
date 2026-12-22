@@ -117,7 +117,7 @@ export function WithdrawalsPanel() {
                 <td className="px-3 py-1.5 text-end">
                   <Button
                     variant="ghost"
-                    className="px-2 py-0.5"
+                    size="sm"
                     onClick={() => setSelected(selected === row.id ? null : row.id)}
                   >
                     {selected === row.id ? 'Close' : 'Work'}
@@ -174,7 +174,7 @@ function WorkRow({ row, onDone }: { row: AdminWithdrawalRow | undefined; onDone:
             <Button
               gate={claim}
               variant="neutral"
-              className="px-2 py-0.5"
+              size="sm"
               disabled={busy}
               onClick={() => claim.mutate({ id: row.id })}
             >
@@ -185,7 +185,7 @@ function WorkRow({ row, onDone }: { row: AdminWithdrawalRow | undefined; onDone:
             <Button
               gate={release}
               variant="ghost"
-              className="px-2 py-0.5"
+              size="sm"
               disabled={busy}
               onClick={() => release.mutate({ id: row.id })}
             >
@@ -231,7 +231,7 @@ function WorkRow({ row, onDone }: { row: AdminWithdrawalRow | undefined; onDone:
             <Button
               gate={open}
               variant="neutral"
-              className="px-2 py-0.5"
+              size="sm"
               disabled={open.isPending}
               onClick={() =>
                 open.mutate(
@@ -251,7 +251,7 @@ function WorkRow({ row, onDone }: { row: AdminWithdrawalRow | undefined; onDone:
           {row.status === 'APPROVED' ? (
             <div className="flex flex-wrap items-center gap-1">
               <input
-                className={cn(inputClass, 'w-64 py-1 text-xs')}
+                className={cn(inputClass, 'w-64 tp-ctl-sm')}
                 placeholder="The transfer's reference, from the bank"
                 value={reference}
                 onChange={(event) => setReference(event.target.value)}
@@ -259,7 +259,7 @@ function WorkRow({ row, onDone }: { row: AdminWithdrawalRow | undefined; onDone:
               <Button
                 gate={start}
                 variant="neutral"
-                className="px-2 py-0.5"
+                size="sm"
                 disabled={busy || reference.trim().length < 3}
                 onClick={() => start.mutate({ id: row.id, providerReference: reference.trim() })}
               >

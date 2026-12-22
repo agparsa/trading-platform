@@ -48,7 +48,7 @@ export function ShortcutHelp({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-lg border border-terminal-border bg-terminal-surface shadow-xl"
+        className="w-full max-w-md rounded-xl border border-terminal-border bg-terminal-surface shadow-xl"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex items-center justify-between border-b border-terminal-border px-4 py-2">

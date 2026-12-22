@@ -166,10 +166,9 @@ export function BrandingPanel() {
         <div className="flex flex-wrap gap-2">
           <Button
             type="submit"
-            variant="neutral"
             gate={save}
             disabled={!changed || blocked || save.isPending}
-            className="border-transparent bg-terminal-accent font-medium text-terminal-bg hover:brightness-95"
+            variant="primary"
             data-testid="branding-save"
           >
             {save.isPending ? 'Saving…' : 'Save branding'}
@@ -215,7 +214,7 @@ function AccentField({
           <input
             type="color"
             aria-label={`${theme} theme colour picker`}
-            className="h-8 w-10 shrink-0 cursor-pointer rounded border border-terminal-border bg-transparent"
+            className="tp-ctl-md w-10 shrink-0 cursor-pointer border border-terminal-border bg-transparent px-0.5"
             value={shown}
             onChange={onChange}
           />
@@ -260,7 +259,7 @@ function Preview({
   const muted = theme === 'dark' ? '#8a90a2' : '#62656f';
   return (
     <div
-      className="rounded-lg border border-terminal-border p-4"
+      className="rounded-xl border border-terminal-border p-4"
       style={{ background: page }}
       data-testid={`branding-preview-${theme}`}
     >

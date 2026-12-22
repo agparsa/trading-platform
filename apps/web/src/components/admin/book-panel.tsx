@@ -86,9 +86,9 @@ export function BookPanel() {
       </div>
 
       <div className="grid gap-3 px-3 py-2 md:grid-cols-5">
-        <Field label="Account" hint="the number on the ticket">
+        <Field label="Account" hint={<span className="ms-2 text-label">number on the ticket</span>}>
           <input
-            className={cn(inputClass, 'py-1 font-mono text-xs')}
+            className={cn(inputClass, 'tp-ctl-sm font-mono')}
             value={filters.accountNumber ?? ''}
             onChange={(event) => apply({ accountNumber: event.target.value })}
             placeholder="TP-100001"
@@ -96,7 +96,7 @@ export function BookPanel() {
         </Field>
         <Field label="Instrument">
           <input
-            className={cn(inputClass, 'py-1 text-xs')}
+            className={cn(inputClass, 'tp-ctl-sm')}
             value={filters.symbol ?? ''}
             onChange={(event) => apply({ symbol: event.target.value })}
             placeholder="XAUUSD"
@@ -104,7 +104,7 @@ export function BookPanel() {
         </Field>
         <Field label="Side">
           <select
-            className={cn(inputClass, 'py-1 text-xs')}
+            className={cn(inputClass, 'tp-ctl-sm')}
             value={filters.side ?? ''}
             onChange={(event) =>
               apply({ side: (event.target.value || undefined) as 'BUY' | 'SELL' | undefined })
@@ -117,7 +117,7 @@ export function BookPanel() {
         </Field>
         <Field label="Status">
           <select
-            className={cn(inputClass, 'py-1 text-xs')}
+            className={cn(inputClass, 'tp-ctl-sm')}
             value={filters.status ?? ''}
             onChange={(event) => apply({ status: event.target.value || undefined })}
           >
@@ -137,6 +137,7 @@ export function BookPanel() {
             worse than no export at all.
           */}
           <Button
+            size="sm"
             variant="neutral"
             onClick={() => {
               const rows = (active.data?.rows ?? []) as unknown as ReadonlyArray<

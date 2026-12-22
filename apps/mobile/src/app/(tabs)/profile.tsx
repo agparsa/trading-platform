@@ -388,7 +388,7 @@ const styles = themedStyles(() => ({
   avatar: {
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: theme.radius.pill,
     backgroundColor: theme.colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
@@ -420,7 +420,7 @@ const styles = themedStyles(() => ({
   checkDot: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: theme.radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
