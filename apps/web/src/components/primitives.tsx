@@ -301,7 +301,7 @@ export function SideBadge({ side }: { side: 'BUY' | 'SELL' }) {
   return (
     <span
       className={cn(
-        'rounded px-1.5 py-0.5 text-label font-medium',
+        'inline-block min-w-9 rounded px-1.5 py-0.5 text-center text-label font-medium',
         side === 'BUY'
           ? 'bg-terminal-long/15 text-terminal-long'
           : 'bg-terminal-short/15 text-terminal-short',

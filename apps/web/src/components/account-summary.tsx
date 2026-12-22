@@ -10,16 +10,17 @@ import { MarginMeter } from './margin-meter';
 import { PnlValue } from './pnl-value';
 
 /**
- * The account at a glance, on the right of the activity tabs — where
- * TradeLocker keeps it: balance, open P&L, equity, the margin in use, what is
- * still available, and the margin level against the account's own call and
- * stop-out marks. Narrower screens keep the first three.
+ * The account at the foot of the order column, under the ticket that spends
+ * from it: equity and open P&L in large type, then the balance, the margin in
+ * use, what is still free, and the margin level against the account's own
+ * call and stop-out marks. A short screen keeps the first line and leaves the
+ * height to the ticket.
  *
  * The same figures as the account page, from the same valuation: the REST
  * snapshot under the socket's frames, field by field (`accountView`).
  * Nothing is computed here but the meter's geometry, which is drawing.
  */
-export function AccountSummaryBar({
+export function AccountSummaryCard({
   accountId,
   account,
 }: {
@@ -32,60 +33,50 @@ export function AccountSummaryBar({
   const settings = useAccountSettings(accountId);
   const state = accountView(accountId, snapshot.data, live);
   const currency = state?.currency ?? account?.currency ?? 'USD';
+  const tall = '[@media(max-height:819px)]:hidden';
 
   return (
-    <dl
+    <section
       aria-label={t('strip.label')}
       data-testid="account-summary"
-      className="flex shrink-0 items-center divide-x divide-terminal-border text-caption"
+      className="shrink-0 border-t border-terminal-border px-3 py-2.5"
     >
-      <Figure label={t('account.balance')}>{money(state?.balance, currency)}</Figure>
-      <Figure label={t('summary.pnl')}>
-        <PnlValue value={state?.floatingPnl} currency={currency} className="px-0.5" />
-      </Figure>
-      <Figure label={t('account.equity')} strong>
-        {money(state?.equity, currency)}
-      </Figure>
-      <Figure label={t('summary.margin')} className="hidden xl:block">
-        {money(state?.usedMargin, currency)}
-      </Figure>
-      <Figure label={t('summary.available')} className="hidden xl:block">
-        {money(state?.freeMargin, currency)}
-      </Figure>
-      <div className="hidden px-3 2xl:block">
+      <dl className="flex items-start justify-between gap-3">
+        <div className="leading-tight">
+          <dt className="text-label text-terminal-muted">{t('account.equity')}</dt>
+          <dd className="numeric mt-0.5 text-base font-semibold text-terminal-text">
+            {money(state?.equity, currency)}
+          </dd>
+        </div>
+        <div className="text-end leading-tight">
+          <dt className="text-label text-terminal-muted">{t('summary.pnl')}</dt>
+          <dd className="mt-0.5 text-base font-semibold">
+            <PnlValue value={state?.floatingPnl} currency={currency} />
+          </dd>
+        </div>
+      </dl>
+      <dl className={cn('mt-2 space-y-1 text-caption', tall)}>
+        <Line label={t('account.balance')}>{money(state?.balance, currency)}</Line>
+        <Line label={t('summary.margin')}>{money(state?.usedMargin, currency)}</Line>
+        <Line label={t('summary.available')}>{money(state?.freeMargin, currency)}</Line>
+      </dl>
+      <div className={cn('mt-2', tall)}>
         <MarginMeter
-          compact
+          wide
           level={state?.marginLevel}
           marginCall={settings.data?.marginCallLevelPercent ?? null}
           stopOut={settings.data?.stopOutLevelPercent ?? null}
         />
       </div>
-    </dl>
+    </section>
   );
 }
 
-function Figure({
-  label,
-  strong = false,
-  className,
-  children,
-}: {
-  label: string;
-  strong?: boolean;
-  className?: string;
-  children: React.ReactNode;
-}) {
+function Line({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className={cn('px-3 leading-tight', className)}>
-      <dt className="whitespace-nowrap text-micro font-medium text-terminal-muted">{label}</dt>
-      <dd
-        className={cn(
-          'numeric mt-0.5 whitespace-nowrap text-caption text-terminal-text',
-          strong ? 'font-bold' : 'font-semibold',
-        )}
-      >
-        {children}
-      </dd>
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-terminal-muted">{label}</dt>
+      <dd className="numeric font-medium text-terminal-text">{children}</dd>
     </div>
   );
 }

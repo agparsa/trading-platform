@@ -16,9 +16,10 @@ import { OFFERED } from '@/lib/locale';
  */
 const modify = vi.fn();
 const closeAll = vi.fn();
+const closeOne = vi.fn();
 
 vi.mock('@/lib/queries', () => ({
-  useClosePosition: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useClosePosition: () => ({ mutateAsync: closeOne, isPending: false }),
   useCloseAllPositions: () => ({ mutateAsync: closeAll, isPending: false }),
   useModifyPosition: () => ({ mutateAsync: modify, isPending: false }),
   useReversePosition: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -325,5 +326,33 @@ describe.skipIf(!OFFERED.includes('fa'))('the open positions in Persian', () => 
     } finally {
       window.localStorage.removeItem('tp:locale');
     }
+  });
+});
+
+/**
+ * The row's own ✕ and the "+ Add" cells: one press nearer than "Manage", and
+ * no less careful — the close is asked about first and names one position.
+ */
+describe('acting from a row, rendered', () => {
+  const second = { ...POSITION, id: 'pos-2', symbol: 'EURUSD' };
+
+  it('asks, then closes that one position in full', async () => {
+    closeOne.mockResolvedValue({});
+    renderPanel([POSITION, second]);
+    fireEvent.click(screen.getByRole('button', { name: /^Close .* EURUSD at market$/ }));
+    expect(closeOne).not.toHaveBeenCalled();
+    expect(screen.getByText(/Close 0\.3(0)? EURUSD at market\?/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Close$/ }));
+    await waitFor(() => {
+      expect(closeOne).toHaveBeenCalledTimes(1);
+    });
+    expect(closeOne.mock.calls[0]?.[0]).toEqual({ positionId: 'pos-2', volume: null });
+  });
+
+  it('opens the editor from an empty stop', () => {
+    renderPanel([POSITION, second]);
+    expect(screen.queryByTestId('position-editor')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Set the stop loss of .* XAUUSD$/ }));
+    expect(screen.getByTestId('position-editor')).toBeTruthy();
   });
 });

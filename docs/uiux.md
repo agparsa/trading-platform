@@ -799,6 +799,27 @@ The calendar and the result by instrument are sums of the account's last 200
 closed trades, in decimals, in the trading server's zone (`lib/trade-results.ts`,
 tested); past 200 the calendar says that earlier days may be missing.
 
+## 4k. The terminal, laid out again (22 Dec 2026)
+
+Reviewed at 1280×720, 1440×900 and 1920×1080 with three positions open. The
+ticket shared its column with the activity panel, so a laptop hid the stop, the
+target and the cost of the order.
+
+- **The order column runs the full height**: the ticket, then the account
+  (`AccountSummaryCard`) — equity and P&L, and under 820px tall only those. The
+  strip beside the activity tabs and the equity in the top bar are gone; the
+  figures are in one place.
+- **Quick trade is one row**, about 56px over the chart where it was 147. The
+  stop, target, risk, spread and margin open under it. On a narrow chart the
+  tools wrap to a second line and stay reachable.
+- **Positions are one line each**, 37px where they were 56. P&L is the largest
+  figure in the row. An empty stop or target says "+ Add" and opens the editor.
+  The ✕ closes that position through the same question as the close key, asked
+  unless the trader has turned confirmations off.
+- **The activity panel folds** to its tab strip, kept per browser. Choosing a
+  tab, dragging the seam or pressing a close key opens it again: a question
+  asked inside a folded panel is one nobody sees.
+
 ## 5. What Phase 6 does not deliver
 
 Stated rather than stubbed. None of this is built:

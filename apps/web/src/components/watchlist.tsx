@@ -394,8 +394,8 @@ function WatchlistRow({
               ) : (
                 // On a desktop panel the icon appears where it fits: it was
                 // a text badge, hidden below xl for the same reason.
-                <span className="hidden xl:inline-flex">
-                  <InstrumentIcon code={symbol.code} size={20} />
+                <span className="hidden w-7 shrink-0 justify-center xl:inline-flex">
+                  <InstrumentIcon code={symbol.code} size={18} />
                 </span>
               )}
               <span className="flex flex-col leading-tight">

@@ -173,6 +173,21 @@ export function PositionsPanel({
    */
   const runPromptRef = useRef<() => Promise<void>>(async () => undefined);
 
+  /**
+   * The row's own ✕. The same question, under the same setting, as the close
+   * key: asked unless the trader has turned confirmations off.
+   */
+  const askToClose = (position: PositionRow) => {
+    setNotice(null);
+    if (needsConfirmation(ShortcutAction.CLOSE, preferences.confirm)) {
+      setPrompt({ kind: 'ONE', position });
+      return;
+    }
+    void closeOne.mutateAsync({ positionId: position.id, volume: null }).catch(() => {
+      setNotice(t('pos.closeFailed'));
+    });
+  };
+
   const runPrompt = async () => {
     if (prompt === null) return;
     setPrompt(null);
@@ -476,6 +491,7 @@ export function PositionsPanel({
               const netPnl = live?.netPnl ?? fallback?.netPnl ?? null;
               const current = live?.currentPrice ?? fallback?.currentPrice ?? position.currentPrice;
               const stale = live?.stale ?? fallback?.stale ?? false;
+              const ref = refs.get(position.id) ?? position.id;
 
               return (
                 <Fragment key={position.id}>
@@ -484,28 +500,23 @@ export function PositionsPanel({
                       <input
                         type="checkbox"
                         aria-label={t('pos.selectOne', {
-                          ref: refs.get(position.id) ?? position.id,
+                          ref,
                           symbol: position.symbol,
                         })}
                         checked={ticked.has(position.id)}
                         onChange={() => toggle(position.id)}
                       />
                     </td>
-                    <td className="px-2 py-1.5">
+                    <td className="px-2 py-1">
                       <span className="flex items-center gap-2">
-                        <InstrumentIcon code={position.symbol} size={22} />
-                        <span>
-                          <span className="block font-semibold leading-tight text-terminal-text">
-                            {position.symbol}
-                          </span>
-                          <CopyRef
-                            full={position.id}
-                            label={refs.get(position.id) ?? position.id}
-                          />
+                        <span className="flex w-8 shrink-0 justify-center">
+                          <InstrumentIcon code={position.symbol} size={20} />
                         </span>
+                        <span className="font-semibold text-terminal-text">{position.symbol}</span>
+                        <CopyRef full={position.id} label={ref} />
                       </span>
                     </td>
-                    <td className="px-2 py-1.5">
+                    <td className="px-2 py-1">
                       <span className="inline-flex items-center gap-1.5">
                         <SideBadge side={position.side} />
                         <span className="numeric text-terminal-text">
@@ -513,57 +524,97 @@ export function PositionsPanel({
                         </span>
                       </span>
                     </td>
-                    <td className="numeric px-2 py-1.5 text-end text-terminal-muted">
+                    <td className="numeric px-2 py-1 text-end text-terminal-muted">
                       {formatPrice(position.entryPrice, precision)}
                     </td>
                     <td
                       className={cn(
-                        'numeric px-2 py-1.5 text-end',
+                        'numeric px-2 py-1 text-end',
                         stale ? 'text-terminal-warning' : 'text-terminal-text',
                       )}
                       title={stale ? t('pos.stale') : undefined}
                     >
                       {formatPrice(current, precision)}
                     </td>
-                    <td className="numeric px-2 py-1.5 text-end text-terminal-muted">
-                      {position.stopLoss === null ? '—' : formatPrice(position.stopLoss, precision)}
+                    <td className="px-1 py-1 text-end">
+                      <LevelCell
+                        value={
+                          position.stopLoss === null
+                            ? null
+                            : formatPrice(position.stopLoss, precision)
+                        }
+                        label={t('pos.setStop', { ref, symbol: position.symbol })}
+                        onOpen={() => setEditing(position.id)}
+                      />
                       {position.trailingStopDistance === null ? null : (
                         <span
-                          className="ms-1 text-micro text-terminal-warning"
+                          className="me-1 text-micro text-terminal-warning"
                           title={t('pos.trailing')}
                         >
                           {t('pos.trl')}
                         </span>
                       )}
                     </td>
-                    <td className="numeric px-2 py-1.5 text-end text-terminal-muted">
-                      {position.takeProfit === null
-                        ? '—'
-                        : formatPrice(position.takeProfit, precision)}
+                    <td className="px-1 py-1 text-end">
+                      <LevelCell
+                        value={
+                          position.takeProfit === null
+                            ? null
+                            : formatPrice(position.takeProfit, precision)
+                        }
+                        label={t('pos.setTarget', { ref, symbol: position.symbol })}
+                        onOpen={() => setEditing(position.id)}
+                      />
                     </td>
-                    <td className="px-2 py-1.5 text-end">
-                      <PnlValue value={pnl} currency={currency} className="px-1" />
+                    <td className="px-2 py-1 text-end">
+                      <PnlValue
+                        value={pnl}
+                        currency={currency}
+                        className="px-1 text-sm font-semibold"
+                      />
                     </td>
                     <td
-                      className={cn('numeric px-2 py-1.5 text-end', toneClass[toneOf(netPnl)])}
+                      className={cn('numeric px-2 py-1 text-end', toneClass[toneOf(netPnl)])}
                       title={t('pos.netTitle')}
                     >
                       {signedMoney(netPnl, currency)}
                     </td>
                     <td
-                      className="numeric px-2 py-1.5 text-end text-terminal-muted"
+                      className="numeric px-2 py-1 text-end text-terminal-muted"
                       title={`${utcTime(position.openedAt)} UTC`}
                     >
                       {shortUtcTime(position.openedAt)}
                     </td>
-                    <td className="px-3 py-1.5 text-end">
-                      <Button
-                        variant="ghost"
-                        onClick={() => setEditing(editing === position.id ? null : position.id)}
-                        size="sm"
-                      >
-                        {editing === position.id ? t('pos.closePanel') : t('pos.manage')}
-                      </Button>
+                    <td className="py-1 pe-2 ps-3">
+                      <span className="flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          onClick={() => setEditing(editing === position.id ? null : position.id)}
+                          size="sm"
+                        >
+                          {editing === position.id ? t('pos.closePanel') : t('pos.manage')}
+                        </Button>
+                        <button
+                          type="button"
+                          className="tp-ctl-sm tp-ctl-icon text-terminal-muted transition-colors hover:bg-terminal-short/10 hover:text-terminal-short disabled:opacity-50"
+                          aria-label={t('pos.closeRow', { ref, symbol: position.symbol })}
+                          title={t('pos.closeRow', { ref, symbol: position.symbol })}
+                          disabled={closeOne.isPending || closeAll.isPending}
+                          onClick={() => askToClose(position)}
+                        >
+                          <svg
+                            aria-hidden
+                            viewBox="0 0 16 16"
+                            className="h-4 w-4"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.75"
+                            strokeLinecap="round"
+                          >
+                            <path d="m4.5 4.5 7 7m0-7-7 7" />
+                          </svg>
+                        </button>
+                      </span>
                     </td>
                   </tr>
                   {editing === position.id ? (
@@ -608,6 +659,37 @@ export function PositionsPanel({
         </table>
       </div>
     </>
+  );
+}
+
+/**
+ * A stop or a target in the table: its price, or an invitation to set one.
+ * Either way a press opens the position's editor, where levels are changed.
+ */
+function LevelCell({
+  value,
+  label,
+  onOpen,
+}: {
+  value: string | null;
+  label: string;
+  onOpen: () => void;
+}) {
+  const t = useT();
+  const shown = value ?? `+ ${t('pos.add')}`;
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={`${shown}. ${label}`}
+      onClick={onOpen}
+      className={cn(
+        'tp-ctl-sm numeric px-1.5 transition-colors hover:bg-terminal-border/60 hover:text-terminal-text',
+        value === null ? 'text-label text-terminal-muted' : 'text-terminal-text',
+      )}
+    >
+      {shown}
+    </button>
   );
 }
 
@@ -794,10 +876,10 @@ export function PositionEditor({
      * ways of editing a position look like one product.
      */
     <div
-      className="flex flex-wrap items-end gap-x-4 gap-y-3 [&_input]:py-1 [&_input]:text-caption [&_select]:py-1 [&_select]:text-caption"
+      className="flex flex-wrap items-end gap-x-4 gap-y-3 lg:items-start [&_input]:py-1 [&_input]:text-caption [&_select]:py-1 [&_select]:text-caption"
       data-testid="position-editor"
     >
-      <div className="flex flex-wrap items-end gap-1.5">
+      <div className="flex flex-wrap items-end gap-1.5 lg:mt-5">
         <Button
           variant="danger"
           disabled={busy}
@@ -840,9 +922,9 @@ export function PositionEditor({
         </Button>
       </div>
 
-      <span aria-hidden className="hidden h-8 w-px self-end bg-terminal-border xl:block" />
+      <span aria-hidden className="hidden mt-5 h-8 w-px bg-terminal-border xl:block" />
 
-      <div className="flex flex-wrap items-end gap-1.5">
+      <div className="flex flex-wrap items-end gap-1.5 lg:items-start lg:[&_input]:w-24">
         <LevelField
           label={t('ticket.stopLoss')}
           context={stopContext}
@@ -863,6 +945,7 @@ export function PositionEditor({
         />
         <Button
           variant="primary"
+          className="lg:mt-5"
           disabled={busy || levelsIncomplete}
           title={levelsIncomplete ? t('pos.levelUnresolved') : undefined}
           onClick={() =>

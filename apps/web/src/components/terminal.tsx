@@ -3,6 +3,7 @@
 import { useSoundSync } from '@/lib/use-sound-sync';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { cn } from '@tp/ui';
 import { useSession } from '@/lib/session';
 import { useSocket } from '@/lib/use-socket';
 import { useRealtime } from '@/lib/realtime-store';
@@ -18,9 +19,10 @@ import {
   useSymbols,
 } from '@/lib/queries';
 import { ShortcutAction, isTradingAction } from '@/lib/shortcuts';
+import { useStoredFlag } from '@/lib/use-stored-flag';
 import { useTradingPreferences } from '@/lib/use-trading-preferences';
 import { useTradingShortcuts } from '@/lib/use-trading-shortcuts';
-import { AccountSummaryBar } from './account-summary';
+import { AccountSummaryCard } from './account-summary';
 import { AccountTypeBadge } from './account-type-badge';
 import { Wordmark } from './brand';
 import { ChartPanel } from './chart-panel';
@@ -48,8 +50,6 @@ import { PHONE_QUERY, useMediaQuery } from '@/lib/use-media-query';
 import { useBrandName } from '@/lib/branding';
 import { useT } from '@/lib/use-locale';
 import { readWorkspace, writeWorkspace, type ChartWorkspace } from '@/lib/chart-workspace';
-import { accountView } from '@/lib/account-view';
-import { money } from '@/lib/format';
 
 type BottomTab = 'open' | 'pending' | 'alerts' | 'finance' | 'logs' | HistoryTab;
 
@@ -95,6 +95,8 @@ export function Terminal() {
   const saveLayout = useSaveChartLayout();
   const restored = useRef(false);
   const [bottomTab, setBottomTab] = useState<BottomTab>('open');
+  /** The activity panel folded to its tab strip, for a taller chart. */
+  const [activityFolded, setActivityFolded] = useStoredFlag(ACTIVITY_FOLDED_KEY);
   /** Chart type, studies and price scale: the layout's `content`. */
   const [workspace, setWorkspace] = useState<ChartWorkspace>(() => readWorkspace(null));
 
@@ -172,42 +174,47 @@ export function Terminal() {
   } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
 
-  const onShortcut = useCallback((action: ShortcutAction) => {
-    /**
-     * The three navigation keys are handled here and never reach a panel.
-     *
-     * `?` opens the card. `Escape` closes whatever is open — and is deliberately
-     * *also* forwarded, so a panel with a confirmation showing can dismiss it.
-     * `Enter` is forwarded and nothing more: it confirms something already on
-     * screen and originates no order, because Enter is the most reflexively
-     * pressed key there is.
-     */
-    if (action === ShortcutAction.HELP) {
-      setHelpOpen(true);
-      return;
-    }
-    if (action === ShortcutAction.CANCEL) {
-      setHelpOpen(false);
-    }
+  const onShortcut = useCallback(
+    (action: ShortcutAction) => {
+      /**
+       * The three navigation keys are handled here and never reach a panel.
+       *
+       * `?` opens the card. `Escape` closes whatever is open — and is deliberately
+       * *also* forwarded, so a panel with a confirmation showing can dismiss it.
+       * `Enter` is forwarded and nothing more: it confirms something already on
+       * screen and originates no order, because Enter is the most reflexively
+       * pressed key there is.
+       */
+      if (action === ShortcutAction.HELP) {
+        setHelpOpen(true);
+        return;
+      }
+      if (action === ShortcutAction.CANCEL) {
+        setHelpOpen(false);
+      }
 
-    /**
-     * A close shortcut brings the positions up first.
-     *
-     * The panel that handles it is only mounted on its own tab, so without this
-     * the key would do nothing at all while the trader happened to be looking at
-     * pending orders — and a close shortcut that silently does nothing depending
-     * on which tab is showing is worse than one that does not exist. Showing
-     * them what they are about to act on is the better answer anyway.
-     */
-    if (
-      isTradingAction(action) &&
-      action !== ShortcutAction.BUY &&
-      action !== ShortcutAction.SELL
-    ) {
-      setBottomTab('open');
-    }
-    setShortcut({ action, at: Date.now() });
-  }, []);
+      /**
+       * A close shortcut brings the positions up first.
+       *
+       * The panel that handles it is only mounted on its own tab, so without this
+       * the key would do nothing at all while the trader happened to be looking at
+       * pending orders — and a close shortcut that silently does nothing depending
+       * on which tab is showing is worse than one that does not exist. Showing
+       * them what they are about to act on is the better answer anyway.
+       */
+      if (
+        isTradingAction(action) &&
+        action !== ShortcutAction.BUY &&
+        action !== ShortcutAction.SELL
+      ) {
+        setBottomTab('open');
+        // A question asked inside a folded panel is a question nobody sees.
+        setActivityFolded(false);
+      }
+      setShortcut({ action, at: Date.now() });
+    },
+    [setActivityFolded],
+  );
   useTradingShortcuts(preferences, onShortcut);
   /**
    * A keystroke nobody took expires after a frame.
@@ -332,7 +339,7 @@ export function Terminal() {
         <header className="flex h-12 shrink-0 items-center gap-3 border-b border-terminal-border bg-terminal-surface px-4">
           <Wordmark name={brandName} className="text-lg" />
           <span aria-hidden className="h-6 w-px bg-terminal-border" />
-          <AccountSwitch account={account} accountId={accountId} />
+          <AccountSwitch account={account} />
           <ConnectionBadge />
           <span className="flex-1" />
           <NotificationBell />
@@ -353,6 +360,8 @@ export function Terminal() {
         </header>
 
         <TerminalGrid
+          folded={activityFolded}
+          onUnfold={() => setActivityFolded(false)}
           watchlist={
             <Panel title={t('terminal.watchlist')} className={pane}>
               <Watchlist
@@ -426,6 +435,7 @@ export function Terminal() {
               />
             </Panel>
           }
+          summary={<AccountSummaryCard accountId={accountId} account={account} />}
           activity={
             <section
               className="flex h-full min-h-0 flex-col bg-terminal-surface"
@@ -436,7 +446,10 @@ export function Terminal() {
                   <Tabs<BottomTab>
                     variant="bar"
                     active={bottomTab}
-                    onChange={setBottomTab}
+                    onChange={(tab) => {
+                      setBottomTab(tab);
+                      setActivityFolded(false);
+                    }}
                     tabs={[
                       {
                         id: 'open',
@@ -460,9 +473,33 @@ export function Terminal() {
                     ]}
                   />
                 </div>
-                <AccountSummaryBar accountId={accountId} account={account} />
+                <button
+                  type="button"
+                  aria-expanded={!activityFolded}
+                  aria-label={activityFolded ? t('terminal.unfold') : t('terminal.fold')}
+                  title={activityFolded ? t('terminal.unfold') : t('terminal.fold')}
+                  onClick={() => setActivityFolded(!activityFolded)}
+                  className="tp-ctl-sm tp-ctl-icon me-2 self-center text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text"
+                  data-testid="activity-fold"
+                >
+                  <svg
+                    aria-hidden
+                    viewBox="0 0 16 16"
+                    className={cn(
+                      'h-4 w-4 transition-transform duration-200',
+                      activityFolded && 'rotate-180',
+                    )}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="m4 6 4 4 4-4" />
+                  </svg>
+                </button>
               </div>
-              <div className="min-h-0 flex-1 overflow-auto">
+              <div className={cn('min-h-0 flex-1 overflow-auto', activityFolded && 'hidden')}>
                 {bottomTab === 'logs' ? (
                   /*
                    * Every order's events on the account, in one list. Orders shows
@@ -526,27 +563,38 @@ export function Terminal() {
 }
 
 const ACTIVITY_HEIGHT_KEY = 'tp:terminal:activity-height';
+const ACTIVITY_FOLDED_KEY = 'tp:terminal:activity-folded';
 
 /**
- * The desk's four panes: the watchlist on the left, the chart in the middle,
- * the order ticket on the right, and the activity panel across the foot —
- * full width, so its tabs and the account figures beside them have the room
- * TradeLocker gives them.
+ * The desk's panes: the watchlist on the left, the chart in the middle, the
+ * activity panel under both, and the order column down the whole right side —
+ * the ticket, then the account it would spend from.
  *
- * The seam between the top row and the activity panel is a handle: drag it,
- * or focus it and use the arrow keys, to give the chart or the table more
- * room. The height is kept per browser.
+ * The order column runs the full height because the ticket is the one pane
+ * that must never be cut: sharing its column with the activity panel hid the
+ * stop, the target and the cost of the order on a laptop screen.
+ *
+ * The seam above the activity panel is a handle: drag it, or focus it and use
+ * the arrow keys, to give the chart or the table more room. The height is
+ * kept per browser, and so is folding the panel down to its tabs.
  */
 function TerminalGrid({
   watchlist,
   chart,
   order,
+  summary,
   activity,
+  folded,
+  onUnfold,
 }: {
   watchlist: React.ReactNode;
   chart: React.ReactNode;
   order: React.ReactNode;
+  /** The account's figures, at the foot of the order column. */
+  summary: React.ReactNode;
   activity: React.ReactNode;
+  folded: boolean;
+  onUnfold: () => void;
 }) {
   const t = useT();
   const main = useRef<HTMLElement>(null);
@@ -578,6 +626,7 @@ function TerminalGrid({
     if (box === undefined) return;
     const handle = event.currentTarget;
     handle.setPointerCapture(event.pointerId);
+    onUnfold();
     const move = (moved: PointerEvent) => keep(clamp(box.bottom - moved.clientY));
     const stop = () => {
       handle.removeEventListener('pointermove', move);
@@ -601,9 +650,11 @@ function TerminalGrid({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const share = Math.round(((current ?? room * 0.34) / room) * 100);
+  const share = Math.round(((folded ? FOLDED_ACTIVITY : (current ?? room * 0.34)) / room) * 100);
   /** Published for what floats above the activity panel: the toasts. */
-  const activityHeight = Math.round(current ?? Math.max(room * 0.34, 192));
+  const activityHeight = folded
+    ? FOLDED_ACTIVITY
+    : Math.round(current ?? Math.max(room * 0.34, 192));
   useEffect(() => {
     const root = document.documentElement;
     root.style.setProperty('--tp-activity-h', `${activityHeight}px`);
@@ -616,14 +667,20 @@ function TerminalGrid({
       ref={main}
       className="grid min-h-0 flex-1 grid-cols-[264px_minmax(0,1fr)_288px] gap-px overflow-hidden bg-terminal-border xl:grid-cols-[296px_minmax(0,1fr)_312px] 2xl:grid-cols-[336px_minmax(0,1fr)_340px]"
       style={{
-        gridTemplateRows:
-          current === null ? 'minmax(0, 1fr) minmax(12rem, 34%)' : `minmax(0, 1fr) ${current}px`,
+        gridTemplateRows: folded
+          ? `minmax(0, 1fr) ${FOLDED_ACTIVITY}px`
+          : current === null
+            ? 'minmax(0, 1fr) minmax(12rem, 34%)'
+            : `minmax(0, 1fr) ${current}px`,
       }}
     >
       <div className="flex min-h-0 flex-col bg-terminal-surface">{watchlist}</div>
       <div className="min-h-0 overflow-hidden">{chart}</div>
-      <div className="flex min-h-0 flex-col bg-terminal-surface">{order}</div>
-      <div className="relative col-span-3 min-h-0">
+      <div className="row-span-2 flex min-h-0 flex-col bg-terminal-surface">
+        <div className="flex min-h-0 flex-1 flex-col">{order}</div>
+        {summary}
+      </div>
+      <div className="relative col-span-2 min-h-0">
         <div
           role="separator"
           aria-orientation="horizontal"
@@ -637,6 +694,7 @@ function TerminalGrid({
           onKeyDown={(event) => {
             if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
             event.preventDefault();
+            onUnfold();
             const now = current ?? (main.current?.clientHeight ?? 800) * 0.34;
             keep(clamp(now + (event.key === 'ArrowUp' ? 24 : -24)));
           }}
@@ -652,6 +710,8 @@ function TerminalGrid({
 
 /** The activity panel never shrinks below a header and three rows. */
 const MIN_ACTIVITY = 168;
+/** Folded, it is its tab strip and nothing more. */
+const FOLDED_ACTIVITY = 44;
 
 /** The signed-in person, as a monogram; the address on hover. */
 function UserChip({ email }: { email: string }) {
@@ -669,26 +729,17 @@ function UserChip({ email }: { email: string }) {
 }
 
 /**
- * The account in the top bar, as TradeLocker shows it: its number, demo or
- * live, and its equity — the figure a trader checks most — with a selector
- * when there is more than one account. A dropdown with one option suggests a
+ * The account in the top bar: demo or live, and its number, with a selector
+ * when there is more than one account. Its figures are at the foot of the
+ * order column, always in view, so they are not repeated here. A dropdown with one option suggests a
  * choice that does not exist, so one account is a label.
  */
-function AccountSwitch({
-  account,
-  accountId,
-}: {
-  account: AccountSummary | undefined;
-  accountId: string | null;
-}) {
+function AccountSwitch({ account }: { account: AccountSummary | undefined }) {
   const t = useT();
   const { selectAccount } = useSession();
   const accounts = useAccounts().data ?? [];
-  const snapshot = useAccountState(accountId);
-  const live = useRealtime((state) => state.account);
-  const state = accountView(accountId, snapshot.data, live);
   return (
-    <span className="flex h-9 items-center gap-2.5 rounded-lg border border-terminal-border bg-terminal-raised ps-2.5 pe-1">
+    <span className="flex h-9 items-center gap-2.5 rounded-lg border border-terminal-border bg-terminal-raised px-2.5">
       <AccountTypeBadge type={account?.type} />
       {accounts.length > 1 ? (
         <select
@@ -708,12 +759,6 @@ function AccountSwitch({
           {account === undefined ? '—' : `#${account.number}`}
         </span>
       )}
-      <span className="numeric hidden rounded bg-terminal-surface px-2 py-0.5 text-caption font-semibold text-terminal-text xl:inline">
-        <span className="me-1.5 font-sans text-micro font-medium text-terminal-muted">
-          {t('account.equity')}
-        </span>
-        {money(state?.equity, state?.currency ?? account?.currency ?? 'USD')}
-      </span>
     </span>
   );
 }

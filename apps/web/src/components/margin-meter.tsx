@@ -15,14 +15,14 @@ export function MarginMeter({
   level,
   marginCall,
   stopOut,
-  compact = false,
+  wide = false,
   bare = false,
 }: {
   level: string | null | undefined;
   marginCall: string | null;
   stopOut: string | null;
-  /** Label over gauge and figure, for the activity bar; inline otherwise. */
-  compact?: boolean;
+  /** Label and figure over a full-width gauge, for a narrow column; inline otherwise. */
+  wide?: boolean;
   /** Without the rule at its end, on a page of its own rather than in a strip. */
   bare?: boolean;
 }) {
@@ -73,7 +73,7 @@ export function MarginMeter({
       }
       className={cn(
         'relative overflow-visible rounded-full bg-terminal-raised',
-        compact ? 'h-1 w-20' : bare ? 'h-2 w-40 xl:w-56' : 'h-1.5 w-32',
+        wide ? 'block h-1 w-full' : bare ? 'h-2 w-40 xl:w-56' : 'h-1.5 w-32',
       )}
     >
       <span
@@ -96,18 +96,14 @@ export function MarginMeter({
     </span>
   );
 
-  if (compact) {
+  if (wide) {
     return (
-      <div className="leading-tight" title={title}>
-        <span className="block whitespace-nowrap text-micro font-medium text-terminal-muted">
-          {t('account.marginLevel')}
+      <div className="space-y-2 pb-1 text-caption" title={title}>
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="text-terminal-muted">{t('account.marginLevel')}</span>
+          <span className={cn('numeric whitespace-nowrap font-medium', text)}>{shown}</span>
         </span>
-        <span className="mt-0.5 flex items-center gap-2">
-          <span className={cn('numeric whitespace-nowrap text-caption font-semibold', text)}>
-            {shown}
-          </span>
-          {gauge}
-        </span>
+        {gauge}
       </div>
     );
   }

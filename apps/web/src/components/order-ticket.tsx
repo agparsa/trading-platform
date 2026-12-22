@@ -524,7 +524,7 @@ export function OrderTicket({
   };
 
   return (
-    <div className="flex min-h-full flex-col gap-3 p-3">
+    <div className="flex flex-col gap-3 p-3">
       <div className={cn(segmentGroup, 'flex flex-nowrap')}>
         {ORDER_TYPES.map((value) => (
           <button
@@ -897,7 +897,7 @@ export function OrderTicket({
         The send button stays in view at the foot of the panel, with whatever
         stands in its way above it, however far the fields above have scrolled.
       */}
-      <div className="sticky bottom-0 -mx-3 -mb-3 mt-auto flex flex-col gap-2 border-t border-terminal-border bg-terminal-surface p-3">
+      <div className="sticky bottom-0 -mx-3 -mb-3 flex flex-col gap-2 border-t border-terminal-border bg-terminal-surface p-3">
         {priceError === null ? null : (
           <p className="text-caption text-terminal-short">{priceError}</p>
         )}

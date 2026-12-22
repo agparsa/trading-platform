@@ -95,7 +95,7 @@ export function InstrumentHeader({
         <span
           key={tick}
           className={cn(
-            'numeric -mx-1 rounded px-1 text-lg font-semibold tracking-tight transition-colors duration-300',
+            'numeric -mx-1 rounded px-1 text-xl font-semibold leading-6 tracking-tight transition-colors duration-300',
             priceTone,
             direction === 'up' ? 'tp-tick-up' : direction === 'down' ? 'tp-tick-down' : null,
           )}

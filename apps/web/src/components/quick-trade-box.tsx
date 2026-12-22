@@ -27,13 +27,15 @@ import { playTradeSound } from '@/lib/trade-sounds';
 import type { TradingPreferences } from '@/lib/trading-preferences';
 import { useT } from '@/lib/use-locale';
 import { useStale } from '@/lib/use-stale';
+import { useStoredFlag } from '@/lib/use-stored-flag';
 import { inputClass } from './primitives';
 import { PipPrice } from './pip-price';
 
 /**
- * The quick-trade box floating over the chart: the instrument, the bid to
- * sell at and the ask to buy at, a lots stepper and the margin the order
- * would hold.
+ * The quick-trade bar floating over the chart: the bid to sell at, the lots,
+ * and the ask to buy at, in one row, so it covers a line of the chart and not
+ * a corner of it. The stop, the target, the risk and the margin the order
+ * would hold open under it on request.
  *
  * By default a press stages the order in the ticket, which asks before it
  * sends. Armed — the trader's own switch, which itself asks once, and only
@@ -245,25 +247,98 @@ export function QuickTradeBox({
   return (
     <div
       ref={box.ref}
-      className="tp-float tp-enter absolute z-20 w-[18rem] select-none rounded-xl border border-terminal-border bg-terminal-surface/95 backdrop-blur"
+      className="tp-float tp-enter absolute z-20 w-max max-w-[calc(100%-1rem)] select-none overflow-hidden rounded-xl border border-terminal-border bg-terminal-surface/95 backdrop-blur"
       style={box.style}
       data-testid="quick-trade-box"
     >
-      <div className="flex items-center gap-2 border-b border-terminal-border px-2 py-1">
+      {/* One row over the chart: sell on the left at the bid, buy on the right
+          at the ask, the lots between them, in every language — a price
+          ladder reads left to right like its figures. */}
+      <div dir="ltr" className="flex flex-wrap items-stretch gap-1 p-1">
         <span
-          className="cursor-grab touch-none px-1 text-terminal-muted active:cursor-grabbing"
+          className="flex w-4 shrink-0 cursor-grab touch-none items-center justify-center text-terminal-muted active:cursor-grabbing"
+          role="img"
           title={t('qt.move')}
           aria-label={t('qt.move')}
           onPointerDown={box.onPointerDown}
           data-testid="quick-trade-grip"
         >
-          ⠿
+          <svg aria-hidden viewBox="0 0 6 14" className="h-3.5 w-1.5" fill="currentColor">
+            {[2, 7, 12].flatMap((y) =>
+              [1, 5].map((x) => <circle key={`${x}:${y}`} cx={x} cy={y} r="1" />),
+            )}
+          </svg>
         </span>
-        <span className="text-caption font-medium text-terminal-text">{symbol.code}</span>
-        <span className="rounded bg-terminal-raised px-1.5 text-micro text-terminal-muted">
-          {t('qt.market')}
-        </span>
-        <span className="ms-auto flex items-center gap-1">
+        <SideButton
+          side="SELL"
+          label={t('ticket.side.SELL')}
+          price={quote?.bid ?? null}
+          precision={symbol.pricePrecision}
+          disabled={!ready}
+          armed={armed}
+          onClick={() => press('SELL')}
+        />
+        <div className="flex w-28 items-center rounded-md bg-terminal-raised">
+          <button
+            type="button"
+            className="tp-ctl-sm tp-ctl-icon shrink-0 text-terminal-text hover:bg-terminal-border/60"
+            disabled={sizing}
+            onClick={() => setVolume(stepVolume(symbol, volume, -1))}
+            aria-label={t('ticket.decrease')}
+          >
+            −
+          </button>
+          <label className="min-w-0 flex-1 text-center leading-none">
+            <input
+              className={cn(
+                inputClass,
+                'h-auto border-0 bg-transparent px-0 text-center font-semibold',
+              )}
+              value={sizing ? preview.volume : volume}
+              readOnly={sizing}
+              title={sizing ? t('qt.sizedTitle') : undefined}
+              inputMode="decimal"
+              aria-label={t('ticket.volume')}
+              aria-invalid={validation.error !== null}
+              onChange={(event) => setVolume(event.target.value)}
+              data-testid="quick-trade-volume"
+            />
+            <span aria-hidden className="block text-micro text-terminal-muted">
+              {t('pos.lots')}
+            </span>
+          </label>
+          <button
+            type="button"
+            className="tp-ctl-sm tp-ctl-icon shrink-0 text-terminal-text hover:bg-terminal-border/60"
+            disabled={sizing}
+            onClick={() => setVolume(stepVolume(symbol, volume, 1))}
+            aria-label={t('ticket.increase')}
+          >
+            +
+          </button>
+        </div>
+        <SideButton
+          side="BUY"
+          label={t('ticket.side.BUY')}
+          price={quote?.ask ?? null}
+          precision={symbol.pricePrecision}
+          disabled={!ready}
+          armed={armed}
+          onClick={() => press('BUY')}
+        />
+        <span className="ms-1 flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            aria-expanded={levelsOpen}
+            onClick={() => setShowLevels(!levelsOpen)}
+            className={cn(
+              'tp-ctl-sm gap-1 px-1.5 text-label font-medium transition-colors hover:bg-terminal-raised hover:text-terminal-text',
+              levelsOpen ? 'text-terminal-text' : 'text-terminal-muted',
+            )}
+            data-testid="quick-trade-levels"
+          >
+            {t('qt.sl')}/{t('qt.tp')}
+          </button>
           {oneClickAllowed ? (
             <button
               type="button"
@@ -272,10 +347,10 @@ export function QuickTradeBox({
               aria-label={t('trade.oneClick')}
               title={armed ? t('qt.oneClickOn') : t('qt.oneClickOff')}
               className={cn(
-                'tp-ctl-sm px-1.5 text-label font-semibold',
+                'tp-ctl-sm tp-ctl-icon transition-colors',
                 armed
                   ? 'bg-terminal-warning/20 text-terminal-warning'
-                  : 'text-terminal-muted hover:text-terminal-text',
+                  : 'text-terminal-muted hover:bg-terminal-raised hover:text-terminal-text',
               )}
               onClick={() => {
                 if (armed) onPreferencesChange({ oneClick: false, confirm: true });
@@ -283,7 +358,17 @@ export function QuickTradeBox({
               }}
               data-testid="quick-trade-arm"
             >
-              ⚡ 1-click
+              <svg
+                aria-hidden
+                viewBox="0 0 16 16"
+                className="h-4 w-4"
+                fill={armed ? 'currentColor' : 'none'}
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              >
+                <path d="M9 1.75 3.5 9H8l-1 5.25L12.5 7H8l1-5.25Z" />
+              </svg>
             </button>
           ) : null}
           <button
@@ -299,158 +384,88 @@ export function QuickTradeBox({
       </div>
 
       {asking ? (
-        <div className="border-b border-terminal-border bg-terminal-warning/10 p-2 text-caption">
-          <p className="mb-2 text-terminal-text">{t('qt.armAsk')}</p>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              className="tp-ctl-sm flex-1 bg-terminal-warning font-semibold text-terminal-bg"
-              onClick={() => {
-                setAsking(false);
-                onPreferencesChange({ oneClick: true, confirm: false });
-              }}
-              data-testid="quick-trade-arm-yes"
-            >
-              {t('qt.armYes')}
-            </button>
-            <button
-              type="button"
-              className="tp-ctl-sm flex-1 border border-terminal-border text-terminal-muted"
-              onClick={() => setAsking(false)}
-            >
-              {t('wallet.cancel')}
-            </button>
-          </div>
+        <div className="flex w-0 min-w-full items-center gap-3 border-t border-terminal-border bg-terminal-warning/10 p-2 text-caption">
+          <p className="min-w-0 flex-1 text-terminal-text">{t('qt.armAsk')}</p>
+          <button
+            type="button"
+            className="tp-ctl-sm shrink-0 bg-terminal-warning font-semibold text-terminal-bg"
+            onClick={() => {
+              setAsking(false);
+              onPreferencesChange({ oneClick: true, confirm: false });
+            }}
+            data-testid="quick-trade-arm-yes"
+          >
+            {t('qt.armYes')}
+          </button>
+          <button
+            type="button"
+            className="tp-ctl-sm shrink-0 border border-terminal-border text-terminal-muted"
+            onClick={() => setAsking(false)}
+          >
+            {t('wallet.cancel')}
+          </button>
         </div>
       ) : null}
-
-      {/* Sell on the left at the bid, Buy on the right at the ask, in every
-          language: a price ladder reads left to right like its figures. */}
-      <div dir="ltr" className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-1.5 p-2">
-        <SideButton
-          side="SELL"
-          label={t('ticket.side.SELL')}
-          price={quote?.bid ?? null}
-          precision={symbol.pricePrecision}
-          disabled={!ready}
-          armed={armed}
-          onClick={() => press('SELL')}
-        />
-        <div className="flex w-24 flex-col items-stretch justify-center rounded-md bg-terminal-raised">
-          <div className="flex items-center">
-            <button
-              type="button"
-              className="tp-ctl-sm tp-ctl-icon text-terminal-text hover:bg-terminal-border/60"
-              disabled={sizing}
-              onClick={() => setVolume(stepVolume(symbol, volume, -1))}
-              aria-label={t('ticket.decrease')}
-            >
-              −
-            </button>
-            <label className="min-w-0 flex-1">
-              <span className="sr-only">{t('ticket.volume')}</span>
-              <input
-                className={cn(inputClass, 'h-auto border-0 bg-transparent px-0 text-center')}
-                value={sizing ? preview.volume : volume}
-                readOnly={sizing}
-                title={sizing ? t('qt.sizedTitle') : undefined}
-                inputMode="decimal"
-                aria-invalid={validation.error !== null}
-                onChange={(event) => setVolume(event.target.value)}
-                data-testid="quick-trade-volume"
-              />
-            </label>
-            <button
-              type="button"
-              className="tp-ctl-sm tp-ctl-icon text-terminal-text hover:bg-terminal-border/60"
-              disabled={sizing}
-              onClick={() => setVolume(stepVolume(symbol, volume, 1))}
-              aria-label={t('ticket.increase')}
-            >
-              +
-            </button>
-          </div>
-          <span className="text-center text-micro text-terminal-muted">{t('pos.lots')}</span>
-        </div>
-        <SideButton
-          side="BUY"
-          label={t('ticket.side.BUY')}
-          price={quote?.ask ?? null}
-          precision={symbol.pricePrecision}
-          disabled={!ready}
-          armed={armed}
-          onClick={() => press('BUY')}
-        />
-      </div>
 
       {/* The levels, in the trader's unit for a market order: points from
           wherever it fills. Empty is "none". */}
       {levelsOpen ? (
-        <div dir="ltr" className="grid grid-cols-3 gap-1.5 px-2 pb-1.5">
-          <LevelField
-            label={t('qt.sl')}
-            tone="loss"
-            value={stopPoints}
-            onChange={setStopPoints}
-            placeholder={t('qt.points')}
-            outcome={
-              preview.ifStopped === null
-                ? null
-                : signedMoney(preview.ifStopped, account?.currency ?? 'USD')
-            }
-            testId="quick-trade-sl"
-          />
-          <LevelField
-            label={t('qt.tp')}
-            tone="profit"
-            value={takePoints}
-            onChange={setTakePoints}
-            placeholder={t('qt.points')}
-            outcome={
-              preview.ifTargeted === null
-                ? null
-                : signedMoney(preview.ifTargeted, account?.currency ?? 'USD')
-            }
-            testId="quick-trade-tp"
-          />
-          <LevelField
-            label={t('qt.risk')}
-            tone="warning"
-            value={riskPct}
-            onChange={setRiskPct}
-            placeholder="%"
-            outcome={sizing && preview.error === null ? `${preview.volume} ${t('pos.lots')}` : null}
-            testId="quick-trade-risk"
-          />
+        <div className="w-0 min-w-full border-t border-terminal-border p-2">
+          <div dir="ltr" className="grid grid-cols-3 gap-1.5">
+            <LevelField
+              label={t('qt.sl')}
+              tone="loss"
+              value={stopPoints}
+              onChange={setStopPoints}
+              placeholder={t('qt.points')}
+              outcome={
+                preview.ifStopped === null
+                  ? null
+                  : signedMoney(preview.ifStopped, account?.currency ?? 'USD')
+              }
+              testId="quick-trade-sl"
+            />
+            <LevelField
+              label={t('qt.tp')}
+              tone="profit"
+              value={takePoints}
+              onChange={setTakePoints}
+              placeholder={t('qt.points')}
+              outcome={
+                preview.ifTargeted === null
+                  ? null
+                  : signedMoney(preview.ifTargeted, account?.currency ?? 'USD')
+              }
+              testId="quick-trade-tp"
+            />
+            <LevelField
+              label={t('qt.risk')}
+              tone="warning"
+              value={riskPct}
+              onChange={setRiskPct}
+              placeholder="%"
+              outcome={
+                sizing && preview.error === null ? `${preview.volume} ${t('pos.lots')}` : null
+              }
+              testId="quick-trade-risk"
+            />
+          </div>
+          <div className="mt-1.5 flex justify-between gap-3 px-0.5 text-label text-terminal-muted">
+            <span>
+              {t('qt.spread')}{' '}
+              <span className="numeric text-terminal-text">{quote?.spread ?? '—'}</span>
+            </span>
+            <span>
+              {t('qt.margin')} <span className="numeric text-terminal-text">{estimate.margin}</span>
+            </span>
+          </div>
         </div>
       ) : null}
-
-      <div className="flex items-center justify-between gap-2 px-2.5 pb-1.5 text-micro text-terminal-muted">
-        <button
-          type="button"
-          aria-expanded={levelsOpen}
-          onClick={() => setShowLevels(!levelsOpen)}
-          className={cn(
-            'tp-ctl-sm px-1.5 text-label font-medium transition-colors hover:bg-terminal-raised hover:text-terminal-text',
-            levelsOpen ? 'text-terminal-text' : 'text-terminal-muted',
-          )}
-          data-testid="quick-trade-levels"
-        >
-          {t('qt.sl')}/{t('qt.tp')} {levelsOpen ? '▴' : '▾'}
-        </button>
-        <span>
-          {t('qt.spread')}{' '}
-          <span className="numeric text-terminal-text">{quote?.spread ?? '—'}</span>
-        </span>
-        <span>
-          {t('qt.margin')} <span className="numeric text-terminal-text">{estimate.margin}</span>
-        </span>
-      </div>
 
       {note !== null ? (
         <ul
           className={cn(
-            'border-t border-terminal-border px-2.5 py-1 text-caption',
+            'w-0 min-w-full border-t border-terminal-border px-2.5 py-1 text-caption',
             note.tone === 'danger'
               ? 'text-terminal-short'
               : note.tone === 'warning'
@@ -465,11 +480,11 @@ export function QuickTradeBox({
           ))}
         </ul>
       ) : (preview.error ?? validation.error) !== null && quote !== undefined ? (
-        <p className="border-t border-terminal-border px-2.5 py-1 text-caption text-terminal-short">
+        <p className="w-0 min-w-full border-t border-terminal-border px-2.5 py-1 text-caption text-terminal-short">
           {preview.error ?? validation.error}
         </p>
       ) : stale ? (
-        <p className="border-t border-terminal-border px-2.5 py-1 text-caption text-terminal-warning">
+        <p className="w-0 min-w-full border-t border-terminal-border px-2.5 py-1 text-caption text-terminal-warning">
           {t('quote.staleTitle')}
         </p>
       ) : null}
@@ -560,13 +575,13 @@ function SideButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'tp-btn flex flex-col items-center gap-0.5 rounded-md px-2 py-1.5 text-center font-medium text-terminal-bg hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50',
+        'tp-btn flex min-w-[5.5rem] flex-col items-center justify-center gap-0.5 rounded-md px-2 py-1 text-center font-medium text-terminal-bg hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50',
         side === 'BUY' ? 'tp-glow-long bg-terminal-long' : 'tp-glow-short bg-terminal-short',
         armed && 'ring-1 ring-terminal-warning/70',
       )}
       data-testid={`quick-trade-${side.toLowerCase()}`}
     >
-      <span className="block text-label font-semibold">{label}</span>
+      <span className="block text-micro font-semibold leading-none">{label}</span>
       <PipPrice value={price} precision={precision} size="md" />
     </button>
   );
@@ -574,30 +589,6 @@ function SideButton({
 
 const POSITION_KEY = 'tp.quickTrade.position';
 const COLLAPSED_KEY = 'tp.quickTrade.collapsed';
-
-/** A remembered on/off, per browser. Storage that throws or is empty means "off". */
-function useStoredFlag(key: string): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    try {
-      setOn(window.localStorage.getItem(key) === '1');
-    } catch {
-      // Private window or blocked storage: the default stands.
-    }
-  }, [key]);
-  const set = useCallback(
-    (next: boolean) => {
-      setOn(next);
-      try {
-        window.localStorage.setItem(key, next ? '1' : '0');
-      } catch {
-        // Not remembered; it still works for this visit.
-      }
-    },
-    [key],
-  );
-  return [on, set];
-}
 
 /**
  * Where the box sits: top left, under the chart's legend, as TradingView and
@@ -659,8 +650,8 @@ function useDraggable(key: string) {
       ? { left: 8, top: 'calc(var(--tp-legend-h, 2.5rem) + 0.75rem)' }
       : // Kept on the chart even when it is smaller than when the box was left.
         {
-          left: `min(${place.x}px, calc(100% - 19rem))`,
-          top: `min(${place.y}px, calc(100% - 7rem))`,
+          left: `max(0px, min(${place.x}px, calc(100% - 27rem)))`,
+          top: `min(${place.y}px, calc(100% - 3.5rem))`,
         };
   return { ref, style, onPointerDown };
 }
