@@ -171,7 +171,7 @@ function Moment({
         <Glyph kind={effect.kind} winning={winning} />
         <span>{label}</span>
         {effect.pnl === null ? null : (
-          <span className="numeric rounded-full bg-terminal-bg/20 px-2 py-0.5">
+          <span className="numeric rounded-full bg-terminal-text/15 px-2 py-0.5">
             {signedMoney(effect.pnl, currency)}
           </span>
         )}

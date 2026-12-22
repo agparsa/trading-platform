@@ -211,6 +211,15 @@ export const envSchema = z
     FASTFOREX_POLL_MS: z.coerce.number().int().min(1_000).default(6_000),
     FASTFOREX_MONTHLY_QUOTA: z.coerce.number().int().min(1).default(1_000_000),
     /**
+     * Bitycle's relayed exchange prices, written `source/market` — e.g.
+     * `BTCUSD:binance_spot/BTCUSDT`. Needs BITYCLE_TOKEN. A last price with no
+     * bid or ask, so the platform quotes its own spread around it. Pending
+     * verification against a live token (docs/market-data.md).
+     */
+    MARKET_LIVE_BITYCLE: z.string().default(''),
+    BITYCLE_TOKEN: z.string().default(''),
+    BITYCLE_WS_URL: z.string().url().default('wss://streamer.bitycle.com/ws/market_data'),
+    /**
      * Reference levels for the simulated market: `XAUUSD:3350,BTCUSD:95000`.
      *
      * The prices shipped in code are plausible, not live, and they were plausible

@@ -719,6 +719,24 @@ opens and when a stop or a target is reached.
 - **Reduced motion.** None of the moments are drawn; the toast says the same
   in words. Springs, sheens and the time bar stand still.
 
+## 4h. Sharing a closed trade as a card (19 Dec 2026)
+
+Every row of the Trades and Today tables ends in a share button. It opens the
+trade as a picture: the instrument, the side, when it closed, the market across
+the trade, the result, the entry and exit prices, the mark, and the site's address.
+
+- **The result is a percentage.** With the instrument's margin rate and the
+  account's leverage known it is the return on margin, and the card names the
+  leverage that applied; otherwise it is the plain price move, and says so
+  (`tradeCardReturn` in `@tp/financial-core`, decimals, tested). It is before
+  commission and swap.
+- **Nothing on it is money.** No amount, size, balance or account number, and
+  the dialog says so.
+- The line is the instrument's own bars across the trade
+  (`@tp/chart-core` `trade-card.ts`). With no bars there is no line.
+- Download, copy, and the browser's own share sheet where it takes files. The
+  picture is drawn on a canvas at three times its size, always light.
+
 ## 5. What Phase 6 does not deliver
 
 Stated rather than stubbed. None of this is built:

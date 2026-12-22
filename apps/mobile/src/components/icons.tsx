@@ -30,7 +30,8 @@ export type IconName =
   | 'ticket'
   | 'sun'
   | 'moon'
-  | 'spark';
+  | 'spark'
+  | 'share';
 
 export function Icon({
   name,
@@ -85,6 +86,11 @@ export function Icon({
             {...common}
           />
         </>
+      ) : name === 'share' ? (
+        <Path
+          d="M12 15V4M8 7.5 12 4l4 3.5M6 11.5V18a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-6.5"
+          {...common}
+        />
       ) : name === 'moon' ? (
         <Path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" {...common} />
       ) : name === 'spark' ? (

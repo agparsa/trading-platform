@@ -13,6 +13,7 @@ import {
   volume as formatVolume,
 } from '@/lib/format';
 import {
+  useAccounts,
   useOrderEvents,
   useOrders,
   usePositions,
@@ -26,6 +27,7 @@ import { trailLines } from '@/lib/order-trail';
 import { ExportBar } from './export-bar';
 import { SymbolMark } from './instrument-icon';
 import { EmptyState, SideBadge } from './primitives';
+import { ShareTradeButton } from './share-card';
 import { CLOSE_REASON_WORDS, ORDER_STATUS_WORDS, ORDER_TYPE_WORDS } from '@/lib/server-words';
 import { useT } from '@/lib/use-locale';
 import { wordsFor, type MessageKey } from '@/lib/messages';
@@ -66,6 +68,8 @@ export function HistoryPanel({
   const trades = useTrades(accountId, tab === 'trades' || tab === 'today');
   const closed = usePositions(accountId, true);
   const orders = useOrders(accountId, tab === 'orders');
+  const accounts = useAccounts();
+  const leverage = accounts.data?.find((account) => account.id === accountId)?.leverage ?? null;
   /** The one order whose trail is open. */
   const [openOrder, setOpenOrder] = useState<string | null>(null);
 
@@ -106,6 +110,7 @@ export function HistoryPanel({
             t('col.commission'),
             t('col.swap'),
             t('pos.netPnl'),
+            t('share.column'),
           ]}
         >
           {rows.map((trade) => (
@@ -141,6 +146,9 @@ export function HistoryPanel({
                 title={`${t('history.gross', { gross: trade.grossPnl })}${trade.closeReason === null ? '' : ` · ${wordsFor(CLOSE_REASON_WORDS, trade.closeReason, t)}`}`}
               >
                 {signedMoney(trade.netPnl, currency)}
+              </td>
+              <td className="py-1 ps-2 pe-3 text-end">
+                <ShareTradeButton trade={trade} symbols={symbols} leverage={leverage} />
               </td>
             </tr>
           ))}

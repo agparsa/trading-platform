@@ -60,6 +60,7 @@ export const FILE_BACKED_SECRETS: readonly string[] = [
   'TWELVEDATA_API_KEY',
   'OANDA_API_KEY',
   'FASTFOREX_API_KEY',
+  'BITYCLE_TOKEN',
 ];
 
 export interface FileSecretsOptions {

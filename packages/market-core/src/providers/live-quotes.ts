@@ -154,6 +154,62 @@ export function tickFromTwelveDataPrice(
 }
 
 /**
+ * A Bitycle market price (`MP`), from `wss://streamer.bitycle.com/ws/market_data`.
+ *
+ * Documented shape (docs.bitycle.com, "Market Price"): an envelope
+ * `{ type: 'mp', d: { f, s, p } }` — `f` the source (`binance_spot`), `s` the
+ * market (`BTCUSDT`), `p` the last price, a number. It carries **no bid, no ask
+ * and no time**. So the platform quotes its own half-spread around the price,
+ * as it does for Twelve Data's lone price, and dates it on arrival; with no
+ * configured spread there is no tick.
+ *
+ * The map is keyed `source/market`, because Bitycle relays the same market
+ * from many exchanges and a price is only comparable with its own.
+ *
+ * PENDING VERIFICATION: written from the published documentation, not yet run
+ * against a live token. See `docs/market-data.md`.
+ */
+export function tickFromBitycleMarketPrice(
+  raw: string,
+  symbols: SymbolMap,
+  precisionOf: (code: string) => number | undefined,
+  halfSpreadOf: (code: string) => string | undefined,
+  now: number,
+): Tick | null {
+  let message: unknown;
+  try {
+    message = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof message !== 'object' || message === null) return null;
+  const { type, d } = message as { type?: unknown; d?: unknown };
+  if (type !== 'mp' || typeof d !== 'object' || d === null) return null;
+  const { f, s, p } = d as { f?: unknown; s?: unknown; p?: unknown };
+  if (typeof f !== 'string' || typeof s !== 'string') return null;
+  const code = symbols[`${f}/${s}`];
+  if (code === undefined) return null;
+  const precision = precisionOf(code);
+  const price = positive(p);
+  const half = positive(halfSpreadOf(code));
+  if (precision === undefined || price === null || half === null) return null;
+  return tick(code, price.minus(half), price.plus(half), precision, now);
+}
+
+/**
+ * The messages that subscribe to each mapped market's price, one per market —
+ * the documented `subscribe_market_price`. A venue not written `source/market`
+ * has no message, and the caller says so.
+ */
+export function bitycleSubscriptions(symbols: SymbolMap): string[] {
+  return Object.keys(symbols).flatMap((venue) => {
+    const [source, market, ...rest] = venue.split('/');
+    if (!source || !market || rest.length > 0) return [];
+    return [JSON.stringify({ message_type: 'subscribe_market_price', data: { market, source } })];
+  });
+}
+
+/**
  * At most one tick per instrument per interval, and always the latest.
  *
  * A book ticker prints hundreds of times a second in a busy market. The

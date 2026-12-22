@@ -249,6 +249,7 @@ services:
         # ever sees. A deployment to a different hostname is a rebuild.
         NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:?set PUBLIC_API_URL, e.g. https://trade.example.com/api/v1}
         NEXT_PUBLIC_WS_URL: ${PUBLIC_WS_URL:?set PUBLIC_WS_URL, e.g. https://trade.example.com}
+        NEXT_PUBLIC_BITYCLE_CHART: ${PUBLIC_BITYCLE_CHART:-}
     restart: unless-stopped
     environment:
       # Next's standalone server binds whatever `HOSTNAME` says, and Docker sets

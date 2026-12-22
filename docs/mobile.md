@@ -413,6 +413,16 @@ levels were changed from the position's row. The lines are draggable now: see
 (0.7.1), so a stop or target off the visible range is still on screen; the web
 build's frame draws the same lines.
 
+## Sharing a closed trade as a card (1.12.1)
+
+Each trade in History has a share button. It opens the same card the web draws
+(uiux.md §4h) and hands the picture to Android's share sheet
+(`components/share-card.tsx`; `react-native-view-shot` takes the picture,
+`expo-sharing` opens the sheet). The button waits for the bars and the
+instrument, so a half-drawn card cannot be shared. A trade whose bars cannot be
+read is shared without its line. The figures and words come from the same
+functions as the web's.
+
 ## The web terminal's look, on the phone (1.12.0)
 
 Asked for: the Android app like the web version, every screen, with the focus on

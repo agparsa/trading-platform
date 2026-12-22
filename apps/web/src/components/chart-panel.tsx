@@ -83,6 +83,7 @@ import {
   type RangeId,
   type StudyId,
 } from '@/lib/chart-workspace';
+import { bitycleMarket } from '@/lib/bitycle-chart';
 import { bollinger, ema, rsi, sma } from '@/lib/indicators';
 import { useThemeVersion } from '@/lib/use-theme';
 import {
@@ -104,7 +105,8 @@ import { useExplain } from '@/lib/error-words';
 import { useStale } from '@/lib/use-stale';
 import { useToasts } from '@/lib/toasts';
 import { playTradeSound } from '@/lib/trade-sounds';
-import { ChartToolbar, STUDY_LABEL } from './chart/chart-toolbar';
+import { BitycleChart } from './chart/bitycle-chart';
+import { ChartToolbar, STUDY_LABEL, type ChartSource } from './chart/chart-toolbar';
 import { DrawToolbar, type PointerTool } from './chart/draw-toolbar';
 import { RangeBar } from './chart/range-bar';
 import { ChartLegend, type LegendBar, type LegendStudy } from './chart/chart-legend';
@@ -207,6 +209,10 @@ export function ChartPanel({
   const [tool, setTool] = useState<PointerTool>('cursor');
   const [shownRange, setShownRange] = useState<{ id: RangeId; at: number } | null>(null);
   const [autoScale, setAutoScale] = useState(true);
+  const [source, setSource] = useState<ChartSource>('ours');
+  const bitycle = compact || symbol === undefined ? null : bitycleMarket(symbol.code);
+  /** The market whose Bitycle chart is on screen, or `null` for our own. */
+  const framed = source === 'bitycle' ? bitycle : null;
   const [fullscreen, setFullscreen] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
   const commandsRef = useRef<ChartCommands | null>(null);
@@ -347,17 +353,25 @@ export function ChartPanel({
             if (document.fullscreenElement !== null) void document.exitFullscreen();
             else void frameRef.current?.requestFullscreen();
           }}
+          source={
+            bitycle === null
+              ? null
+              : { value: framed === null ? 'ours' : 'bitycle', onChange: setSource }
+          }
           badges={
-            <>
-              {simulatedBadge}
-              {staleBadge}
-            </>
+            // Notes about our data, so not beside somebody else's.
+            framed !== null ? null : (
+              <>
+                {simulatedBadge}
+                {staleBadge}
+              </>
+            )
           }
         />
       )}
 
       <div className="flex min-h-0 flex-1">
-        {compact ? null : (
+        {compact || framed !== null ? null : (
           <DrawToolbar
             tool={tool}
             onTool={setTool}
@@ -370,6 +384,8 @@ export function ChartPanel({
         <div className="relative min-h-0 min-w-0 flex-1">
           {symbol === undefined ? (
             <EmptyState>{t('ticket.selectOne')}</EmptyState>
+          ) : framed !== null ? (
+            <BitycleChart code={symbol.code} market={framed} onBack={() => setSource('ours')} />
           ) : (
             <>
               <Candles
@@ -436,7 +452,7 @@ export function ChartPanel({
         </div>
       </div>
 
-      {compact ? null : (
+      {compact || framed !== null ? null : (
         <RangeBar
           range={shownRange?.id ?? null}
           onRange={showRange}
@@ -1365,7 +1381,11 @@ function Candles({
     }
 
     return () => {
-      for (const line of linesRef.current.values()) series.removePriceLine(line);
+      // The chart itself may already be gone: leaving for Bitycle's, or the page.
+      // Touching a removed chart's series makes it paint on a disposed canvas.
+      if (seriesRef.current === series) {
+        for (const line of linesRef.current.values()) series.removePriceLine(line);
+      }
       linesRef.current.clear();
     };
   }, [levels, drag, pending, byId, spec, currency, palette]);
@@ -1999,12 +2019,12 @@ function DragTag({
             {refused ? drag.error : `${target ? 'TP' : 'SL'} ${drag.price}`}
           </span>
           {outcome === null ? null : (
-            <span className="numeric rounded-full bg-terminal-bg/20 px-2 py-0.5">
+            <span className="numeric rounded-full bg-terminal-text/15 px-2 py-0.5">
               {signedMoney(outcome, currency)}
             </span>
           )}
           {shape === null ? null : (
-            <span className="numeric rounded-full bg-terminal-bg/20 px-2 py-0.5">
+            <span className="numeric rounded-full bg-terminal-text/15 px-2 py-0.5">
               R:R {shape.ratio}
             </span>
           )}
@@ -2348,7 +2368,7 @@ function LevelTags({
                   {level.title}
                 </span>
                 {outcome === null ? null : (
-                  <span className="numeric rounded-full bg-terminal-bg/20 px-1.5">
+                  <span className="numeric rounded-full bg-terminal-text/15 px-1.5">
                     {signedMoney(outcome, currency)}
                   </span>
                 )}

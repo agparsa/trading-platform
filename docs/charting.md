@@ -76,6 +76,29 @@ studies with settings, a full drawing set, alerts on drawings, and
 order-from-chart beyond the levels this panel already drags. Those remain the
 reason for the licensed library.
 
+## Bitycle's chart beside ours
+
+On the web terminal, an instrument named in `NEXT_PUBLIC_BITYCLE_CHART`
+(`BTCUSD:BTCUSDT,ETHUSD:ETHUSDT`; `PUBLIC_BITYCLE_CHART` in the production
+compose file) gets a switch at the start of the chart's toolbar: **GoTrade** or
+**Bitycle**. The second shows Bitycle's Advance Chart — TradingView's
+library, on Bitycle's own data — in the plot's place. Empty is off, and off is
+the default. It is baked in at build time, so changing it rebuilds the web image.
+
+- It is an iframe of `widget.bitycle.com/en/ac` (`lib/bitycle-chart.ts`,
+  `components/chart/bitycle-chart.tsx`), sandboxed so that it cannot navigate the
+  terminal. Bitycle's server sees the viewer's address and this site's name,
+  and nothing about the trader or the account.
+- **It is for analysis only.** Nothing on that page can be drawn on from here, so
+  positions, stops, targets and dragging stay on our chart. A line under the
+  chart says so, and that orders fill at this platform's own price.
+- Our chart opens first, always. If the frame has not loaded in 15 s the panel
+  says so and offers the way back.
+- **Pending verification.** Only the parameters in Bitycle's published example
+  are used. Its options page could not be read, so whether a key or a
+  registered domain is needed, whether `mode=light` is accepted, and whether it
+  has gold or forex are unknown.
+
 ## On the phone
 
 The same renderer, in a WebView, fed through the same `@tp/chart-core`. A second

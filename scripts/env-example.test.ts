@@ -39,6 +39,7 @@ const NOT_APPLICATION_CONFIG: Readonly<Record<string, string>> = {
   REDIS_PORT: 'compose: which host port Redis publishes',
   NEXT_PUBLIC_API_URL: 'the web app, baked in at build time by Next.js',
   NEXT_PUBLIC_WS_URL: 'the web app, baked in at build time by Next.js',
+  NEXT_PUBLIC_BITYCLE_CHART: 'the web app, baked in at build time by Next.js',
   TEST_DATABASE_URL: 'the test harness, not either application',
   TEST_DATABASE_URL_TENANT: 'the test harness, not either application',
 };

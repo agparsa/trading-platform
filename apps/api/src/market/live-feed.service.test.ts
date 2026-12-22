@@ -293,3 +293,83 @@ describe('the live sources’ status reports', () => {
     live.stop();
   });
 });
+
+describe('the Bitycle source', () => {
+  const precision = (code: string) => ({ BTCUSD: 2, ETHUSD: 2 })[code];
+  const half = (code: string) => (code === 'BTCUSD' ? '5' : undefined);
+  const env = {
+    MARKET_LIVE_BITYCLE: 'BTCUSD:binance_spot/BTCUSDT',
+    BITYCLE_TOKEN: 'bt-secret',
+    BITYCLE_WS_URL: 'wss://streamer.bitycle.com/ws/market_data',
+  };
+  const open = (over: Record<string, string> = {}) => {
+    const { live, sockets } = service({ ...env, ...over });
+    const opened: Array<{ url: string; headers: unknown }> = [];
+    live.socketFactory = (url, headers) => {
+      opened.push({ url, headers });
+      const socket = fakeSocket();
+      sockets.push(socket);
+      return socket;
+    };
+    live.configure(precision, half);
+    return { live, sockets, opened };
+  };
+
+  it('connects with the token in its header, subscribes per market, and ingests a price', () => {
+    const { live, sockets, opened } = open();
+    const seen: Tick[] = [];
+    live.start(async (tick) => void seen.push(tick));
+    expect(opened).toEqual([
+      {
+        url: 'wss://streamer.bitycle.com/ws/market_data',
+        headers: { 'X-Bitycle-Token': 'bt-secret' },
+      },
+    ]);
+    expect(live.describe()).toBe('bitycle (BTCUSD)');
+    sockets[0]!.onopen?.({});
+    expect(sockets[0]!.sent.map((m) => JSON.parse(m))).toEqual([
+      {
+        message_type: 'subscribe_market_price',
+        data: { market: 'BTCUSDT', source: 'binance_spot' },
+      },
+    ]);
+    sockets[0]!.onmessage?.({
+      data: JSON.stringify({ type: 'mp', d: { f: 'binance_spot', s: 'BTCUSDT', p: 90000 } }),
+    });
+    expect(seen).toEqual([
+      expect.objectContaining({
+        symbol: 'BTCUSD',
+        bid: '89995.00',
+        ask: '90005.00',
+        source: 'bitycle',
+      }),
+    ]);
+    live.stop();
+  });
+
+  it('stays off without a token, and leaves an instrument Binance already prices', () => {
+    expect(open({ BITYCLE_TOKEN: '' }).live.covers('BTCUSD')).toBe(false);
+    expect(open({ MARKET_LIVE_BINANCE: 'BTCUSD:btcusdt' }).live.describe()).toBe(
+      'binance (BTCUSD)',
+    );
+  });
+
+  it('refuses an instrument it could never quote', () => {
+    const { live } = open({ MARKET_LIVE_BITYCLE: 'ETHUSD:binance_spot/ETHUSDT,BTCUSD:BTCUSDT' });
+    expect(live.describe()).toBe('none');
+  });
+
+  it('closes a socket that has gone silent, since no heartbeat is documented', () => {
+    vi.useFakeTimers();
+    const { live, sockets } = open();
+    live.start(async () => undefined);
+    sockets[0]!.onopen?.({});
+    vi.advanceTimersByTime(50_000);
+    sockets[0]!.onmessage?.({ data: '{}' });
+    vi.advanceTimersByTime(50_000);
+    expect(sockets[0]!.closed).toBe(false);
+    vi.advanceTimersByTime(10_000);
+    expect(sockets[0]!.closed).toBe(true);
+    live.stop();
+  });
+});

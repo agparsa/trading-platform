@@ -13,7 +13,7 @@ import type {
   NotificationPreferenceDto,
   NotificationSettingsDto,
 } from '@tp/shared-types';
-import { barWindow, RESOLUTION_MINUTES, type Resolution } from '@tp/chart-core';
+import { barWindow, RESOLUTION_MINUTES, tradeCardWindow, type Resolution } from '@tp/chart-core';
 import { useSession } from './session';
 
 /**
@@ -686,6 +686,32 @@ export function useCandles(symbol: string | null, resolution: string, bars = 400
     // The in-progress bar arrives over the socket; this series only needs
     // refetching when the window itself moves on.
     staleTime: (RESOLUTION_MINUTES[resolution] ?? 1) * 60_000,
+  });
+}
+
+/**
+ * The bars a closed trade's share card draws. They are history and do not
+ * change, so they are read once; nothing is asked until the served timeframes
+ * are known.
+ */
+export function useTradeCardBars(
+  trade: Pick<TradeRow, 'symbol' | 'entryTime' | 'exitTime'>,
+  served: readonly Resolution[] | undefined,
+) {
+  const { api } = useSession();
+  const { resolution, fromMs, toMs } = tradeCardWindow(
+    Date.parse(trade.entryTime),
+    Date.parse(trade.exitTime),
+    served,
+  );
+  return useQuery({
+    queryKey: ['candles', 'trade-card', trade.symbol, resolution, fromMs, toMs],
+    queryFn: () =>
+      api.get<CandleRow[]>('/market/candles', {
+        query: { symbol: trade.symbol, resolution, from: fromMs, to: toMs },
+      }),
+    enabled: served !== undefined,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 

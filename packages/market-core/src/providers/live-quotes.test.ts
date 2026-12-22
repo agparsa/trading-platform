@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bitycleSubscriptions,
+  tickFromBitycleMarketPrice,
   TickThrottle,
   parseSymbolMap,
   isFastForexMetal,
@@ -242,5 +244,55 @@ describe('fastFOREX quotes', () => {
     expect(isFastForexMetal('XAUUSD')).toBe(true);
     expect(isFastForexMetal('XAGEUR')).toBe(true);
     expect(isFastForexMetal('EURUSD')).toBe(false);
+  });
+});
+
+describe('a Bitycle market price', () => {
+  const map = parseSymbolMap('BTCUSD:binance_spot/BTCUSDT');
+  const half = (code: string) => (code === 'BTCUSD' ? '5' : undefined);
+  const mp = (d: Record<string, unknown>, type = 'mp') => JSON.stringify({ type, d });
+  const read = (raw: string) => tickFromBitycleMarketPrice(raw, map, precision, half, NOW);
+
+  it("quotes the platform's own spread around the last price, dated on arrival", () => {
+    expect(read(mp({ f: 'binance_spot', s: 'BTCUSDT', p: 90000.5 }))).toEqual({
+      symbol: 'BTCUSD',
+      bid: '89995.50',
+      ask: '90005.50',
+      timestamp: NOW,
+      volume: '0',
+    });
+  });
+
+  it('is nothing from another exchange, another channel, or without a price', () => {
+    expect(read(mp({ f: 'nobitex_spot', s: 'BTCUSDT', p: 90000 }))).toBeNull();
+    expect(read(mp({ f: 'binance_spot', s: 'BTCUSDT', p: 90000 }, 'md'))).toBeNull();
+    expect(read(mp({ f: 'binance_spot', s: 'BTCUSDT', p: 0 }))).toBeNull();
+    expect(read(mp({ f: 'binance_spot', s: 'BTCUSDT' }))).toBeNull();
+    expect(read('not json')).toBeNull();
+  });
+
+  it('is nothing for an instrument with no spread to quote', () => {
+    expect(
+      tickFromBitycleMarketPrice(
+        mp({ f: 'binance_spot', s: 'BTCUSDT', p: 90000 }),
+        map,
+        precision,
+        () => undefined,
+        NOW,
+      ),
+    ).toBeNull();
+  });
+
+  it('subscribes once per market, and not to a venue written without its source', () => {
+    expect(
+      bitycleSubscriptions({ 'binance_spot/BTCUSDT': 'BTCUSD', ETHUSDT: 'ETHUSD' }).map((m) =>
+        JSON.parse(m),
+      ),
+    ).toEqual([
+      {
+        message_type: 'subscribe_market_price',
+        data: { market: 'BTCUSDT', source: 'binance_spot' },
+      },
+    ]);
   });
 });

@@ -9,6 +9,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSession } from '../../lib/session';
 import { Empty, ErrorNote, InstrumentBadge, Screen, Segmented, SideTag } from '../../components/ui';
+import { Icon } from '../../components/icons';
+import { ShareTradeSheet } from '../../components/share-card';
 import { groupByDay, heldFor, winRate, type TradeDay } from '../../lib/history-view';
 import { useT } from '../../lib/i18n';
 import { MESSAGES, type MessageKey, type Translate } from '../../lib/messages';
@@ -58,6 +60,8 @@ export default function History(): React.ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  /** The trade whose card is on screen. */
+  const [sharing, setSharing] = useState<Trade | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -200,6 +204,16 @@ export default function History(): React.ReactElement {
                   <Text style={[styles.reason, reasonStyle(item.closeReason)]}>
                     {reasonWords(item.closeReason, t)}
                   </Text>
+                  <View style={{ flex: 1 }} />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('share.open', { symbol: item.symbol })}
+                    hitSlop={8}
+                    onPress={() => setSharing(item)}
+                    style={({ pressed }) => [styles.share, pressed ? { opacity: 0.6 } : null]}
+                  >
+                    <Icon name="share" color={theme.colors.accent} size={16} />
+                  </Pressable>
                 </View>
                 <Text style={styles.when}>
                   {t('history.held', { time: heldFor(item.entryTime, item.exitTime) })} ·{' '}
@@ -228,6 +242,13 @@ export default function History(): React.ReactElement {
           );
         }}
       />
+      {sharing === null ? null : (
+        <ShareTradeSheet
+          trade={sharing}
+          leverage={account?.leverage ?? null}
+          onClose={() => setSharing(null)}
+        />
+      )}
     </Screen>
   );
 }
@@ -429,6 +450,14 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     gap: theme.spacing(1),
     marginTop: theme.spacing(0.75),
+  },
+  share: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.accentTint,
   },
   reason: {
     fontFamily: theme.font.semibold,

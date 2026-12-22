@@ -2,10 +2,12 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   TickThrottle,
+  bitycleSubscriptions,
   parseSymbolMap,
   isFastForexMetal,
   ticksFromFastForexQuotes,
   tickFromBinanceBookTicker,
+  tickFromBitycleMarketPrice,
   tickFromOandaPrice,
   tickFromTwelveDataPrice,
   type SymbolMap,
@@ -25,24 +27,30 @@ export interface LiveSocket {
   send(data: string): void;
   close(): void;
 }
-export type SocketFactory = (url: string) => LiveSocket;
+export type SocketFactory = (url: string, headers?: Readonly<Record<string, string>>) => LiveSocket;
 
 interface Source {
   readonly name: string;
   readonly url: string;
   readonly symbols: SymbolMap;
-  /** Sent once the socket opens; none when the URL itself subscribes. */
-  readonly hello: string | null;
+  /** Sent once the socket opens, in order; none when the URL itself subscribes. */
+  readonly hello: string | readonly string[] | null;
   /** Sent on a timer to keep the venue from closing an idle socket. */
   readonly heartbeat: string | null;
   readonly parse: (raw: string, now: number) => Tick | readonly Tick[] | null;
-  /** Opens the connection, when it is not a WebSocket to `url`. */
+  /** Opens the connection, when it is not a plain WebSocket to `url`. */
   readonly open?: () => LiveSocket;
+  /**
+   * Closes and reconnects a socket that has said nothing for this long. For a
+   * venue that documents no heartbeat, silence is the only sign of a dead one.
+   */
+  readonly silenceMs?: number;
 }
 
 /** A live price is at most this old; four a second per instrument. */
 const MIN_TICK_INTERVAL_MS = 250;
 const HEARTBEAT_MS = 10_000;
+const BITYCLE_SILENCE_MS = 60_000;
 const RECONNECT_MIN_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
 
@@ -86,7 +94,16 @@ export class LiveFeedService {
   onStatus: ((statuses: ProviderStatus[]) => void) | null = null;
   private lastStatusAt = 0;
   /** Replaced in tests. The platform's own is Node's built-in WebSocket. */
-  socketFactory: SocketFactory = (url) => new WebSocket(url) as unknown as LiveSocket;
+  socketFactory: SocketFactory = (url, headers) =>
+    // Node's own WebSocket takes request headers; the DOM's type does not say so.
+    (headers === undefined
+      ? new WebSocket(url)
+      : new (
+          WebSocket as unknown as new (
+            url: string,
+            init: { headers: Readonly<Record<string, string>> },
+          ) => WebSocket
+        )(url, { headers })) as unknown as LiveSocket;
   /** Replaced in tests. An HTTP response read line by line (OANDA's stream). */
   streamFactory: (url: string, headers: Readonly<Record<string, string>>) => LiveSocket = (
     url,
@@ -177,6 +194,51 @@ export class LiveFeedService {
 
     this.configureOanda(known, precisionOf);
     this.configureFastForex(known, precisionOf);
+    this.configureBitycle(known, precisionOf, halfSpreadOf);
+  }
+
+  /**
+   * Bitycle: one WebSocket, a `subscribe_market_price` message per market, the
+   * token in the documented `X-Bitycle-Token` header and never logged. Venues
+   * are written `source/market`, e.g. `BTCUSD:binance_spot/BTCUSDT`. Its
+   * price is a last price with no bid or ask, so an instrument with no
+   * configured spread is refused here rather than left to never tick.
+   */
+  private configureBitycle(
+    known: (map: SymbolMap, source: string) => SymbolMap,
+    precisionOf: (code: string) => number | undefined,
+    halfSpreadOf: (code: string) => string | undefined,
+  ): void {
+    const mapped = parseSymbolMap(this.config.get('MARKET_LIVE_BITYCLE', { infer: true }) ?? '');
+    if (Object.keys(mapped).length === 0) return;
+    const token = this.config.get('BITYCLE_TOKEN', { infer: true }) ?? '';
+    if (token === '') {
+      this.logger.warn('bitycle: MARKET_LIVE_BITYCLE is set but BITYCLE_TOKEN is not');
+      return;
+    }
+    const usable: Record<string, string> = {};
+    for (const [venue, code] of Object.entries(mapped)) {
+      if (bitycleSubscriptions({ [venue]: code }).length === 0) {
+        this.logger.warn(`bitycle: ${venue} is not written source/market; ignoring it`);
+      } else if (precisionOf(code) !== undefined && !(Number(halfSpreadOf(code) ?? 0) > 0)) {
+        this.logger.warn(`bitycle: ${code} has no configured spread to quote; ignoring ${venue}`);
+      } else {
+        usable[venue] = code;
+      }
+    }
+    const bitycle = known(usable, 'bitycle');
+    if (Object.keys(bitycle).length === 0) return;
+    const url = this.config.getOrThrow('BITYCLE_WS_URL', { infer: true });
+    this.sources.push({
+      name: 'bitycle',
+      url,
+      symbols: bitycle,
+      hello: bitycleSubscriptions(bitycle),
+      heartbeat: null,
+      silenceMs: BITYCLE_SILENCE_MS,
+      parse: (raw, now) => tickFromBitycleMarketPrice(raw, bitycle, precisionOf, halfSpreadOf, now),
+      open: () => this.socketFactory(url, { 'X-Bitycle-Token': token }),
+    });
   }
 
   /**
@@ -349,13 +411,17 @@ export class LiveFeedService {
       this.logger.log(`${source.name}: live feed connected`);
       this.status.connected(source.name, Date.now());
       this.report(true);
-      if (source.hello !== null) socket.send(source.hello);
+      for (const message of source.hello === null ? [] : [source.hello].flat()) {
+        socket.send(message);
+      }
       if (source.heartbeat !== null) this.beat(source, socket);
+      this.listenForSilence(source, socket);
     };
     socket.onmessage = (event) => {
       if (typeof event.data !== 'string') return;
       const received = Date.now();
       this.status.message(source.name, received);
+      this.listenForSilence(source, socket);
       const parsed = source.parse(event.data, received);
       const ticks = parsed === null ? [] : Array.isArray(parsed) ? parsed : [parsed as Tick];
       for (const tick of ticks) this.status.tick(source.name, tick.timestamp, received);
@@ -375,6 +441,7 @@ export class LiveFeedService {
     };
     socket.onclose = () => {
       this.sockets.delete(source.name);
+      clearTimeout(this.timers.get(`silence:${source.name}`));
       if (!this.running) return;
       this.status.disconnected(source.name, Date.now());
       this.report(true);
@@ -392,6 +459,21 @@ export class LiveFeedService {
     this.timers.set(
       `reconnect:${source.name}`,
       setTimeout(() => this.connect(source), pause),
+    );
+  }
+
+  /** Starts the wait again on every message; a socket that outlasts it is closed. */
+  private listenForSilence(source: Source, socket: LiveSocket): void {
+    if (source.silenceMs === undefined) return;
+    const name = `silence:${source.name}`;
+    clearTimeout(this.timers.get(name));
+    this.timers.set(
+      name,
+      setTimeout(() => {
+        if (!this.running || this.sockets.get(source.name) !== socket) return;
+        this.logger.warn(`${source.name}: silent for ${source.silenceMs} ms; reconnecting`);
+        socket.close();
+      }, source.silenceMs),
     );
   }
 

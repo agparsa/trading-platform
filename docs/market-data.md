@@ -360,6 +360,36 @@ trigger stops and stop-outs, and the stored candles before the switch are
 simulated history. Close or settle open positions on those instruments first,
 and decide what to do with the simulated candles, before the switch.
 
+## Bitycle (relayed exchange prices) — pending verification
+
+Written on 22 Dec 2026 from Bitycle's published documentation
+(docs.bitycle.com, "Market Price"). **It has not been run against a live
+token**, and it is off until it is configured.
+
+| Setting               | Value                                                                       |
+| --------------------- | --------------------------------------------------------------------------- |
+| `MARKET_LIVE_BITYCLE` | `BTCUSD:binance_spot/BTCUSDT,ETHUSD:binance_spot/ETHUSDT` — source / market |
+| `BITYCLE_TOKEN`       | a file-backed secret, sent in the `X-Bitycle-Token` header, never logged    |
+| `BITYCLE_WS_URL`      | `wss://streamer.bitycle.com/ws/market_data` unless they say otherwise       |
+
+- **What it covers.** The documented sources are exchanges (Binance, Bybit,
+  KuCoin, Nobitex and others) and two Tehran markets. No page read shows gold,
+  silver or forex against the dollar. `alpari` is in the list of sources, with
+  no instruments given. Ask Bitycle before planning XAUUSD or EURUSD on it.
+- **It is a last price.** A message carries the source, the market and one
+  number: no bid, no ask, no time. The platform quotes its own half-spread
+  around it and dates it on arrival. An instrument with no configured spread
+  is refused at start-up. For BTCUSD and ETHUSD, Binance's own book ticker,
+  already followed, is the better source: it has the real bid and ask.
+- **One source an instrument.** An instrument Binance already prices stays
+  Binance's, with a warning in the log. To move it, take it out of
+  `MARKET_LIVE_BINANCE`.
+- **No heartbeat is documented**, so a socket silent for 60 s is closed and
+  opened again.
+- **Not documented:** candle history over REST, rate limits, error messages,
+  and whether the socket's token is the REST key. The token is not
+  self-service; it comes from business@bitycle.com.
+
 ## Watching the sources (admin and metrics)
 
 **Admin → Market data** (`/admin/market-data`, `INSTRUMENTS_READ`) refreshes
