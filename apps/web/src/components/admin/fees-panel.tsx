@@ -269,7 +269,7 @@ function ScheduleEditor({
       </div>
 
       <div>
-        <p className="mb-1 text-label uppercase tracking-wider text-terminal-muted">
+        <p className="mb-1 text-label text-terminal-muted">
           Instrument rates — per lot, per leg, in the instrument’s quote currency
         </p>
         {rules.length === 0 ? (
@@ -430,9 +430,7 @@ function Report() {
                   key={line.currency}
                   className="min-w-48 rounded-lg border border-terminal-border bg-terminal-surface p-3"
                 >
-                  <p className="text-label uppercase tracking-wider text-terminal-muted">
-                    {line.currency}
-                  </p>
+                  <p className="text-label text-terminal-muted">{line.currency}</p>
                   <p className="numeric mt-1 text-lg text-terminal-text">{line.commission}</p>
                   <p className="text-label text-terminal-muted">commission</p>
                   <p className="numeric mt-1 text-sm text-terminal-text">{line.swap}</p>

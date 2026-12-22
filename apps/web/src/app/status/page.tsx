@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { Logo, PRODUCT_NAME, Wordmark } from '@/components/brand';
 import { fetchApiLiveness } from '@/lib/api';
 
 /**
@@ -26,20 +28,21 @@ export default async function StatusPage() {
   return (
     <main className="mx-auto max-w-4xl px-6 py-16">
       <header className="border-b border-terminal-border pb-8">
-        <p className="numeric text-xs uppercase tracking-[0.2em] text-terminal-muted">
-          Trading Platform
-        </p>
-        <h1 className="mt-3 text-3xl font-semibold text-terminal-text">Build status</h1>
+        <Link href="/" className="inline-flex items-center gap-2.5">
+          <Logo size={32} />
+          <Wordmark name={PRODUCT_NAME} className="text-lg" />
+        </Link>
+        <h1 className="mt-8 text-3xl font-semibold text-terminal-text">Build status</h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-terminal-muted">
           Which build is serving, and whether the API answers. The build is a short digest of the
           release, the same one support will ask you for.
         </p>
-        <a
-          href="/"
-          className="mt-4 inline-block text-xs text-terminal-muted transition-colors hover:text-terminal-text"
+        <Link
+          href="/terminal"
+          className="tp-ctl-md mt-5 border border-terminal-border bg-terminal-surface font-medium text-terminal-text hover:border-terminal-muted"
         >
-          ← Terminal
-        </a>
+          Back to the terminal
+        </Link>
       </header>
 
       <section

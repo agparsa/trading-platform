@@ -200,7 +200,7 @@ function AdjustmentForm({ account }: { account: AdminAccountRow }) {
 
       <div className="flex flex-wrap items-end gap-2">
         <label className="block">
-          <span className="mb-1 block text-label uppercase tracking-wider text-terminal-muted">
+          <span className="mb-1 block text-label text-terminal-muted">
             Amount ({account.currency})
           </span>
           <input
@@ -213,9 +213,7 @@ function AdjustmentForm({ account }: { account: AdminAccountRow }) {
         </label>
 
         <label className="block">
-          <span className="mb-1 block text-label uppercase tracking-wider text-terminal-muted">
-            Kind
-          </span>
+          <span className="mb-1 block text-label text-terminal-muted">Kind</span>
           <select
             className={cn(inputClass, 'w-36')}
             value={type}
@@ -229,7 +227,7 @@ function AdjustmentForm({ account }: { account: AdminAccountRow }) {
         </label>
 
         <label className="block flex-1">
-          <span className="mb-1 block text-label uppercase tracking-wider text-terminal-muted">
+          <span className="mb-1 block text-label text-terminal-muted">
             Reason (stored on the entry)
           </span>
           <input
@@ -241,9 +239,7 @@ function AdjustmentForm({ account }: { account: AdminAccountRow }) {
         </label>
 
         <label className="block">
-          <span className="mb-1 block text-label uppercase tracking-wider text-terminal-muted">
-            Your 2FA code
-          </span>
+          <span className="mb-1 block text-label text-terminal-muted">Your 2FA code</span>
           <input
             className={cn(inputClass, 'w-28')}
             inputMode="numeric"

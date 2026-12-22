@@ -115,9 +115,7 @@ export function ApiKeysPanel() {
       )}
 
       <div className="space-y-3 rounded border border-terminal-border/60 p-3">
-        <p className="text-label uppercase tracking-wider text-terminal-muted">
-          {t('apikeys.new')}
-        </p>
+        <p className="text-label text-terminal-muted">{t('apikeys.new')}</p>
         <Field label={t('apikeys.name')}>
           <input
             className={wordInputClass}
@@ -129,7 +127,7 @@ export function ApiKeysPanel() {
           />
         </Field>
         <div className="block">
-          <span className="mb-1 flex items-center justify-between text-caption uppercase tracking-wider text-terminal-muted">
+          <span className="mb-1 flex items-center justify-between text-caption text-terminal-muted">
             {t('apikeys.capabilities')}
           </span>
           {offered.length === 0 ? (
@@ -223,7 +221,7 @@ export function ApiKeysPanel() {
               <div className="min-w-0 space-y-0.5">
                 <p className="text-sm text-terminal-text">
                   {row.name}{' '}
-                  <span className={cn('text-label uppercase', STATUS_TONE[row.status])}>
+                  <span className={cn('text-label', STATUS_TONE[row.status])}>
                     {t(STATUS_WORDS[row.status])}
                   </span>
                 </p>

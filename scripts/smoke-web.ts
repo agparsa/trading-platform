@@ -1894,6 +1894,28 @@ async function main(): Promise<void> {
         );
         await auditAccessibility(page, 'an open order trail');
       }
+
+      /**
+       * The history's headline is a sum of the rows under it. Held to the
+       * database's own sum, because a total nobody checks is decoration.
+       */
+      await page.getByRole('tab', { name: /^Trades$/ }).click();
+      const traded = await prisma.trade.aggregate({
+        where: { account: { user: { email: people.trader.email } } },
+        _sum: { netPnl: true },
+        _count: true,
+      });
+      const headline = page.getByTestId('history-summary');
+      if (traded._count > 0) await headline.waitFor({ timeout: 10_000 }).catch(() => undefined);
+      const said = (await headline.count()) === 0 ? '' : await headline.innerText();
+      const net = Number(traded._sum.netPnl ?? 0).toFixed(2);
+      ok(
+        traded._count === 0
+          ? said === ''
+          : said.replace(/[$,+]/g, '').includes(net) && said.includes(`${traded._count} trade`),
+        "the history's headline is the sum of the account's closed trades",
+        `${traded._count} trades, net ${net} · "${said.replace(/\s+/g, ' ').slice(0, 80)}"`,
+      );
     }
 
     /**

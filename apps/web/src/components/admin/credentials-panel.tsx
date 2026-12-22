@@ -149,7 +149,7 @@ function TokensTab() {
   return (
     <div className="flex flex-col">
       <div className="space-y-3 border-b border-terminal-border px-3 py-3">
-        <p className="text-label uppercase tracking-wider text-terminal-muted">New service token</p>
+        <p className="text-label text-terminal-muted">New service token</p>
         <p className="text-caption leading-relaxed text-terminal-muted">
           A machine identity for an integration. It reads across every account and writes nothing —
           every write on this platform is a person&apos;s, and a token is not one.
@@ -200,7 +200,7 @@ function TokensTab() {
           />
         </Field>
         <div className="block">
-          <span className="mb-1 flex items-center justify-between text-caption uppercase tracking-wider text-terminal-muted">
+          <span className="mb-1 flex items-center justify-between text-caption text-terminal-muted">
             Reads
           </span>
           <div className="grid grid-cols-2 gap-1 md:grid-cols-4">

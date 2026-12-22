@@ -241,7 +241,7 @@ function RulesTable({
               <td className="px-2 py-1.5">
                 <span className="font-medium text-terminal-text">{row.name}</span>
                 {row.enabled ? null : (
-                  <span className="ms-2 text-label uppercase text-terminal-muted">off</span>
+                  <span className="ms-2 text-label text-terminal-muted">off</span>
                 )}
               </td>
               <td className="px-2 py-1.5 text-terminal-muted">

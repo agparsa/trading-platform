@@ -23,19 +23,23 @@ export default function SecurityPage() {
   const t = useT();
   return (
     <AppShell title={t('nav.security')} description={t('security.description')}>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel className="p-4">
-          <SecuritySettings presentation="page" />
-        </Panel>
-        <Panel className="p-4">
-          <ApiKeysPanel />
-        </Panel>
-        <Panel className="p-4 lg:col-span-2">
-          <AddressesPanel />
-        </Panel>
-        <Panel className="p-4 lg:col-span-2">
-          <SecurityEventsPanel />
-        </Panel>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="space-y-4">
+          <Panel className="p-5">
+            <SecuritySettings presentation="page" />
+          </Panel>
+          <Panel className="p-5">
+            <AddressesPanel />
+          </Panel>
+        </div>
+        <div className="space-y-4">
+          <Panel className="p-5">
+            <ApiKeysPanel />
+          </Panel>
+          <Panel className="p-5">
+            <SecurityEventsPanel />
+          </Panel>
+        </div>
       </div>
     </AppShell>
   );

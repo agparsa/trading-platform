@@ -2,12 +2,12 @@
 
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { cn } from '@tp/ui';
 import { useSession } from '@/lib/session';
 import { NotificationBell } from '@/components/notification-bell';
 import { useBrandName } from '@/lib/branding';
 import { Logo, Wordmark } from '@/components/brand';
 import { useT } from '@/lib/use-locale';
+import { MarketStrip } from './market-strip';
 import { NavIcon } from './nav-icons';
 import { TRADER_GROUPS } from './sections';
 import { MenuButton, Sidebar } from './sidebar';
@@ -26,14 +26,11 @@ export function AppShell({
   title,
   description,
   children,
-  wide = false,
   hideHeading = false,
 }: {
   title: string;
   description?: string;
   children: ReactNode;
-  /** The dashboard's grid wants the room; reading pages keep a measure. */
-  wide?: boolean;
   /** For a page whose own header says what the page is. */
   hideHeading?: boolean;
 }) {
@@ -87,11 +84,12 @@ export function AppShell({
     >
       <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-terminal-border bg-terminal-bg/90 px-4 backdrop-blur">
         <MenuButton />
-        <div className="min-w-0 flex-1">
-          {hideHeading ? null : (
-            <p className="truncate text-sm font-semibold text-terminal-text lg:hidden">{title}</p>
-          )}
-        </div>
+        {hideHeading ? null : (
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold text-terminal-text md:hidden">
+            {title}
+          </p>
+        )}
+        <MarketStrip />
         <NotificationBell />
         <Link
           href="/terminal"
@@ -101,9 +99,7 @@ export function AppShell({
         </Link>
       </header>
 
-      <main
-        className={cn('mx-auto w-full flex-1 px-4 py-6 sm:px-6', wide ? 'max-w-7xl' : 'max-w-5xl')}
-      >
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         {hideHeading ? null : (
           <div className="mb-6">
             <h1 className="text-xl font-semibold tracking-tight text-terminal-text">{title}</h1>

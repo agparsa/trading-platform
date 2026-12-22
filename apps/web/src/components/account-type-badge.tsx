@@ -13,7 +13,7 @@ export function AccountTypeBadge({ type }: { type: string | undefined }) {
   const live = type === 'LIVE';
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-label font-bold uppercase ${
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-label font-bold ${
         live
           ? 'bg-terminal-long/15 text-terminal-long'
           : 'bg-terminal-warning/15 text-terminal-warning'

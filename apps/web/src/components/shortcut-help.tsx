@@ -52,9 +52,7 @@ export function ShortcutHelp({
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex items-center justify-between border-b border-terminal-border px-4 py-2">
-          <h2 className="text-xs font-medium uppercase tracking-wider text-terminal-muted">
-            {t('keys.title')}
-          </h2>
+          <h2 className="text-xs font-medium text-terminal-muted">{t('keys.title')}</h2>
           <button
             type="button"
             onClick={onClose}

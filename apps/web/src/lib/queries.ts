@@ -318,13 +318,15 @@ export function useSymbolDetail(code: string | null) {
   });
 }
 
-export function useQuoteSnapshot() {
+/** `pollMs` re-reads it on a schedule, for a page with no socket to carry the ticks. */
+export function useQuoteSnapshot(pollMs?: number) {
   const { api, accessToken } = useSession();
   return useQuery({
     queryKey: queryKeys.quotes,
     queryFn: () => api.get<QuoteRow[]>('/market/quotes'),
     enabled: accessToken !== null,
     staleTime: 30_000,
+    ...(pollMs === undefined ? {} : { refetchInterval: pollMs }),
   });
 }
 

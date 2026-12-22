@@ -145,7 +145,7 @@ export function AddInstrument() {
       }}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-label uppercase tracking-wider text-terminal-muted">Start from</span>
+        <span className="text-label text-terminal-muted">Start from</span>
         {Object.entries(TEMPLATES).map(([name, template]) => (
           <button
             key={name}
@@ -159,7 +159,7 @@ export function AddInstrument() {
       </div>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         <label className="flex flex-col gap-1">
-          <span className="text-label uppercase tracking-wider text-terminal-muted">Code</span>
+          <span className="text-label text-terminal-muted">Code</span>
           <input
             className={input}
             value={draft.code}
@@ -169,9 +169,7 @@ export function AddInstrument() {
           />
         </label>
         <label className="col-span-2 flex flex-col gap-1">
-          <span className="text-label uppercase tracking-wider text-terminal-muted">
-            Description
-          </span>
+          <span className="text-label text-terminal-muted">Description</span>
           <input
             className={input}
             value={draft.description}
@@ -181,7 +179,7 @@ export function AddInstrument() {
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-label uppercase tracking-wider text-terminal-muted">Quoted in</span>
+          <span className="text-label text-terminal-muted">Quoted in</span>
           <input
             className={input}
             value={draft.quoteCurrency}
@@ -189,7 +187,7 @@ export function AddInstrument() {
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-label uppercase tracking-wider text-terminal-muted">Class</span>
+          <span className="text-label text-terminal-muted">Class</span>
           <select
             className={input}
             value={draft.category}
@@ -201,7 +199,7 @@ export function AddInstrument() {
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-label uppercase tracking-wider text-terminal-muted">Week</span>
+          <span className="text-label text-terminal-muted">Week</span>
           <select
             className={input}
             value={draft.session}
@@ -215,7 +213,7 @@ export function AddInstrument() {
         </label>
         {FIELDS.map(([key, label]) => (
           <label key={key} className="flex flex-col gap-1">
-            <span className="text-label uppercase tracking-wider text-terminal-muted">{label}</span>
+            <span className="text-label text-terminal-muted">{label}</span>
             <input
               className={`${input} numeric`}
               value={draft[key]}
@@ -226,9 +224,7 @@ export function AddInstrument() {
         ))}
       </div>
       <label className="flex flex-col gap-1">
-        <span className="text-label uppercase tracking-wider text-terminal-muted">
-          Reason — goes in the audit trail
-        </span>
+        <span className="text-label text-terminal-muted">Reason — goes in the audit trail</span>
         <input
           className={input}
           value={draft.reason}

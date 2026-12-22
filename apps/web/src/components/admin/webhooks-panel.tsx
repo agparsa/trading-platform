@@ -265,7 +265,7 @@ function Deliveries({ endpointId }: { endpointId: string }) {
   const rows = deliveries.data ?? [];
   return (
     <div className="border-t border-terminal-border" data-testid="webhook-deliveries">
-      <div className="flex items-center justify-between px-3 py-1.5 text-label uppercase tracking-wide text-terminal-muted">
+      <div className="flex items-center justify-between px-3 py-1.5 text-label text-terminal-muted">
         <span>Deliveries, newest first</span>
         <span>{rows.length}</span>
       </div>

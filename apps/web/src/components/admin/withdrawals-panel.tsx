@@ -155,7 +155,7 @@ function WorkRow({ row, onDone }: { row: AdminWithdrawalRow | undefined; onDone:
     <div className="space-y-3 border-t border-terminal-border bg-terminal-raised/30 px-3 py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <p className="text-label uppercase tracking-wider text-terminal-muted">
+          <p className="text-label text-terminal-muted">
             Withdrawal {row.id.slice(0, 8)} · {row.email}
           </p>
           <p className={cn('text-sm', STATUS_TONE[row.status] ?? 'text-terminal-text')}>
@@ -226,7 +226,7 @@ function WorkRow({ row, onDone }: { row: AdminWithdrawalRow | undefined; onDone:
 
       {row.status === 'APPROVED' || row.status === 'PROCESSING' ? (
         <div className="space-y-2 rounded border border-terminal-border/60 bg-terminal-bg p-3">
-          <p className="text-label uppercase tracking-wider text-terminal-muted">Pay it</p>
+          <p className="text-label text-terminal-muted">Pay it</p>
           {destination === null ? (
             <Button
               gate={open}

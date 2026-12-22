@@ -138,7 +138,7 @@ function RecordReview({ id, onDone }: { id: string; onDone: () => void }) {
         <div className="space-y-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <p className="text-label uppercase tracking-wider text-terminal-muted">
+              <p className="text-label text-terminal-muted">
                 Verification {detail.id.slice(0, 8)} · {detail.email}
               </p>
               <p className={`text-sm ${STATUS_TONE[detail.status] ?? 'text-terminal-text'}`}>

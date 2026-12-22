@@ -2,22 +2,18 @@
 
 import { useEffect, useState } from 'react';
 import { AppShell } from '@/components/shell/app-shell';
-import { wordsFor } from '@/lib/messages';
-import { ACCOUNT_STATUS_WORDS, ACCOUNT_TYPE_WORDS } from '@/lib/server-words';
 import { useT } from '@/lib/use-locale';
 import { AccountHeader } from '@/components/account-header';
 import { FinancePanel } from '@/components/finance-panel';
 import { EmptyState, Panel, segment, segmentGroup } from '@/components/primitives';
-import { money, utcTime } from '@/lib/format';
-import { useAccounts, useOrders, usePositions } from '@/lib/queries';
+import { useAccounts, usePendingOrders, usePositions } from '@/lib/queries';
 
 /**
  * One account, in full, at an address.
  *
- * The terminal shows the same strip in its header, and it is the same component
- * — a second implementation would be a second place for equity to be wrong.
- * What this page adds is everything the strip has no room for: which accounts
- * exist, when each was opened, and the terms it trades on.
+ * What it is worth, what is holding positions open, how far it is from a margin
+ * call, and the terms and limits it trades on. The figures are the terminal's
+ * own, from the same valuation (`accountView`).
  *
  * And the balance history: the account's ledger, the same component as the
  * terminal's Finance tab. The wallet page lists the wallet's own movements;
@@ -35,7 +31,8 @@ export default function AccountPage() {
 
   const account = rows.find((row) => row.id === accountId);
   const openPositions = usePositions(accountId, false);
-  const openOrders = useOrders(accountId);
+  // Resting orders: `/orders` answers with every order there ever was.
+  const pending = usePendingOrders(accountId);
 
   return (
     <AppShell title={t('nav.account')} description={t('account.description')}>
@@ -61,34 +58,12 @@ export default function AccountPage() {
             </div>
           ) : null}
 
-          <Panel>
-            <AccountHeader
-              accountId={accountId}
-              account={account}
-              openPositions={openPositions.data?.length}
-              openOrders={openOrders.data?.length}
-            />
-          </Panel>
-
-          {account === undefined ? null : (
-            <Panel className="p-4">
-              <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <Detail label={t('account.number')} value={`#${account.number}`} />
-                <Detail
-                  label={t('account.type')}
-                  value={wordsFor(ACCOUNT_TYPE_WORDS, account.type, t)}
-                />
-                <Detail
-                  label={t('col.status')}
-                  value={wordsFor(ACCOUNT_STATUS_WORDS, account.status, t)}
-                />
-                <Detail label={t('account.currency')} value={account.currency} />
-                <Detail label={t('account.leverage')} value={`1:${String(account.leverage)}`} />
-                <Detail label={t('col.balance')} value={money(account.balance, account.currency)} />
-                <Detail label={t('account.opened')} value={utcTime(account.createdAt)} />
-              </dl>
-            </Panel>
-          )}
+          <AccountHeader
+            accountId={accountId}
+            account={account}
+            openPositions={openPositions.data?.length}
+            openOrders={pending.data?.length}
+          />
 
           {account === undefined ? null : (
             <Panel title={t('account.balanceHistory')} className="max-h-[32rem]">
@@ -98,14 +73,5 @@ export default function AccountPage() {
         </div>
       )}
     </AppShell>
-  );
-}
-
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-label uppercase tracking-wider text-terminal-muted">{label}</dt>
-      <dd className="numeric mt-0.5 truncate text-sm text-terminal-text">{value}</dd>
-    </div>
   );
 }

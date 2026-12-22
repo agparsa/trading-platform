@@ -101,9 +101,11 @@ export function Wordmark({ name, className = '' }: { name: string; className?: s
 }
 
 /**
- * The brand's stage: soft lights in the name's colours drifting behind its
- * contents (`.tp-light` in globals.css). Decoration only; still with reduced
- * motion.
+ * The brand's stage: the mark itself, as large as the side it is on and running
+ * off its edge, on the mark's own ink. It is drawn once as the page opens —
+ * the G in one stroke, then the arrow leaving it — and then it stands still.
+ * The ink is the same by day and by night, as the icon's is, so the stage
+ * carries the night colours with it (`.tp-stage` in globals.css).
  */
 export function BrandStage({
   children,
@@ -112,26 +114,51 @@ export function BrandStage({
   children: ReactNode;
   className?: string;
 }) {
-  const light = (colour: string, size: number, at: string, motion: string, opacity = 0.5) => (
-    <span
-      aria-hidden
-      className={`tp-light ${motion}`}
-      style={{
-        width: size,
-        height: size,
-        ...Object.fromEntries(at.split(';').map((pair) => pair.split(':') as [string, string])),
-        background: `radial-gradient(circle, color-mix(in srgb, var(--color-terminal-brand-${colour}) ${Math.round(opacity * 100)}%, transparent) 0%, transparent 70%)`,
-      }}
-    />
-  );
   return (
-    <div className={`relative overflow-hidden ${className}`}>
-      {light('blue', 520, 'left:-12%;top:-18%', 'tp-light-a')}
-      {light('violet', 460, 'right:-10%;top:-12%', 'tp-light-b')}
-      {light('coral', 420, 'right:2%;bottom:-20%', 'tp-light-c')}
-      {light('teal', 440, 'left:-8%;bottom:-24%', 'tp-light-b')}
-      {light('amber', 300, 'left:38%;top:30%', 'tp-light-a', 0.35)}
-      <div className="relative">{children}</div>
+    <div className={`tp-stage relative overflow-hidden ${className}`}>
+      <svg
+        aria-hidden
+        viewBox="210 170 700 700"
+        preserveAspectRatio="xMidYMid slice"
+        className="absolute inset-0 h-full w-full"
+      >
+        <defs>
+          <linearGradient id="gt-stage-g" x1="0.1" y1="0.9" x2="0.9" y2="0.1">
+            <stop offset="0" stopColor="#4F8CFF" />
+            <stop offset="0.38" stopColor="#A28BFF" />
+            <stop offset="0.72" stopColor="#FF6B6B" />
+            <stop offset="1" stopColor="#FFB84D" />
+          </linearGradient>
+        </defs>
+        <path
+          className="tp-draw"
+          pathLength={1}
+          d="M676 348 A240 240 0 1 0 752 512 L560 512"
+          fill="none"
+          stroke="url(#gt-stage-g)"
+          strokeWidth="112"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          className="tp-draw tp-draw-late"
+          pathLength={1}
+          d="M600 600 L812 300"
+          fill="none"
+          stroke="#2DD4BF"
+          strokeWidth="72"
+          strokeLinecap="round"
+        />
+        <path
+          className="tp-arrive"
+          d="M700 268 L842 258 L832 400 Z"
+          fill="#2DD4BF"
+          stroke="#2DD4BF"
+          strokeWidth="28"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <div className="tp-stage-foot relative w-full">{children}</div>
     </div>
   );
 }

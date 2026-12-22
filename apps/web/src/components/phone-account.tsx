@@ -100,10 +100,7 @@ export function PhoneAccount({
 
       {/* Trading accounts */}
       <section className="rounded-xl bg-terminal-surface p-1" aria-labelledby="more-accounts">
-        <h2
-          id="more-accounts"
-          className="px-3 pb-1 pt-2 text-label uppercase tracking-wider text-terminal-muted"
-        >
+        <h2 id="more-accounts" className="px-3 pb-1 pt-2 text-label text-terminal-muted">
           {t('more.accounts')}
         </h2>
         {accounts.isError ? (
@@ -128,7 +125,7 @@ export function PhoneAccount({
                   >
                     <span
                       className={cn(
-                        'rounded px-1.5 py-0.5 text-micro font-medium uppercase tracking-wider',
+                        'rounded px-1.5 py-0.5 text-micro font-medium',
                         row.type === 'LIVE'
                           ? 'bg-terminal-long/15 text-terminal-long'
                           : 'bg-terminal-warning/15 text-terminal-warning',
@@ -163,10 +160,7 @@ export function PhoneAccount({
       {/* The selected account's figures */}
       {selected === undefined ? null : (
         <section className="rounded-xl bg-terminal-surface p-3" aria-labelledby="more-figures">
-          <h2
-            id="more-figures"
-            className="mb-2 text-label uppercase tracking-wider text-terminal-muted"
-          >
+          <h2 id="more-figures" className="mb-2 text-label text-terminal-muted">
             {t('more.details', { number: selected.number })}
           </h2>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-caption">

@@ -306,58 +306,70 @@ summary {
 }
 
 /*
- * The sign-in stage: soft lights in the brand's colours drifting behind the
- * mark. Each is a radial gradient that fades to nothing, so they blend. They
- * move on loops of different lengths; with reduced motion they stay put.
+ * The sign-in stage: the mark drawn on its own ink. The ink does not follow the
+ * theme, so everything on it takes the night's colours, by day as well.
  */
-@keyframes tp-drift-a {
-  0%,
-  100% {
-    transform: translate(0, 0) scale(1);
-  }
-  50% {
-    transform: translate(60px, 40px) scale(1.15);
-  }
+.tp-stage {
+  --color-terminal-text: #ffffff;
+  --color-terminal-muted: #b9c0d4;
+  --color-terminal-brand-blue: #4f8cff;
+  --color-terminal-brand-coral: #ff6b6b;
+  --color-terminal-brand-amber: #ffb84d;
+  --color-terminal-brand-teal: #2dd4bf;
+  --color-terminal-brand-violet: #a28bff;
+  background: linear-gradient(150deg, #141b33, #070a14);
 }
-@keyframes tp-drift-b {
-  0%,
-  100% {
-    transform: translate(0, 0) scale(1.1);
-  }
-  50% {
-    transform: translate(-70px, 30px) scale(0.95);
-  }
+/* The words stand on the ink, not on the stroke that runs behind them. */
+.tp-stage-foot {
+  padding: 11rem 1.5rem 3rem;
+  background: linear-gradient(
+    to top,
+    #070a14 35%,
+    rgb(7 10 20 / 0.82) 58%,
+    rgb(7 10 20 / 0.35) 80%,
+    rgb(7 10 20 / 0)
+  );
 }
-.tp-light {
-  position: absolute;
-  border-radius: 9999px;
-  pointer-events: none;
-  will-change: transform;
-}
-/* On a phone the stage is short and the lights crowd it: dimmer, so the name reads. */
-@media (max-width: 1023px) {
-  .tp-light {
-    opacity: 0.5;
-    scale: 0.6;
+@keyframes tp-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
   }
 }
-.tp-light-a {
-  animation: tp-drift-a 18s ease-in-out infinite;
+@keyframes tp-arrive {
+  from {
+    opacity: 0;
+    transform: translate(-60px, 85px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
-.tp-light-b {
-  animation: tp-drift-b 23s ease-in-out infinite;
+/* A dash longer than the path: a round cap would otherwise show before it starts. */
+.tp-draw {
+  stroke-dasharray: 1 2;
+  animation: tp-draw 1.3s cubic-bezier(0.6, 0, 0.2, 1) both;
 }
-.tp-light-c {
-  animation: tp-drift-a 26s ease-in-out infinite reverse;
+.tp-draw-late {
+  animation: tp-draw 0.5s 1.1s cubic-bezier(0.3, 0, 0.2, 1) both;
+}
+.tp-arrive {
+  animation: tp-arrive 0.5s 1.1s cubic-bezier(0.3, 0, 0.2, 1) both;
 }
 
-/* The sign-in stage: the top of a phone's screen, one whole side of a wide one. */
+/* The stage's size: the top of a phone's screen, one whole side of a wide one. */
 .tp-auth-stage {
-  min-height: 40vh;
+  min-height: 34vh;
 }
 @media (min-width: 1024px) {
   .tp-auth-stage {
     min-height: 100vh;
+  }
+  .tp-stage-foot {
+    padding: 14rem 3rem 3rem;
   }
 }
 
@@ -374,19 +386,6 @@ summary {
 }
 .tp-rise {
   animation: tp-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes tp-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.7);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-.tp-pop {
-  animation: tp-pop 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both;
 }
 
 /* A refused sign-in: the message shakes once. */
@@ -426,11 +425,10 @@ summary {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tp-light-a,
-  .tp-light-b,
-  .tp-light-c,
+  .tp-draw,
+  .tp-draw-late,
+  .tp-arrive,
   .tp-rise,
-  .tp-pop,
   .tp-shake,
   .tp-run {
     animation: none;
@@ -529,6 +527,14 @@ input[type='checkbox'] {
   height: 1rem;
   flex-shrink: 0;
   cursor: pointer;
+}
+
+/* A row that runs off its end fades there, so it reads as going on. */
+.tp-fade-x {
+  mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+}
+[dir='rtl'] .tp-fade-x {
+  mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent);
 }
 
 /* On or off, as a phone draws it: a track and a knob, 36 by 20. */

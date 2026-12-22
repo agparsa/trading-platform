@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { AppShell } from '@/components/shell/app-shell';
+import { AccountSelect } from '@/components/account-select';
 import { PerformanceView } from '@/components/performance-view';
-import { useAccounts } from '@/lib/queries';
+import { ResultsBySymbol } from '@/components/results-by-symbol';
+import { ResultsCalendar } from '@/components/results-calendar';
+import { useAccounts, usePerformance, useTrades } from '@/lib/queries';
 import { useT } from '@/lib/use-locale';
 
 /**
@@ -11,37 +14,39 @@ import { useT } from '@/lib/use-locale';
  * month, from the account's closed trades — the server's figures, not the
  * browser's. See `@tp/trading-core`'s `performance.ts` for what each word
  * means here.
+ *
+ * Under them the journal: the month as a calendar, and the instruments. Those
+ * two are sums of the trades themselves, which the trader can open and check.
  */
 export default function AnalyticsPage() {
   const accounts = useAccounts();
   const t = useT();
   const rows = accounts.data ?? [];
   const [accountId, setAccountId] = useState<string | null>(null);
+  const trades = useTrades(accountId);
+  // The server's own zone: a day here is the day its reset draws.
+  const zone = usePerformance(accountId, '3M').data?.timeZone;
 
   useEffect(() => {
     if (accountId === null && rows.length > 0) setAccountId(rows[0]?.id ?? null);
   }, [accountId, rows]);
 
+  const currency = rows.find((row) => row.id === accountId)?.currency ?? 'USD';
+
   return (
     <AppShell title={t('nav.analytics')} description={t('perf.description')}>
-      {rows.length > 1 ? (
-        <div className="mb-3 flex items-center gap-2 text-caption text-terminal-muted">
-          <label htmlFor="analytics-account">{t('nav.account')}</label>
-          <select
-            id="analytics-account"
-            className="numeric tp-ctl-sm border border-terminal-border bg-terminal-bg text-terminal-text"
-            value={accountId ?? ''}
-            onChange={(event) => setAccountId(event.target.value)}
-          >
-            {rows.map((row) => (
-              <option key={row.id} value={row.id}>
-                #{row.number}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
-      <PerformanceView accountId={accountId} />
+      <div className="space-y-4">
+        <PerformanceView
+          accountId={accountId}
+          picker={<AccountSelect accounts={rows} value={accountId} onChange={setAccountId} />}
+        />
+        {(trades.data ?? []).length === 0 || zone === undefined ? null : (
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <ResultsCalendar accountId={accountId} currency={currency} timeZone={zone} />
+            <ResultsBySymbol accountId={accountId} currency={currency} />
+          </div>
+        )}
+      </div>
     </AppShell>
   );
 }

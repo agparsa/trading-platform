@@ -458,7 +458,7 @@ function PositionCard({
 function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-label uppercase tracking-wider text-terminal-muted">{label}</dt>
+      <dt className="text-label text-terminal-muted">{label}</dt>
       <dd className="numeric truncate text-caption text-terminal-text">{value}</dd>
     </div>
   );

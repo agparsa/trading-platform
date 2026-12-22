@@ -106,7 +106,7 @@ export function ReportsPanel() {
           Ask for a report
         </div>
         <div className="flex flex-wrap items-end gap-3 p-3">
-          <label className="flex flex-col gap-1 text-label uppercase tracking-wider text-terminal-muted">
+          <label className="flex flex-col gap-1 text-label text-terminal-muted">
             Report
             <select
               value={chosen?.kind ?? ''}
@@ -120,7 +120,7 @@ export function ReportsPanel() {
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-label uppercase tracking-wider text-terminal-muted">
+          <label className="flex flex-col gap-1 text-label text-terminal-muted">
             From
             <input
               type="date"
@@ -129,7 +129,7 @@ export function ReportsPanel() {
               className="tp-ctl-sm border border-terminal-border bg-terminal-raised text-terminal-text"
             />
           </label>
-          <label className="flex flex-col gap-1 text-label uppercase tracking-wider text-terminal-muted">
+          <label className="flex flex-col gap-1 text-label text-terminal-muted">
             To
             <input
               type="date"

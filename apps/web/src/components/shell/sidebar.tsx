@@ -72,7 +72,7 @@ export function Sidebar({
         {groups.map((group, index) => (
           <div key={group.titleKey ?? group.title ?? index}>
             {group.title === undefined && group.titleKey === undefined ? null : (
-              <p className="mb-1.5 px-2 text-micro font-medium uppercase tracking-wider text-terminal-muted">
+              <p className="mb-1.5 px-2 text-micro font-medium text-terminal-muted">
                 {group.titleKey === undefined ? group.title : t(group.titleKey)}
               </p>
             )}

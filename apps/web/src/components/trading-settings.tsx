@@ -207,9 +207,7 @@ function Toggle({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-0.5 block text-label uppercase tracking-wider text-terminal-muted">
-        {label}
-      </span>
+      <span className="mb-0.5 block text-label text-terminal-muted">{label}</span>
       {children}
     </label>
   );

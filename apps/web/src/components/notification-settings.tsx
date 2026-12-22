@@ -64,7 +64,7 @@ export function NotificationSettings() {
       ) : (
         <table className="w-full border-collapse text-xs" data-testid="notification-settings">
           <thead>
-            <tr className="text-start text-label uppercase tracking-wider text-terminal-muted">
+            <tr className="text-start text-label text-terminal-muted">
               <th className="py-1 pe-2 font-medium">About</th>
               <th className="px-2 py-1 text-center font-medium">Shown</th>
               <th className="py-1 ps-2 text-center font-medium">Email</th>

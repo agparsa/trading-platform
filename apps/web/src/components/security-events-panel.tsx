@@ -84,7 +84,7 @@ export function SecurityEventsPanel() {
         <ul className="divide-y divide-terminal-border">
           {rows.map((row) => (
             <li key={row.id} className="flex items-start gap-3 py-2 text-caption">
-              <span className="w-32 shrink-0 tabular-nums text-terminal-muted">
+              <span className="numeric w-32 shrink-0 whitespace-nowrap text-terminal-muted">
                 {utcTime(row.at)}
               </span>
               <span className={cn('w-16 shrink-0 font-medium', SEVERITY_TONE[row.severity])}>

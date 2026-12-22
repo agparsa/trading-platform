@@ -273,7 +273,7 @@ function Preview({
         <span className="text-sm font-semibold" style={{ color: text }}>
           {name.trim() === '' ? 'Trading Platform' : name.trim()}
         </span>
-        <span className="ms-auto text-label uppercase tracking-wider" style={{ color: muted }}>
+        <span className="ms-auto text-label" style={{ color: muted }}>
           {theme}
         </span>
       </div>

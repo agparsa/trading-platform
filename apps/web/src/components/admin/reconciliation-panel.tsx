@@ -156,7 +156,7 @@ function Findings() {
                   </td>
                   <td
                     className={cn(
-                      'px-2 py-1.5 text-label uppercase tracking-wider',
+                      'px-2 py-1.5 text-label',
                       CLOSING.has(row.status) ? 'text-terminal-muted' : 'text-terminal-warning',
                     )}
                   >
@@ -267,7 +267,7 @@ function Runs() {
                 </td>
                 <td
                   className={cn(
-                    'px-2 py-1.5 text-label uppercase tracking-wider',
+                    'px-2 py-1.5 text-label',
                     run.status === 'FAILED'
                       ? 'text-terminal-short'
                       : run.status === 'RUNNING'

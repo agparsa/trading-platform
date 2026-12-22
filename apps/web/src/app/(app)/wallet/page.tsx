@@ -77,7 +77,7 @@ export default function WalletPage() {
       {wallets.isLoading ? (
         <EmptyState>{t('common.loading')}</EmptyState>
       ) : rows.length === 0 ? (
-        <div className="space-y-4">
+        <div className="mx-auto max-w-2xl space-y-4">
           <EmptyState>{t('wallet.none')}</EmptyState>
           <DepositForm
             providers={providers.data?.providers ?? []}
@@ -109,7 +109,7 @@ export default function WalletPage() {
           {wallet === undefined ? null : (
             <>
               <Panel className="p-4">
-                <p className="text-label uppercase tracking-wider text-terminal-muted">
+                <p className="text-label text-terminal-muted">
                   {t('wallet.ofCurrency', { currency: wallet.currency })}
                 </p>
                 <p className="numeric mt-1 text-2xl text-terminal-text">
@@ -161,7 +161,7 @@ export default function WalletPage() {
               <Panel className="overflow-auto">
                 <table className="w-full text-caption">
                   <thead>
-                    <tr className="text-start text-label uppercase tracking-wider text-terminal-muted">
+                    <tr className="text-start text-label text-terminal-muted">
                       <th className="px-3 py-2">{t('wallet.col.when')}</th>
                       <th className="px-3 py-2">{t('wallet.col.what')}</th>
                       <th className="px-3 py-2 text-end">{t('col.amount')}</th>
@@ -478,7 +478,7 @@ function PaymentHistory({ payments }: { payments: readonly PaymentRow[] }) {
       <Panel className="overflow-auto">
         <table className="w-full text-caption">
           <thead>
-            <tr className="text-start text-label uppercase tracking-wider text-terminal-muted">
+            <tr className="text-start text-label text-terminal-muted">
               <th className="px-3 py-2">{t('wallet.col.started')}</th>
               <th className="px-3 py-2">{t('wallet.how')}</th>
               <th className="px-3 py-2 text-end">{t('col.amount')}</th>
@@ -648,11 +648,16 @@ function WithdrawSection({
         <p className="text-label leading-relaxed text-terminal-muted">{t('wallet.withdrawNote')}</p>
       </Panel>
 
-      {withdrawals.length === 0 ? null : (
-        <Panel className="overflow-auto lg:col-span-2">
+      {/* Beside the form either way: what was asked for, or that nothing has been. */}
+      {withdrawals.length === 0 ? (
+        <Panel title={t('wallet.requests')}>
+          <EmptyState art="history">{t('wallet.noRequests')}</EmptyState>
+        </Panel>
+      ) : (
+        <Panel title={t('wallet.requests')}>
           <table className="w-full text-caption">
             <thead>
-              <tr className="text-start text-label uppercase tracking-wider text-terminal-muted">
+              <tr className="text-start text-label text-terminal-muted">
                 <th className="px-3 py-2">{t('wallet.col.requested')}</th>
                 <th className="px-3 py-2 text-end">{t('col.amount')}</th>
                 <th className="px-3 py-2">{t('wallet.col.to')}</th>

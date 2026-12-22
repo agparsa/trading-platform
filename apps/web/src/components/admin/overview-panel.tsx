@@ -1,10 +1,10 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { feedTrouble } from '@/lib/feed-trouble';
 import { isTradingHalted } from '@tp/shared-types';
 import { cn } from '@tp/ui';
-import { Stat } from '@/components/primitives';
 import {
   useMarketData,
   useRaisedAlerts,
@@ -38,13 +38,13 @@ export function OverviewPanel() {
   const halted = isTradingHalted(data.trading);
 
   return (
-    <div className="flex flex-col gap-4 p-3">
+    <div className="flex flex-col gap-4 p-4">
       {trouble.map((source) => (
         <Link
           key={source.name}
           href="/admin/market-data"
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded border border-terminal-short/50 bg-terminal-short/10 px-3 py-2 text-caption text-terminal-text transition-colors hover:bg-terminal-short/15"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-terminal-short/50 bg-terminal-short/10 px-3 py-2 text-caption text-terminal-text transition-colors hover:bg-terminal-short/15"
           data-testid="overview-feed-trouble"
         >
           <span>
@@ -60,7 +60,7 @@ export function OverviewPanel() {
       {(alerts.data?.open ?? 0) === 0 ? null : (
         <Link
           href="/admin/alerts"
-          className="flex items-center justify-between gap-3 rounded border border-terminal-warning/50 bg-terminal-warning/10 px-3 py-2 text-caption text-terminal-text transition-colors hover:bg-terminal-warning/15"
+          className="flex items-center justify-between gap-3 rounded-lg border border-terminal-warning/50 bg-terminal-warning/10 px-3 py-2 text-caption text-terminal-text transition-colors hover:bg-terminal-warning/15"
           data-testid="overview-alerts"
         >
           <span>
@@ -77,17 +77,17 @@ export function OverviewPanel() {
       */}
       <section
         className={cn(
-          'flex flex-wrap items-center justify-between gap-3 rounded border px-3 py-2',
+          'flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3',
           halted
             ? 'border-terminal-short/50 bg-terminal-short/10'
             : 'border-terminal-border bg-terminal-raised/30',
         )}
       >
         <div>
-          <p className="text-label uppercase tracking-wider text-terminal-muted">Trading</p>
+          <p className="text-label text-terminal-muted">Trading</p>
           <p
             className={cn(
-              'mt-0.5 text-sm font-medium',
+              'mt-0.5 text-lg font-semibold',
               halted ? 'text-terminal-short' : 'text-terminal-long',
             )}
           >
@@ -109,34 +109,42 @@ export function OverviewPanel() {
       </section>
       <ErrorLine error={halt.error} />
 
-      <section className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
-        <Stat label="Accounts" value={String(data.accounts.total)} />
-        <Stat label="Active" value={String(data.accounts.active)} />
-        <Stat label="Holding positions" value={String(data.accounts.withOpenPositions)} />
-        <Stat label="Open positions" value={String(data.positions.open)} />
-        <Stat label="Resting orders" value={String(data.orders.resting)} />
-
-        <Stat label="Orders, last hour" value={String(data.orders.lastHour)} />
-        <Stat
-          label="Rejected, last hour"
-          value={String(data.orders.rejectedLastHour)}
-          tone={data.orders.rejectedLastHour > 0 ? 'text-terminal-warning' : undefined}
-        />
-        <Stat label="Risk events, 24h" value={String(data.risk.eventsLastDay)} />
-        <Stat
-          label="Critical, 24h"
-          value={String(data.risk.criticalLastDay)}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <Group title="Accounts" href="/admin/accounts" main={String(data.accounts.total)}>
+          <Line label="Active" value={data.accounts.active} />
+          <Line label="Holding positions" value={data.accounts.withOpenPositions} />
+        </Group>
+        <Group title="Open positions" href="/admin/book" main={String(data.positions.open)}>
+          <Line label="Resting orders" value={data.orders.resting} />
+        </Group>
+        <Group title="Orders, last hour" href="/admin/book" main={String(data.orders.lastHour)}>
+          <Line
+            label="Rejected"
+            value={data.orders.rejectedLastHour}
+            tone={data.orders.rejectedLastHour > 0 ? 'text-terminal-warning' : undefined}
+          />
+        </Group>
+        <Group
+          title="Risk events, 24h"
+          href="/admin/risk"
+          main={String(data.risk.eventsLastDay)}
           tone={data.risk.criticalLastDay > 0 ? 'text-terminal-short' : undefined}
-        />
-        <Stat
-          label="Integrity signals"
-          value={String(data.integrity.open)}
-          tone={data.integrity.open > 0 ? 'text-terminal-warning' : undefined}
-          title={Object.entries(data.integrity.bySeverity)
-            .map(([severity, count]) => `${severity}: ${count}`)
-            .join(' · ')}
-        />
-      </section>
+        >
+          <Line
+            label="Critical"
+            value={data.risk.criticalLastDay}
+            tone={data.risk.criticalLastDay > 0 ? 'text-terminal-short' : undefined}
+          />
+          <Line
+            label="Integrity signals"
+            value={data.integrity.open}
+            tone={data.integrity.open > 0 ? 'text-terminal-warning' : undefined}
+            title={Object.entries(data.integrity.bySeverity)
+              .map(([severity, count]) => `${severity}: ${count}`)
+              .join(', ')}
+          />
+        </Group>
+      </div>
 
       {/*
         The money, by currency and never summed across them. A firm holding
@@ -145,9 +153,7 @@ export function OverviewPanel() {
       */}
       {data.money.byCurrency.length === 0 ? null : (
         <section className="space-y-2">
-          <p className="text-label uppercase tracking-wider text-terminal-muted">
-            Money · last 24 hours
-          </p>
+          <p className="text-label text-terminal-muted">Money · last 24 hours</p>
           <Table>
             <Head
               columns={[
@@ -197,6 +203,56 @@ export function OverviewPanel() {
           ? ''
           : `, last run ${utcTime(data.reconciliation.lastRunAt)} UTC`}
       </p>
+    </div>
+  );
+}
+
+/** One question, its answer large, and what to read beside it. */
+function Group({
+  title,
+  href,
+  main,
+  tone,
+  children,
+}: {
+  title: string;
+  href: string;
+  main: string;
+  tone?: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <section className="flex flex-col rounded-lg border border-terminal-border p-4">
+      <h2 className="text-caption text-terminal-muted">
+        <Link href={href} className="hover:text-terminal-accent hover:underline">
+          {title}
+        </Link>
+      </h2>
+      <p className={cn('numeric mt-1 text-3xl font-semibold', tone ?? 'text-terminal-text')}>
+        {main}
+      </p>
+      <dl className="mt-3 space-y-1.5 border-t border-terminal-border pt-3 text-caption">
+        {children}
+      </dl>
+    </section>
+  );
+}
+
+function Line({
+  label,
+  value,
+  tone,
+  title,
+}: {
+  label: string;
+  value: number;
+  tone?: string | undefined;
+  title?: string;
+}) {
+  return (
+    <div className="flex justify-between gap-3" title={title}>
+      <dt className="text-terminal-muted">{label}</dt>
+      <dd className={cn('numeric font-semibold', tone ?? 'text-terminal-text')}>{value}</dd>
     </div>
   );
 }

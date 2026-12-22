@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { cn } from '@tp/ui';
+import { SymbolMark } from '@/components/instrument-icon';
 import { AppShell } from '@/components/shell/app-shell';
 import { EquityChart } from '@/components/dashboard/equity-chart';
 import { SideBadge, segment, segmentGroup } from '@/components/primitives';
@@ -57,7 +58,6 @@ export default function DashboardPage() {
 
   return (
     <AppShell
-      wide
       title={name === '' ? t('dash.title') : t('dash.hello', { name })}
       description={t('dash.lead')}
     >
@@ -136,7 +136,7 @@ function AccountPicker({
         >
           <span
             className={cn(
-              'rounded px-1 text-micro font-medium uppercase',
+              'rounded px-1 text-micro font-medium',
               row.type === 'LIVE'
                 ? 'bg-terminal-long/15 text-terminal-long'
                 : 'bg-terminal-warning/15 text-terminal-warning',
@@ -164,28 +164,34 @@ function Figures({
   const currency = state?.currency ?? account?.currency ?? 'USD';
   return (
     <section aria-label={t('dash.figures')}>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Card
-          label={t('account.balance')}
-          value={money(state?.balance ?? account?.balance, currency)}
-          strong
-        />
-        <Card label={t('account.equity')} value={money(state?.equity, currency)} strong />
-        <Card
-          label={t('account.floating')}
-          value={signedMoney(state?.floatingPnl, currency)}
-          tone={toneClass[toneOf(state?.floatingPnl)]}
-        />
-        <Card
-          label={t('dash.today')}
-          value={signedMoney(state?.realizedPnlToday, currency)}
-          tone={toneClass[toneOf(state?.realizedPnlToday)]}
-        />
-        <Card label={t('account.freeMargin')} value={money(state?.freeMargin, currency)} />
-        <Card
-          label={t('account.marginLevel')}
-          value={state?.marginLevel == null ? '—' : percent(state.marginLevel)}
-        />
+      <div className="grid items-center gap-x-8 gap-y-5 rounded-xl border border-terminal-border bg-terminal-surface p-5 lg:grid-cols-[auto_minmax(0,1fr)]">
+        <div>
+          <p className="text-caption text-terminal-muted">{t('account.equity')}</p>
+          <p className="numeric text-4xl font-semibold leading-tight text-terminal-text" dir="ltr">
+            {money(state?.equity, currency)}
+          </p>
+        </div>
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-3 xl:grid-cols-5">
+          <Worth
+            label={t('account.balance')}
+            value={money(state?.balance ?? account?.balance, currency)}
+          />
+          <Worth
+            label={t('account.floating')}
+            value={signedMoney(state?.floatingPnl, currency)}
+            tone={toneClass[toneOf(state?.floatingPnl)]}
+          />
+          <Worth
+            label={t('dash.today')}
+            value={signedMoney(state?.realizedPnlToday, currency)}
+            tone={toneClass[toneOf(state?.realizedPnlToday)]}
+          />
+          <Worth label={t('account.freeMargin')} value={money(state?.freeMargin, currency)} />
+          <Worth
+            label={t('account.marginLevel')}
+            value={state?.marginLevel == null ? '—' : percent(state.marginLevel)}
+          />
+        </dl>
       </div>
       <p className="mt-2 text-micro text-terminal-muted">
         {failed
@@ -204,30 +210,19 @@ function Figures({
   );
 }
 
-function Card({
-  label,
-  value,
-  tone,
-  strong = false,
-}: {
-  label: string;
-  value: string;
-  tone?: string;
-  strong?: boolean;
-}) {
+function Worth({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="rounded-xl border border-terminal-border bg-terminal-surface p-3">
-      <p className="text-caption text-terminal-muted">{label}</p>
-      <p
+    <div className="min-w-0">
+      <dt className="text-caption text-terminal-muted">{label}</dt>
+      <dd
         className={cn(
-          'numeric mt-1 truncate',
-          strong ? 'text-lg font-semibold' : 'text-base',
+          'numeric mt-0.5 truncate text-base font-semibold',
           tone ?? 'text-terminal-text',
         )}
         dir="ltr"
       >
         {value}
-      </p>
+      </dd>
     </div>
   );
 }
@@ -410,8 +405,8 @@ function OpenPositions({
             <tbody>
               {positions.map((row) => (
                 <tr key={row.positionId} className="border-t border-terminal-border/60">
-                  <td className="px-4 py-2 text-terminal-text" dir="ltr">
-                    {row.symbol}
+                  <td className="px-4 py-2">
+                    <SymbolMark code={row.symbol} size={18} />
                   </td>
                   <td className="px-2 py-2">
                     <SideBadge side={row.side} />
@@ -565,8 +560,8 @@ function RecentTrades({ accountId, currency }: { accountId: string | null; curre
             <tbody>
               {recent.map((trade) => (
                 <tr key={trade.id} className="border-t border-terminal-border/60">
-                  <td className="px-4 py-2 text-terminal-text" dir="ltr">
-                    {trade.symbol}
+                  <td className="px-4 py-2">
+                    <SymbolMark code={trade.symbol} size={18} />
                   </td>
                   <td className="px-2 py-2">
                     <SideBadge side={trade.side} />

@@ -65,7 +65,7 @@ export function LogsPanel({ accountId }: { accountId: string | null }) {
       />
       <table className="w-full border-collapse text-xs" data-testid="order-log">
         <thead className="sticky top-0 z-10 bg-terminal-surface">
-          <tr className="text-start text-label uppercase tracking-wider text-terminal-muted">
+          <tr className="text-start text-label text-terminal-muted">
             <th className="py-1.5 ps-3 pe-2 font-medium">{t('col.timeUtc')}</th>
             <th className="px-2 py-1.5 font-medium">{t('col.order')}</th>
             <th className="px-2 py-1.5 font-medium">{t('col.event')}</th>

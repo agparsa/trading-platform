@@ -94,7 +94,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             <Logo size={32} />
             <span className="leading-tight">
               <Wordmark name={PRODUCT_NAME} className="block text-base" />
-              <span className="block text-label font-semibold uppercase text-terminal-warning">
+              <span className="block text-label font-semibold text-terminal-warning">
                 Administration
               </span>
             </span>

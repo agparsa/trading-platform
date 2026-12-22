@@ -13,12 +13,15 @@ export function Panel({
   children,
   className,
   bodyClassName,
+  page = false,
 }: {
   title?: React.ReactNode;
   actions?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   bodyClassName?: string;
+  /** On a page of its own rather than in the terminal: the header has the page's margins. */
+  page?: boolean;
 }) {
   /**
    * Spacing between children belongs to the body, which is what holds them.
@@ -37,7 +40,12 @@ export function Panel({
       )}
     >
       {title === undefined ? null : (
-        <header className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-terminal-border px-3 py-1.5">
+        <header
+          className={cn(
+            'flex shrink-0 items-center justify-between gap-2 border-b border-terminal-border py-1.5',
+            page ? 'min-h-12 px-4' : 'min-h-10 px-3',
+          )}
+        >
           <h2 className="text-body font-semibold text-terminal-text">{title}</h2>
           {actions}
         </header>
@@ -206,7 +214,8 @@ export function segment(on: boolean): string {
   return cn(
     'tp-ctl-sm font-medium transition-colors duration-150',
     on
-      ? 'bg-terminal-surface text-terminal-text shadow-sm'
+      ? // The chosen one is the lighter by day and by night: it is raised.
+        'bg-terminal-border text-terminal-text shadow-sm light:bg-terminal-surface'
       : 'text-terminal-muted hover:text-terminal-text',
   );
 }

@@ -483,7 +483,7 @@ function SideButton({
       )}
     >
       <span className="numeric block text-sm">{price ?? '—'}</span>
-      <span className="block text-label uppercase tracking-wider">{label}</span>
+      <span className="block text-label">{label}</span>
     </button>
   );
 }

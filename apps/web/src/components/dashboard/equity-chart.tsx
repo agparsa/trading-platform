@@ -111,8 +111,8 @@ export function EquityChart({ accountId }: { accountId: string | null }) {
             >
               <defs>
                 <linearGradient id="dash-eq-fill" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor="currentColor" stopOpacity="0.25" />
-                  <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+                  <stop offset="0%" stopColor="var(--color-terminal-accent)" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="var(--color-terminal-accent)" stopOpacity="0" />
                 </linearGradient>
               </defs>
               <g className="text-terminal-accent">

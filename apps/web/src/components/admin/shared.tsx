@@ -173,7 +173,7 @@ export function Head({
 }) {
   return (
     <thead className="sticky top-0 z-10 bg-terminal-surface">
-      <tr className="text-start text-label uppercase tracking-wider text-terminal-muted">
+      <tr className="text-start text-label text-terminal-muted">
         {columns.map((column) => {
           const label = typeof column === 'string' ? column : column.label;
           const right = typeof column === 'string' ? false : column.right === true;

@@ -58,9 +58,7 @@ export function NotificationBell() {
       {!open ? null : (
         <div className="tp-menu-in tp-float absolute end-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-terminal-border bg-terminal-surface">
           <div className="flex items-center justify-between border-b border-terminal-border px-3 py-1.5">
-            <span className="text-label uppercase tracking-wider text-terminal-muted">
-              {t('bell.title')}
-            </span>
+            <span className="text-label text-terminal-muted">{t('bell.title')}</span>
             <Button
               variant="ghost"
               size="sm"

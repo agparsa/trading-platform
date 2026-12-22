@@ -178,9 +178,7 @@ function PaymentRows({
       {expanded ? (
         <tr className="border-t border-terminal-border/30 bg-terminal-raised/30">
           <td colSpan={7} className="px-3 py-2">
-            <p className="text-label uppercase tracking-wider text-terminal-muted">
-              Reference {row.id}
-            </p>
+            <p className="text-label text-terminal-muted">Reference {row.id}</p>
             {events.isLoading ? (
               <Loading />
             ) : (events.data?.events ?? []).length === 0 ? (

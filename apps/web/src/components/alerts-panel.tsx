@@ -94,7 +94,7 @@ export function AlertsPanel({
   return (
     <div className="flex h-full flex-col gap-3" data-testid="alerts-panel">
       <form onSubmit={submit} className="flex flex-wrap items-end gap-2 px-3 pt-2">
-        <label className="flex flex-col gap-1 text-label uppercase tracking-wider text-terminal-muted">
+        <label className="flex flex-col gap-1 text-label text-terminal-muted">
           {t('alerts.instrument')}
           <select
             className={inputClass}
@@ -109,7 +109,7 @@ export function AlertsPanel({
           </select>
         </label>
 
-        <label className="flex flex-col gap-1 text-label uppercase tracking-wider text-terminal-muted">
+        <label className="flex flex-col gap-1 text-label text-terminal-muted">
           {t('alerts.when')}
           <select
             className={wordInputClass}
@@ -121,7 +121,7 @@ export function AlertsPanel({
           </select>
         </label>
 
-        <label className="flex flex-col gap-1 text-label uppercase tracking-wider text-terminal-muted">
+        <label className="flex flex-col gap-1 text-label text-terminal-muted">
           {t('col.level')}
           <input
             className={cn(inputClass, 'w-32 text-end tabular-nums')}
@@ -132,7 +132,7 @@ export function AlertsPanel({
           />
         </label>
 
-        <label className="flex flex-1 flex-col gap-1 text-label uppercase tracking-wider text-terminal-muted">
+        <label className="flex flex-1 flex-col gap-1 text-label text-terminal-muted">
           {t('col.note')}
           <input
             className={wordInputClass}
@@ -160,7 +160,7 @@ export function AlertsPanel({
         ) : (
           <table className="w-full min-w-[44rem] border-collapse text-xs">
             <thead className="sticky top-0 z-10 bg-terminal-surface">
-              <tr className="text-start text-label uppercase tracking-wider text-terminal-muted">
+              <tr className="text-start text-label text-terminal-muted">
                 <th className="px-3 py-1.5 font-medium">{t('col.symbol')}</th>
                 <th className="px-2 py-1.5 font-medium">{t('col.condition')}</th>
                 <th className="px-2 py-1.5 text-end font-medium">{t('col.level')}</th>
@@ -186,9 +186,7 @@ export function AlertsPanel({
                     <td className="px-3 py-1.5 font-medium">{row.symbol}</td>
                     <td className="px-2 py-1.5">
                       {row.condition === 'ABOVE' ? t('alerts.risesTo') : t('alerts.fallsTo')}
-                      <span className="ms-1 text-label uppercase text-terminal-muted">
-                        {row.source}
-                      </span>
+                      <span className="ms-1 text-label text-terminal-muted">{row.source}</span>
                     </td>
                     <td className="px-2 py-1.5 text-end tabular-nums">
                       {formatPrice(row.price, digits(row.symbol))}

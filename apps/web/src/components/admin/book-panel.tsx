@@ -368,7 +368,7 @@ function OrderHistory({ orderId, onClose }: { orderId: string; onClose: () => vo
   return (
     <div className="border-t border-terminal-border px-3 py-3" data-testid="order-history">
       <div className="flex items-center justify-between">
-        <p className="text-label uppercase tracking-wider text-terminal-muted">Order history</p>
+        <p className="text-label text-terminal-muted">Order history</p>
         <Button variant="ghost" onClick={onClose}>
           Close
         </Button>

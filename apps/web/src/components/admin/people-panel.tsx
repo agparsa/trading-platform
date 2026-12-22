@@ -117,7 +117,7 @@ export function PeoplePanel({
                   <StatusPill status={user.isActive ? 'ACTIVE' : 'SUSPENDED'} />
                   {user.lockedUntil === null ? null : (
                     <span
-                      className="ms-1 text-micro uppercase text-terminal-warning"
+                      className="ms-1 text-micro text-terminal-warning"
                       title={`Locked out until ${utcTime(user.lockedUntil)} UTC after ${user.failedLoginAttempts} failed attempts`}
                     >
                       locked
@@ -189,9 +189,7 @@ export function UserDetail({ userId }: { userId: string }) {
 
   return (
     <div className="border-t border-terminal-border bg-terminal-bg px-3 py-3">
-      <p className="mb-2 text-label uppercase tracking-wider text-terminal-muted">
-        {data.email} — accounts
-      </p>
+      <p className="mb-2 text-label text-terminal-muted">{data.email} — accounts</p>
       {data.accounts.length === 0 ? (
         <p className="text-caption text-terminal-muted">No accounts.</p>
       ) : (
@@ -235,9 +233,7 @@ export function UserDetail({ userId }: { userId: string }) {
         </Table>
       )}
 
-      <p className="mb-2 mt-4 text-label uppercase tracking-wider text-terminal-muted">
-        Live sessions
-      </p>
+      <p className="mb-2 mt-4 text-label text-terminal-muted">Live sessions</p>
       {data.sessions.length === 0 ? (
         <p className="text-caption text-terminal-muted">Nobody is signed in.</p>
       ) : (
@@ -296,7 +292,7 @@ function DevicesSection({ userId, email }: { userId: string; email: string }) {
 
   return (
     <>
-      <p className="mb-2 mt-4 text-label uppercase tracking-wider text-terminal-muted">Devices</p>
+      <p className="mb-2 mt-4 text-label text-terminal-muted">Devices</p>
       {devices.isLoading ? (
         <Loading />
       ) : devices.error !== null ? (

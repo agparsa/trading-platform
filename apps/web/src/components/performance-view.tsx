@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { cn } from '@tp/ui';
 import { signedMoney, toneClass, toneOf } from '@/lib/format';
 import { usePerformance, type PerformanceRow } from '@/lib/queries';
@@ -27,10 +27,10 @@ function share(part: number, whole: number): string {
 function Figure({ label, value, tone }: { label: string; value: string; tone?: string | null }) {
   return (
     <div>
-      <div className="text-label uppercase tracking-wider text-terminal-muted">{label}</div>
+      <div className="text-caption text-terminal-muted">{label}</div>
       <div
         className={cn(
-          'numeric text-base text-terminal-text',
+          'numeric mt-0.5 text-lg font-semibold text-terminal-text',
           tone ? toneClass[toneOf(tone)] : null,
         )}
       >
@@ -53,12 +53,14 @@ function Split({
 }) {
   const t = useT();
   return (
-    <div className="space-y-1">
-      <div className="flex justify-between text-caption text-terminal-muted">
+    <div className="space-y-1.5">
+      <div className="flex justify-between gap-3 text-caption text-terminal-muted">
         <span>{t(label, { total, profitable, losing })}</span>
-        <span className="numeric">{t('perf.won', { share: share(profitable, total) })}</span>
+        <span className="numeric font-semibold text-terminal-text">
+          {t('perf.won', { share: share(profitable, total) })}
+        </span>
       </div>
-      <div className="flex h-1.5 overflow-hidden rounded bg-terminal-raised" aria-hidden>
+      <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-terminal-raised" aria-hidden>
         <div className="bg-terminal-long" style={{ width: share(profitable, total) }} />
         <div className="bg-terminal-short" style={{ width: share(losing, total) }} />
       </div>
@@ -73,27 +75,37 @@ function Split({
  * trade, a return with no balance to measure it against — is a dash with
  * the reason, never a zero.
  */
-export function PerformanceView({ accountId }: { accountId: string | null }) {
+export function PerformanceView({
+  accountId,
+  picker,
+}: {
+  accountId: string | null;
+  /** The account to show, chosen beside the period. */
+  picker?: ReactNode;
+}) {
   const [period, setPeriod] = useState<PerformanceRow['period']>('3M');
   const result = usePerformance(accountId, period);
   const data = result.data;
   const t = useT();
 
   return (
-    <div className="space-y-3" data-testid="performance">
-      <div role="radiogroup" aria-label={t('perf.period')} className={segmentGroup}>
-        {PERIODS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            role="radio"
-            aria-checked={period === option.id}
-            onClick={() => setPeriod(option.id)}
-            className={segment(period === option.id)}
-          >
-            {t(option.label)}
-          </button>
-        ))}
+    <div className="space-y-4" data-testid="performance">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="radiogroup" aria-label={t('perf.period')} className={segmentGroup}>
+          {PERIODS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={period === option.id}
+              onClick={() => setPeriod(option.id)}
+              className={segment(period === option.id)}
+            >
+              {t(option.label)}
+            </button>
+          ))}
+        </div>
+        {picker}
       </div>
 
       {accountId === null ? (
@@ -103,96 +115,167 @@ export function PerformanceView({ accountId }: { accountId: string | null }) {
       ) : data === undefined ? (
         <EmptyState>{t('perf.loading')}</EmptyState>
       ) : data.trades.total === 0 ? (
-        <EmptyState art="positions">{t('perf.empty')}</EmptyState>
+        <Panel>
+          <EmptyState art="positions">{t('perf.empty')}</EmptyState>
+        </Panel>
       ) : (
         <>
-          <Panel className="grid grid-cols-2 gap-4 p-4 md:grid-cols-4">
-            <Figure
-              label={t('perf.netResult')}
-              value={signedMoney(data.netPnl, data.currency)}
-              tone={data.netPnl}
-            />
-            <Figure
-              label={t('perf.return')}
-              value={percent(data.returnPercent)}
-              tone={data.returnPercent}
-            />
-            <Figure label={t('perf.trades')} value={String(data.trades.total)} />
-            <Figure label={t('perf.profitFactor')} value={data.profitFactor ?? '—'} />
-            <Figure
-              label={t('perf.averageWin')}
-              value={data.averageWin === null ? '—' : signedMoney(data.averageWin, data.currency)}
-              tone={data.averageWin}
-            />
-            <Figure
-              label={t('perf.averageLoss')}
-              value={data.averageLoss === null ? '—' : signedMoney(data.averageLoss, data.currency)}
-              tone={data.averageLoss}
-            />
-            <Figure
-              label={t('perf.grossProfit')}
-              value={signedMoney(data.grossProfit, data.currency)}
-              tone={data.grossProfit}
-            />
-            <Figure
-              label={t('perf.grossLoss')}
-              value={signedMoney(data.grossLoss, data.currency)}
-              tone={data.grossLoss}
-            />
+          <Panel>
+            <div className="grid gap-x-8 gap-y-6 p-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+              <div>
+                <p className="text-caption text-terminal-muted">{t('perf.netResult')}</p>
+                <p
+                  className={cn(
+                    'numeric text-4xl font-semibold leading-tight',
+                    toneClass[toneOf(data.netPnl)],
+                  )}
+                >
+                  {signedMoney(data.netPnl, data.currency)}
+                </p>
+                <Balance profit={data.grossProfit} loss={data.grossLoss} currency={data.currency} />
+              </div>
+              <div className="grid grid-cols-2 content-center gap-x-6 gap-y-5 sm:grid-cols-3">
+                <Figure label={t('perf.trades')} value={String(data.trades.total)} />
+                <Figure
+                  label={t('dash.perf.winRate')}
+                  value={share(
+                    data.trades.buys.profitable + data.trades.sells.profitable,
+                    data.trades.total,
+                  )}
+                />
+                <Figure
+                  label={t('perf.averageWin')}
+                  value={
+                    data.averageWin === null ? '—' : signedMoney(data.averageWin, data.currency)
+                  }
+                  tone={data.averageWin}
+                />
+                <Figure
+                  label={t('perf.averageLoss')}
+                  value={
+                    data.averageLoss === null ? '—' : signedMoney(data.averageLoss, data.currency)
+                  }
+                  tone={data.averageLoss}
+                />
+                <Figure label={t('perf.profitFactor')} value={data.profitFactor ?? '—'} />
+                <Figure
+                  label={t('perf.return')}
+                  value={percent(data.returnPercent)}
+                  tone={data.returnPercent}
+                />
+              </div>
+            </div>
+            {data.returnPercent === null || data.profitFactor === null ? (
+              <p className="border-t border-terminal-border px-5 py-2.5 text-caption text-terminal-muted">
+                {data.returnPercent === null ? `${t('perf.noReturn')} ` : ''}
+                {data.profitFactor === null ? t('perf.noProfitFactor') : ''}
+              </p>
+            ) : null}
           </Panel>
-          {data.returnPercent === null || data.profitFactor === null ? (
-            <p className="text-caption text-terminal-muted">
-              {data.returnPercent === null ? `${t('perf.noReturn')} ` : ''}
-              {data.profitFactor === null ? t('perf.noProfitFactor') : ''}
-            </p>
-          ) : null}
 
-          <Panel className="space-y-3 p-4">
-            <h2 className="text-label uppercase tracking-wider text-terminal-muted">
-              {t('perf.bySide')}
-            </h2>
-            <Split label="perf.split.buys" {...data.trades.buys} />
-            <Split label="perf.split.sells" {...data.trades.sells} />
-            <h2 className="pt-2 text-label uppercase tracking-wider text-terminal-muted">
-              {t('perf.byDay', { zone: data.timeZone })}
-            </h2>
-            <Split label="perf.split.days" {...data.days} />
-          </Panel>
-
-          <Panel className="p-4">
-            <h2 className="mb-2 text-label uppercase tracking-wider text-terminal-muted">
-              {t('perf.byMonth')}
-            </h2>
-            <table className="w-full border-collapse text-xs" data-testid="performance-months">
-              <thead>
-                <tr className="text-start text-label uppercase tracking-wider text-terminal-muted">
-                  <th className="py-1 pe-2 font-medium">{t('perf.month')}</th>
-                  <th className="px-2 py-1 text-end font-medium">{t('perf.trades')}</th>
-                  <th className="py-1 ps-2 text-end font-medium">{t('perf.netResult')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.months.map((row) => (
-                  <tr key={row.month} className="border-t border-terminal-border/60">
-                    <td className="py-1.5 pe-2 text-terminal-text">
-                      <span className="numeric">{row.month}</span>
-                    </td>
-                    <td className="numeric px-2 py-1.5 text-end text-terminal-muted">
-                      {row.trades}
-                    </td>
-                    <td
-                      className={cn('py-1.5 ps-2 text-end', toneClass[toneOf(row.netPnl)])}
-                      title={row.netPnl}
-                    >
-                      <span className="numeric">{signedMoney(row.netPnl, data.currency)}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Panel>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Panel page title={t('perf.howOften')}>
+              <div className="space-y-4 p-4">
+                <Split label="perf.split.buys" {...data.trades.buys} />
+                <Split label="perf.split.sells" {...data.trades.sells} />
+                <Split label="perf.split.days" {...data.days} />
+                <p className="text-caption text-terminal-muted">
+                  {t('perf.byDay', { zone: data.timeZone })}
+                </p>
+              </div>
+            </Panel>
+            <Panel page title={t('perf.byMonth')}>
+              <Months months={data.months} currency={data.currency} />
+            </Panel>
+          </div>
         </>
       )}
     </div>
+  );
+}
+
+/** What was won against what was lost, to one scale: the net is what is left. */
+function Balance({ profit, loss, currency }: { profit: string; loss: string; currency: string }) {
+  const t = useT();
+  const won = Math.abs(Number(profit));
+  const lost = Math.abs(Number(loss));
+  const most = Math.max(won, lost, 1);
+  return (
+    <dl className="mt-4 space-y-2 text-caption">
+      {[
+        { label: t('perf.grossProfit'), value: profit, size: won, colour: 'bg-terminal-long' },
+        { label: t('perf.grossLoss'), value: loss, size: lost, colour: 'bg-terminal-short' },
+      ].map((row) => (
+        <div key={row.label}>
+          <div className="flex justify-between gap-3">
+            <dt className="text-terminal-muted">{row.label}</dt>
+            <dd className={cn('numeric font-semibold', toneClass[toneOf(row.value)])}>
+              {signedMoney(row.value, currency)}
+            </dd>
+          </div>
+          <span
+            aria-hidden
+            className={cn('mt-1 block h-2 rounded-full', row.colour)}
+            style={{ width: `${Math.max((row.size / most) * 100, row.size === 0 ? 0 : 1)}%` }}
+          />
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * The months, each with a bar from the middle: right for a month that made
+ * money, left for one that lost it.
+ */
+function Months({ months, currency }: { months: PerformanceRow['months']; currency: string }) {
+  const t = useT();
+  const most = Math.max(1, ...months.map((month) => Math.abs(Number(month.netPnl))));
+  return (
+    <table className="w-full border-collapse text-caption" data-testid="performance-months">
+      <thead>
+        <tr className="text-terminal-muted">
+          <th className="py-2 pe-2 ps-4 font-medium">{t('perf.month')}</th>
+          <th className="px-2 py-2 text-end font-medium">{t('perf.trades')}</th>
+          <th className="w-2/5 px-2 py-2" aria-hidden />
+          <th className="py-2 pe-4 ps-2 text-end font-medium">{t('perf.netResult')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {months.map((row) => {
+          const size = `${(Math.abs(Number(row.netPnl)) / most) * 50}%`;
+          const loss = row.netPnl.startsWith('-');
+          return (
+            <tr key={row.month} className="border-t border-terminal-border/60">
+              <td className="py-2 pe-2 ps-4 text-terminal-text">
+                <span className="numeric">{row.month}</span>
+              </td>
+              <td className="numeric px-2 py-2 text-end text-terminal-muted">{row.trades}</td>
+              <td className="px-2 py-2" aria-hidden>
+                <span dir="ltr" className="relative block h-2.5">
+                  <span className="absolute inset-y-0 left-1/2 w-px bg-terminal-border" />
+                  <span
+                    className={cn(
+                      'absolute inset-y-0',
+                      loss ? 'rounded-s-full bg-terminal-short' : 'rounded-e-full bg-terminal-long',
+                    )}
+                    style={loss ? { right: '50%', width: size } : { left: '50%', width: size }}
+                  />
+                </span>
+              </td>
+              <td
+                className={cn(
+                  'py-2 pe-4 ps-2 text-end font-semibold',
+                  toneClass[toneOf(row.netPnl)],
+                )}
+                title={row.netPnl}
+              >
+                <span className="numeric">{signedMoney(row.netPnl, currency)}</span>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

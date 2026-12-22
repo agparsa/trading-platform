@@ -120,7 +120,7 @@ function InstrumentRow({
         <td className="px-2 py-1.5">
           <span
             className={cn(
-              'rounded px-1.5 py-0.5 text-label uppercase tracking-wider',
+              'rounded px-1.5 py-0.5 text-label',
               row.enabled
                 ? 'bg-terminal-long/15 text-terminal-long'
                 : // 10%, not 15%: at 15% the red on its own tint was 4.41:1.
@@ -201,9 +201,7 @@ function InstrumentEditor({ row }: { row: AdminInstrumentRow }) {
       </div>
 
       <label className="flex flex-col gap-1">
-        <span className="text-label uppercase tracking-wider text-terminal-muted">
-          Reason — goes in the audit trail
-        </span>
+        <span className="text-label text-terminal-muted">Reason — goes in the audit trail</span>
         <input
           value={reason}
           onChange={(event) => setReason(event.target.value)}
@@ -293,7 +291,7 @@ function Field({
 }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-label uppercase tracking-wider text-terminal-muted">{label}</span>
+      <span className="text-label text-terminal-muted">{label}</span>
       <input
         value={value}
         inputMode="decimal"
@@ -382,7 +380,7 @@ function SessionEditor({ code }: { code: string }) {
 
   return (
     <div className="space-y-3 border-t border-terminal-border/60 pt-3" data-testid="session-editor">
-      <p className="text-label uppercase tracking-wider text-terminal-muted">Trading week</p>
+      <p className="text-label text-terminal-muted">Trading week</p>
       <p className="text-caption text-terminal-muted">
         A day left blank is a day this instrument does not open. Times are in the session&apos;s own
         timezone. Saved whole: a half-saved week is a market that is open when it should be shut.
@@ -395,9 +393,7 @@ function SessionEditor({ code }: { code: string }) {
           <div className="grid gap-2 md:grid-cols-4 lg:grid-cols-7">
             {DAYS.map((name, day) => (
               <label key={name} className="space-y-1">
-                <span className="block text-label uppercase tracking-wider text-terminal-muted">
-                  {name.slice(0, 3)}
-                </span>
+                <span className="block text-label text-terminal-muted">{name.slice(0, 3)}</span>
                 <input
                   className={cn(inputClass, 'tp-ctl-sm text-center')}
                   value={current[day]?.open ?? ''}
@@ -417,9 +413,7 @@ function SessionEditor({ code }: { code: string }) {
           </div>
           <div className="grid gap-3 md:grid-cols-3">
             <label className="space-y-1">
-              <span className="block text-label uppercase tracking-wider text-terminal-muted">
-                Timezone
-              </span>
+              <span className="block text-label text-terminal-muted">Timezone</span>
               <input
                 className={cn(inputClass, 'tp-ctl-sm')}
                 value={zone}
@@ -428,9 +422,7 @@ function SessionEditor({ code }: { code: string }) {
               />
             </label>
             <label className="space-y-1 md:col-span-2">
-              <span className="block text-label uppercase tracking-wider text-terminal-muted">
-                Why
-              </span>
+              <span className="block text-label text-terminal-muted">Why</span>
               <input
                 className={cn(inputClass, 'tp-ctl-sm')}
                 value={reason}

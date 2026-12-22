@@ -53,6 +53,12 @@ import { money } from '@/lib/format';
 
 type BottomTab = 'open' | 'pending' | 'alerts' | 'finance' | 'logs' | HistoryTab;
 
+/** The instrument the address names, if it names one: a code, and nothing else. */
+function linkedSymbol(): string | null {
+  const code = new URLSearchParams(window.location.search).get('symbol');
+  return code !== null && /^[A-Z0-9.]{3,16}$/.test(code) ? code : null;
+}
+
 /**
  * The trading terminal.
  *
@@ -99,7 +105,9 @@ export function Terminal() {
     restored.current = true;
     if (layout === null) return;
     setResolution(layout.resolution);
-    setSelectedSymbol(layout.symbol);
+    // A link that names an instrument (`/terminal?symbol=XAUUSD`) is a choice
+    // made just now; the layout is what was chosen last time.
+    if (linkedSymbol() === null) setSelectedSymbol(layout.symbol);
     setWorkspace(readWorkspace(layout.content));
   }, [savedLayout.data, savedLayout.isPending]);
 
@@ -249,7 +257,11 @@ export function Terminal() {
    */
   useEffect(() => {
     if (selectedSymbol !== null) return;
-    const choice = tradeableSymbols.find((symbol) => symbol.sessionOpen) ?? tradeableSymbols[0];
+    const linked = linkedSymbol();
+    const choice =
+      tradeableSymbols.find((symbol) => symbol.code === linked) ??
+      tradeableSymbols.find((symbol) => symbol.sessionOpen) ??
+      tradeableSymbols[0];
     if (choice !== undefined) setSelectedSymbol(choice.code);
   }, [selectedSymbol, tradeableSymbols]);
 
@@ -697,7 +709,7 @@ function AccountSwitch({
         </span>
       )}
       <span className="numeric hidden rounded bg-terminal-surface px-2 py-0.5 text-caption font-semibold text-terminal-text xl:inline">
-        <span className="me-1.5 font-sans text-micro font-medium uppercase tracking-wide text-terminal-muted">
+        <span className="me-1.5 font-sans text-micro font-medium text-terminal-muted">
           {t('account.equity')}
         </span>
         {money(state?.equity, state?.currency ?? account?.currency ?? 'USD')}

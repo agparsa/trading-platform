@@ -53,7 +53,7 @@ export function RolesPanel() {
   return (
     <div className="flex flex-col">
       <div className="border-b border-terminal-border px-3 py-2">
-        <p className="text-label uppercase tracking-wider text-terminal-muted">Roles</p>
+        <p className="text-label text-terminal-muted">Roles</p>
         <p className="mt-0.5 text-caption text-terminal-muted">
           Capabilities are part of this build. What each role carries is not — change it here and it
           applies to every session immediately.
@@ -74,12 +74,10 @@ export function RolesPanel() {
                 <div className="min-w-0">
                   <p className="text-xs text-terminal-text">
                     {role.name}
-                    <span className="ms-2 text-label uppercase tracking-wider text-terminal-muted">
-                      {role.key}
-                    </span>
+                    <span className="ms-2 text-label text-terminal-muted">{role.key}</span>
                     {role.isSystem ? (
                       <span
-                        className="ms-2 text-micro uppercase tracking-wider text-terminal-muted"
+                        className="ms-2 text-micro text-terminal-muted"
                         title="Seeded with the platform. Its grants are editable; the role itself cannot be removed."
                       >
                         built in
@@ -115,9 +113,7 @@ export function RolesPanel() {
                 <div className="mt-3 space-y-3">
                   {grouped.map(([resource, verbs]) => (
                     <div key={resource}>
-                      <p className="mb-1 text-label uppercase tracking-wider text-terminal-muted">
-                        {resource}
-                      </p>
+                      <p className="mb-1 text-label text-terminal-muted">{resource}</p>
                       <div className="flex flex-wrap gap-1">
                         {verbs.map((permission) => {
                           const on = draft.has(permission);

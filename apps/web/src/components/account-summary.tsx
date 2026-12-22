@@ -77,9 +77,7 @@ function Figure({
 }) {
   return (
     <div className={cn('px-3 leading-tight', className)}>
-      <dt className="whitespace-nowrap text-micro font-medium uppercase tracking-wide text-terminal-muted">
-        {label}
-      </dt>
+      <dt className="whitespace-nowrap text-micro font-medium text-terminal-muted">{label}</dt>
       <dd
         className={cn(
           'numeric mt-0.5 whitespace-nowrap text-caption text-terminal-text',

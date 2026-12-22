@@ -1,15 +1,14 @@
 'use client';
 
 import type { InputHTMLAttributes, ReactNode } from 'react';
-import { BrandStage, Logo, Wordmark } from '@/components/brand';
+import { BrandStage, Wordmark } from '@/components/brand';
 import { SupportLine, useBrandName } from '@/lib/branding';
 import { useT } from '@/lib/use-locale';
 
 /**
  * The frame of every page a person reaches signed out — sign-in, confirming an
  * address, choosing a new password. The brand fills one side (the top, on a
- * phone): the mark and the name over the brand's colours as slow light. The
- * page's form sits beside it (below it, on a phone, rising as a sheet over the
+ * phone): the mark, drawn across it, and the name. The page's form sits beside it (below it, on a phone, rising as a sheet over the
  * stage's edge). One frame, so an emailed link lands somewhere that looks like
  * the place the email came from.
  */
@@ -17,21 +16,20 @@ export function AuthFrame({ lead, children }: { lead: string; children: ReactNod
   const brandName = useBrandName();
   const t = useT();
   return (
-    <main className="min-h-screen bg-terminal-bg lg:grid lg:grid-cols-2">
-      <BrandStage className="tp-auth-stage flex items-center justify-center bg-terminal-surface">
-        <div className="flex flex-col items-center px-6 text-center">
-          <span className="tp-pop rounded-3xl border border-terminal-border bg-terminal-surface p-2 shadow-2xl">
-            <Logo size={88} />
-          </span>
-          <h1 className="mt-5 text-4xl lg:text-5xl">
+    <main className="min-h-screen bg-terminal-surface lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
+      <BrandStage className="tp-auth-stage flex items-end">
+        <div>
+          <h1 className="text-4xl leading-none lg:text-6xl">
             <Wordmark name={brandName} />
           </h1>
-          <p className="mt-2 text-base text-terminal-muted">{t('login.tagline')}</p>
+          <p className="mt-3 max-w-lg text-base text-terminal-muted lg:text-lg">
+            {t('login.tagline')}
+          </p>
         </div>
       </BrandStage>
-      <div className="tp-rise relative -mt-8 rounded-t-3xl border-t border-terminal-border bg-terminal-surface px-5 pb-8 pt-6 lg:mt-0 lg:flex lg:items-center lg:justify-center lg:rounded-none lg:border-t-0 lg:bg-terminal-bg">
+      <div className="tp-rise relative -mt-6 rounded-t-3xl bg-terminal-surface px-5 pb-8 pt-8 lg:mt-0 lg:flex lg:items-center lg:justify-center lg:rounded-none">
         <div className="mx-auto w-full max-w-sm">
-          <p className="mb-5 text-sm text-terminal-muted">{lead}</p>
+          <h2 className="mb-6 text-2xl font-semibold tracking-tight text-terminal-text">{lead}</h2>
           {children}
           <SupportLine />
         </div>
@@ -64,7 +62,7 @@ export function FloatField({
       <input
         {...input}
         placeholder=" "
-        className="peer w-full rounded-lg border border-terminal-border bg-terminal-bg px-3 pb-2 pt-5 text-sm text-terminal-text outline-none transition-colors focus:border-terminal-accent focus:bg-terminal-surface"
+        className="peer w-full rounded-lg border border-terminal-border bg-terminal-bg px-3 pb-2 pt-5 text-sm text-terminal-text outline-none transition-colors hover:border-terminal-muted/60 focus:border-terminal-accent focus:bg-terminal-surface"
       />
       <span className="pointer-events-none absolute left-3 top-1.5 text-label text-terminal-muted transition-all peer-placeholder-shown:top-3 peer-placeholder-shown:text-sm peer-focus:top-1.5 peer-focus:text-label peer-focus:text-terminal-accent">
         {label}
@@ -94,7 +92,7 @@ export function SlideTabs<T extends string>({
     >
       <span
         aria-hidden
-        className={`absolute bottom-1 left-1 top-1 w-[calc(50%-4px)] rounded-md border border-terminal-border border-b-terminal-accent bg-terminal-raised transition-transform duration-300 ${
+        className={`absolute bottom-1 left-1 top-1 w-[calc(50%-4px)] rounded-md bg-terminal-border shadow-sm transition-transform light:bg-terminal-surface duration-300 ${
           second ? 'translate-x-full' : 'translate-x-0'
         }`}
       />

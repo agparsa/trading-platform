@@ -297,7 +297,7 @@ const FLAGS: Readonly<Record<string, ReactElement>> = {
 /** An instrument as tables show it: its mark, then its code. */
 export function SymbolMark({ code, size = 16 }: { code: string; size?: number }) {
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap align-middle">
       <InstrumentIcon code={code} size={size} />
       <span className="font-semibold text-terminal-text">{code}</span>
     </span>

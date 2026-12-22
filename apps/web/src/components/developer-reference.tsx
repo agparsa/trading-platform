@@ -103,7 +103,7 @@ export function DeveloperReference() {
   return (
     <div className="grid gap-4 lg:grid-cols-3" data-testid="developer-reference">
       <Panel className="p-4 lg:col-span-1">
-        <p className="text-label uppercase tracking-wider text-terminal-muted">Conventions</p>
+        <p className="text-label text-terminal-muted">Conventions</p>
         {conventions.isPending ? (
           <p className="mt-2 text-caption text-terminal-muted">Loading…</p>
         ) : conventions.isError || conventions.data === undefined ? (
@@ -171,7 +171,7 @@ export function DeveloperReference() {
       <Panel className="p-4 lg:col-span-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-label uppercase tracking-wider text-terminal-muted">
+            <p className="text-label text-terminal-muted">
               {document.data?.info?.title ?? 'Routes'}
               {document.data?.info?.version ? ` · ${document.data.info.version}` : ''}
             </p>
@@ -196,7 +196,7 @@ export function DeveloperReference() {
           <div className="mt-3 space-y-4">
             {tags.map((tag) => (
               <section key={tag}>
-                <h3 className="text-label uppercase tracking-wider text-terminal-muted">{tag}</h3>
+                <h3 className="text-label text-terminal-muted">{tag}</h3>
                 <ul className="mt-1 divide-y divide-terminal-border">
                   {shown
                     .filter((op) => op.tag === tag)

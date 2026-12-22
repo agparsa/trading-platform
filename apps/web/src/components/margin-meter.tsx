@@ -16,12 +16,15 @@ export function MarginMeter({
   marginCall,
   stopOut,
   compact = false,
+  bare = false,
 }: {
   level: string | null | undefined;
   marginCall: string | null;
   stopOut: string | null;
   /** Label over gauge and figure, for the activity bar; inline otherwise. */
   compact?: boolean;
+  /** Without the rule at its end, on a page of its own rather than in a strip. */
+  bare?: boolean;
 }) {
   const t = useT();
   const call = marginCall === null ? null : Number(marginCall);
@@ -70,7 +73,7 @@ export function MarginMeter({
       }
       className={cn(
         'relative overflow-visible rounded-full bg-terminal-raised',
-        compact ? 'h-1 w-20' : 'h-1.5 w-32',
+        compact ? 'h-1 w-20' : bare ? 'h-2 w-40 xl:w-56' : 'h-1.5 w-32',
       )}
     >
       <span
@@ -96,7 +99,7 @@ export function MarginMeter({
   if (compact) {
     return (
       <div className="leading-tight" title={title}>
-        <span className="block whitespace-nowrap text-micro font-medium uppercase tracking-wide text-terminal-muted">
+        <span className="block whitespace-nowrap text-micro font-medium text-terminal-muted">
           {t('account.marginLevel')}
         </span>
         <span className="mt-0.5 flex items-center gap-2">
@@ -111,7 +114,10 @@ export function MarginMeter({
 
   return (
     <div
-      className="flex shrink-0 items-center gap-2 border-e border-terminal-border px-3 py-2"
+      className={cn(
+        'flex shrink-0 items-center gap-2 px-3 py-2',
+        bare ? 'text-caption' : 'border-e border-terminal-border',
+      )}
       title={title}
     >
       <span className="whitespace-nowrap text-terminal-muted">{t('account.marginLevel')}</span>

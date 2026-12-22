@@ -168,7 +168,7 @@ export function BrokersPanel() {
 
       {mayManage ? (
         <div className="border-t border-terminal-border px-3 py-3">
-          <p className="mb-2 text-label uppercase tracking-wider text-terminal-muted">New broker</p>
+          <p className="mb-2 text-label text-terminal-muted">New broker</p>
           <ErrorLine error={create.error} />
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Slug" hint="lowercase, letters, digits and hyphens">

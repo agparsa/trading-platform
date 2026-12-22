@@ -109,7 +109,7 @@ export function ConnectionsPanel() {
 
       {mayManage ? (
         <div className="space-y-3 border-t border-terminal-border px-3 py-3">
-          <p className="text-label uppercase tracking-wider text-terminal-muted">New connection</p>
+          <p className="text-label text-terminal-muted">New connection</p>
           <ErrorLine error={create.error ?? connectors.error} />
           {available.length === 0 ? (
             <p className="text-caption text-terminal-muted">

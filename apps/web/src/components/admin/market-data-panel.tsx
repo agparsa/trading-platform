@@ -39,7 +39,7 @@ export function MarketDataPanel() {
   return (
     <div className="space-y-4 p-3" data-testid="market-data">
       <section>
-        <h2 className="mb-2 text-label uppercase tracking-wider text-terminal-muted">Sources</h2>
+        <h2 className="mb-2 text-label text-terminal-muted">Sources</h2>
         {data.reportedAt === null ? (
           <p className="text-caption text-terminal-muted">
             No source has reported. Either no live source is configured, or the ingesting instance
@@ -96,9 +96,7 @@ export function MarketDataPanel() {
       </section>
 
       <section>
-        <h2 className="mb-2 text-label uppercase tracking-wider text-terminal-muted">
-          Instruments
-        </h2>
+        <h2 className="mb-2 text-label text-terminal-muted">Instruments</h2>
         <Table>
           <Head
             columns={[

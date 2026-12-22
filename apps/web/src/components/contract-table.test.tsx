@@ -41,13 +41,13 @@ afterEach(() => {
 const rowOf = (code: string) =>
   within(screen.getByTestId('contract-table'))
     .getAllByRole('row')
-    .find((tr) => tr.textContent?.startsWith(code));
+    .find((tr) => within(tr).queryByRole('link', { name: code }) !== null);
 
 describe('the contract specifications', () => {
   it("states the firm's terms as the server sent them, without trailing zeros", () => {
     render(<ContractTable symbols={[GOLD]} leverage={100} />);
     const text = rowOf('XAUUSD')?.textContent ?? '';
-    expect(text).toMatch(/Gold vs US Dollar · Metals/);
+    expect(text).toMatch(/Gold vs US Dollar/);
     expect(text).toMatch(/100quoted in USD/);
     expect(text).toMatch(/0\.011 USD a lot/);
     expect(text).toMatch(/0\.01 – 50step 0\.01/);

@@ -66,7 +66,7 @@ describe('the Finance tab', () => {
     expect(lines[1]).toMatch(/Closed trade.*\+\$136\.94.*\$100,018\.94/);
     expect(lines[2]).toMatch(/Deposit.*\+\$99,882\.00/);
     expect(screen.queryByRole('button', { name: /Load older/ })).toBeNull();
-    expect(screen.getByText('3 movement(s)')).toBeTruthy();
+    expect(screen.getByText('Movements: 3')).toBeTruthy();
   });
 
   it('loads older movements only when asked', () => {
@@ -81,7 +81,7 @@ describe('the Finance tab', () => {
     };
     render(<FinancePanel accountId="acc-1" />);
     expect(fetchNextPage).not.toHaveBeenCalled();
-    expect(screen.getByText('1 movement(s) loaded')).toBeTruthy();
+    expect(screen.getByText('Movements loaded: 1')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Load older movements' }));
     expect(fetchNextPage).toHaveBeenCalledTimes(1);
   });

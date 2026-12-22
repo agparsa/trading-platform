@@ -107,7 +107,7 @@ function NewDesk() {
 
   return (
     <div className="space-y-3 border-t border-terminal-border px-3 py-3">
-      <p className="text-label uppercase tracking-wider text-terminal-muted">New desk</p>
+      <p className="text-label text-terminal-muted">New desk</p>
       <ErrorLine error={create.error} />
       <div className="grid gap-3 md:grid-cols-2">
         <Field label="Name" hint="what this desk is called here">
@@ -161,7 +161,7 @@ function DeskDetail({ desk, mayManage }: { desk: MasterAccountRow; mayManage: bo
 
   return (
     <div className="space-y-4 border-t border-terminal-border px-3 py-3" data-testid="desk-detail">
-      <p className="text-label uppercase tracking-wider text-terminal-muted">{desk.name}</p>
+      <p className="text-label text-terminal-muted">{desk.name}</p>
       <ErrorLine error={links.error ?? book.error ?? grant.error ?? revoke.error} />
 
       {/* The book */}
@@ -315,7 +315,7 @@ function DeskCeiling({ masterAccountId }: { masterAccountId: string }) {
 
   return (
     <div className="space-y-2 border-t border-terminal-border/60 pt-3">
-      <p className="text-label uppercase tracking-wider text-terminal-muted">Desk ceiling</p>
+      <p className="text-label text-terminal-muted">Desk ceiling</p>
       <p className="text-caption text-terminal-muted">
         Binds orders this desk&apos;s operators place. It does not bind an account holder trading
         their own account. A ceiling may tighten the layers above it and never loosen them.
@@ -401,7 +401,7 @@ function Figure({
 }) {
   return (
     <span>
-      <span className="text-label uppercase tracking-wider text-terminal-muted">{name}</span>{' '}
+      <span className="text-label text-terminal-muted">{name}</span>{' '}
       <span className="numeric">
         {value ?? '—'}
         {value != null && currency !== undefined ? ` ${currency}` : ''}

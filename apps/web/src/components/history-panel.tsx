@@ -55,11 +55,14 @@ export function HistoryPanel({
   accountId,
   symbols,
   currency,
+  symbol = null,
 }: {
   tab: HistoryTab;
   accountId: string | null;
   symbols: readonly SymbolRow[];
   currency: string;
+  /** Only this instrument's trades. */
+  symbol?: string | null;
 }) {
   const t = useT();
   const precisionOf = (code: string) =>
@@ -78,7 +81,8 @@ export function HistoryPanel({
     if (unknown !== null) return unknown;
     // Today: the trades closed since this day began on the trader's own clock,
     // with the day's net summed as decimals.
-    const rows = tab === 'today' ? closedToday(trades.data ?? [], new Date()) : (trades.data ?? []);
+    const all = (trades.data ?? []).filter((trade) => symbol === null || trade.symbol === symbol);
+    const rows = tab === 'today' ? closedToday(all, new Date()) : all;
     if (rows.length === 0) {
       return (
         <EmptyState art="history">{t(tab === 'today' ? 'empty.today' : 'empty.trades')}</EmptyState>
@@ -497,7 +501,7 @@ function Cell({
   return (
     <td
       className={cn(
-        'numeric px-2 py-1.5',
+        'numeric whitespace-nowrap px-2 py-1.5',
         right === true && 'text-end',
         muted === true ? 'text-terminal-muted' : 'text-terminal-text',
       )}

@@ -39,14 +39,17 @@ export function AddressesPanel() {
       ) : (
         <ul className="divide-y divide-terminal-border">
           {rows.map((row: AddressRow) => (
-            <li key={row.ipAddress} className="flex items-start gap-3 py-2 text-caption">
-              <span className="w-36 shrink-0 tabular-nums text-terminal-text">
+            <li
+              key={row.ipAddress}
+              className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5 text-caption"
+            >
+              <span className="numeric shrink-0 text-sm font-medium text-terminal-text">
                 {row.ipAddress}
                 {row.current ? (
                   <span className="ms-1 text-label text-terminal-long">{t('addr.youNow')}</span>
                 ) : null}
               </span>
-              <span className="min-w-0 flex-1">
+              <span className="order-last w-full">
                 <span className="text-terminal-text">{row.devices.join(', ')}</span>
                 <span className="text-terminal-muted">
                   {' '}

@@ -764,6 +764,41 @@ the height of the button beside it.
 - `scripts/control-sizes.test.ts` refuses a control that sizes itself, on both.
   What is exempt is listed there with its reason.
 
+## 4j. The pages around the terminal (22 Dec 2026)
+
+Asked for: the web version more complete in its design. The terminal was; the
+pages around it were lists on an empty page, and one was broken — Analytics'
+figures had stacked into one column when `Panel` moved its children into a body.
+
+- **The markets along the top** (`shell/market-strip.tsx`) of every page: the
+  server's bid and the day's change, read every 5 s, each a link that opens the
+  instrument in the terminal (`/terminal?symbol=XAUUSD`, which now wins over the
+  saved layout).
+- **Account** opens on equity, a bar of what holds positions open against what is
+  free, the margin level on its own scale, and a panel of the account's terms and
+  limits. Resting orders are counted from `/orders/pending`; the page had
+  counted every order ever placed.
+- **Analytics** has the result first, gross profit against gross loss to one scale,
+  the months from a middle line, and the **trading calendar**
+  (`results-calendar.tsx`): a square a day, its colour the result, its depth
+  the size, the figure printed on it, the week at the end of the row, the
+  day's trades underneath when pressed. Beside it, the result by instrument.
+- **History** is headed by the sum of the trades listed and the line they drew,
+  and filters to one instrument. The smoke test holds the sum to the database's.
+- **Instruments** shows the live bid, ask and change, and filters by class.
+- **Verification** is its three steps in order — the document, the person holding
+  it, the review — each with a place to drop a file.
+- **Sign-in** is the mark itself, drawn across one side on its own ink, once, in
+  place of five drifting lights. The ink is the same by day and by night.
+- **Admin → Overview** groups its counts under four questions.
+- Labels are in sentence case everywhere. They had been capitals on some
+  screens and not on others. Every page is one width, so moving between them
+  no longer shifts the content.
+
+The calendar and the result by instrument are sums of the account's last 200
+closed trades, in decimals, in the trading server's zone (`lib/trade-results.ts`,
+tested); past 200 the calendar says that earlier days may be missing.
+
 ## 5. What Phase 6 does not deliver
 
 Stated rather than stubbed. None of this is built:

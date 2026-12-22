@@ -47,9 +47,7 @@ function Standing({
   if (loading || view === undefined) return null;
   return (
     <div className="border-b border-terminal-border px-3 py-3">
-      <div className="text-label uppercase tracking-wide text-terminal-muted">
-        You are calling from
-      </div>
+      <div className="text-label text-terminal-muted">You are calling from</div>
       <div className="numeric text-base text-terminal-text" data-testid="your-address">
         {view.yourAddress === '' ? 'unknown' : view.yourAddress}
       </div>
