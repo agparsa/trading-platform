@@ -1,4 +1,3 @@
-import { box } from '../lib/surfaces';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import {
@@ -240,7 +239,7 @@ export function ChartView({
     () =>
       chartHtml({
         theme: {
-          background: theme.colors.background,
+          background: theme.colors.surface,
           text: theme.colors.textMuted,
           grid: theme.colors.border,
           up: theme.colors.positive,
@@ -331,7 +330,11 @@ export function ChartView({
           </Pressable>
         ))}
       </ScrollView>
-      {error === null ? null : <ErrorNote message={error} />}
+      {error === null ? null : (
+        <View style={{ paddingHorizontal: theme.spacing(2) }}>
+          <ErrorNote message={error} />
+        </View>
+      )}
       <View style={styles.chart}>
         <ChartFrame
           key={symbol}
@@ -356,7 +359,11 @@ export function ChartView({
           }}
         />
       </View>
-      {levelError === null ? null : <ErrorNote message={levelError} />}
+      {levelError === null ? null : (
+        <View style={{ paddingHorizontal: theme.spacing(2) }}>
+          <ErrorNote message={levelError} />
+        </View>
+      )}
       {closingId === null ? null : (
         <View style={[styles.ask, { borderColor: theme.colors.negative }]}>
           <Text style={styles.askText}>
@@ -465,33 +472,27 @@ export function ChartView({
 }
 
 const styles = themedStyles(() => ({
-  // One strip, as TradeLocker draws its timeframes: the active one lit
-  // inside it, not seven separate buttons.
   resolutions: {
     flexGrow: 1,
     gap: 2,
-    padding: 3,
-    marginBottom: theme.spacing(1),
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
+    paddingHorizontal: theme.spacing(1.5),
+    paddingBottom: theme.spacing(0.75),
   },
   chip: {
     flexGrow: 1,
     paddingHorizontal: theme.spacing(1),
-    borderRadius: theme.radius.sm,
+    borderRadius: theme.radius.pill,
     minHeight: theme.control.xs,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipActive: { backgroundColor: theme.colors.accentTint },
+  chipActive: { backgroundColor: theme.colors.text },
   chipLabel: {
-    fontFamily: theme.font.medium,
+    fontFamily: theme.font.semibold,
     color: theme.colors.textMuted,
-    fontSize: theme.type.label,
+    fontSize: theme.type.small,
   },
-  chipLabelActive: { fontFamily: theme.font.bold, color: theme.colors.accent },
+  chipLabelActive: { color: theme.colors.background },
   dragHint: {
     fontFamily: theme.font.regular,
     color: theme.colors.textFaint,
@@ -500,10 +501,12 @@ const styles = themedStyles(() => ({
     marginTop: 8,
   },
   ask: {
-    ...box(),
-    borderLeftWidth: 4,
-    padding: theme.spacing(1.25),
+    marginHorizontal: theme.spacing(2),
     marginTop: theme.spacing(1),
+    padding: theme.spacing(1.75),
+    borderRadius: theme.radius.lg,
+    borderWidth: 1.5,
+    backgroundColor: theme.colors.surface,
   },
   askText: { fontFamily: theme.font.semibold, color: theme.colors.text, fontSize: theme.type.body },
   askFacts: {
@@ -521,11 +524,6 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.small,
   },
   askButtons: { flexDirection: 'row', gap: theme.spacing(1) },
-  chart: {
-    flex: 1,
-    borderRadius: theme.radius.lg,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
+  // Edge to edge: the sheet is the chart's paper.
+  chart: { flex: 1, overflow: 'hidden' },
 }));

@@ -2,10 +2,11 @@ import { AccountPicker } from '../../components/account-picker';
 import { useAccounts } from '../../lib/accounts';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { entrySideOf } from '@tp/financial-core';
-import { priceFromPoints, quickLots, stepLots } from '../../lib/level-points';
-import { fixPrice } from '../../lib/price';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { priceFromPoints, quickLots } from '../../lib/level-points';
+import { fixPrice, spreadPoints } from '../../lib/price';
+import { KeyboardAvoidingView, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { OrderSide } from '@tp/shared-types';
 import { useSession } from '../../lib/session';
 import { useFeatures, useMobileTrading } from '../../lib/features';
@@ -21,14 +22,17 @@ import {
 import {
   Button,
   Card,
+  Chip,
   ErrorNote,
   Figure,
   Input,
-  Screen,
+  InstrumentBadge,
   Segmented,
-  TradeButton,
 } from '../../components/ui';
-import { fieldLabel, sunken } from '../../lib/surfaces';
+import { BottomSheet } from '../../components/bottom-sheet';
+import { SidePair } from '../../components/side-pair';
+import { Stage } from '../../components/stage';
+import { LotStepper } from '../../components/stepper';
 import { formatSigned, theme, themedStyles } from '../../lib/theme';
 import { groupDigits } from '../../lib/format';
 import { useT } from '../../lib/i18n';
@@ -345,254 +349,265 @@ export default function OrderTicket(): React.ReactElement {
     }
   };
 
+  const insets = useSafeAreaInsets();
+  const sideWord = side === 'BUY' ? t('common.BUY') : t('common.SELL');
+
   return (
-    <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled">
-        <Stack.Screen options={{ title: t('screen.ticket', { symbol: String(symbol) }) }} />
-        <AccountPicker />
-        {error === null ? null : <ErrorNote message={error} />}
-        {accountError === null ? null : <ErrorNote message={accountError} />}
-
-        {/* Sell at the bid on the left, buy at the ask on the right — the
-            ladder every terminal shares. The chosen side fills. */}
+    <KeyboardAvoidingView
+      behavior="padding"
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+    >
+      {/* The choice the whole ticket turns on, on the stage: sell at the bid
+          on the left, buy at the ask on the right. The chosen half fills. */}
+      <Stage
+        back
+        lead={
+          <View style={styles.lead}>
+            <InstrumentBadge code={String(symbol)} size={30} />
+            <Text
+              style={styles.leadCode}
+              accessibilityRole="header"
+              accessibilityLabel={t('screen.ticket', { symbol: String(symbol) })}
+            >
+              {String(symbol)}
+            </Text>
+          </View>
+        }
+      >
         <View style={styles.sides}>
-          {(['SELL', 'BUY'] as const).map((value) => {
-            const chosen = side === value;
-            const buy = value === 'BUY';
-            const price = preview === null ? null : preview[entrySideOf(value)];
-            return (
-              <TradeButton
-                key={value}
-                side={value}
-                label={buy ? t('common.BUY') : t('common.SELL')}
-                price={price}
-                precision={decimals ?? undefined}
-                selected={chosen}
-                accessibilityLabel={`${buy ? t('common.buy') : t('common.sell')} ${price ?? ''}`}
-                onPress={() => setSide(value)}
-              />
-            );
-          })}
-        </View>
-
-        <View style={styles.block}>
-          <Segmented
-            value={kind}
-            onChange={(value) => {
-              setKind(value);
-              setConfirming(false);
+          <SidePair
+            onInk
+            bid={preview?.bid ?? null}
+            ask={preview?.ask ?? null}
+            spread={
+              preview === null
+                ? null
+                : (spreadPoints(preview.spread, decimals ?? undefined) ?? preview.spread)
+            }
+            precision={decimals ?? undefined}
+            labels={{ SELL: t('common.SELL'), BUY: t('common.BUY') }}
+            selected={side}
+            accessibilityLabels={{
+              SELL: `${t('common.sell')} ${preview?.bid ?? ''}`,
+              BUY: `${t('common.buy')} ${preview?.ask ?? ''}`,
             }}
-            options={kinds.map((value) => ({ value, label: t(`orders.kind.${value}`) }))}
+            onPress={setSide}
           />
         </View>
+      </Stage>
 
-        <Card title={t('ticket.order')}>
-          <Text style={styles.fieldLabel}>{t('ticket.volume')}</Text>
-          <View style={styles.stepper}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('ticket.decrease')}
-              onPress={() => setVolume((current) => stepLots(current, step, -1))}
-              style={styles.stepButton}
-            >
-              <Text style={styles.stepGlyph}>−</Text>
-            </Pressable>
-            <TextInput
-              style={styles.stepInput}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <AccountPicker />
+        <Segmented
+          value={kind}
+          onChange={(value) => {
+            setKind(value);
+            setConfirming(false);
+          }}
+          options={kinds.map((value) => ({ value, label: t(`orders.kind.${value}`) }))}
+        />
+
+        <View style={styles.block}>
+          <Card title={t('ticket.volume')}>
+            <LotStepper
               value={volume}
-              onChangeText={setVolume}
-              keyboardType="decimal-pad"
-              accessibilityLabel={t('ticket.volume')}
+              onChange={setVolume}
+              grid={step}
+              label={t('ticket.volume')}
             />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('ticket.increase')}
-              onPress={() => setVolume((current) => stepLots(current, step, 1))}
-              style={styles.stepButton}
-            >
-              <Text style={styles.stepGlyph}>+</Text>
-            </Pressable>
-          </View>
-          {/* One press to a usual size, only the sizes this instrument trades. */}
-          {quickLots(step).length === 0 ? null : (
-            <View style={styles.quick}>
-              {quickLots(step).map((lots) => {
-                const on = volume.trim() !== '' && Number(volume) === Number(lots);
-                return (
-                  <Pressable
+            {/* One press to a usual size, only the sizes this instrument trades. */}
+            {quickLots(step).length === 0 ? null : (
+              <View style={styles.quick}>
+                {quickLots(step).map((lots) => (
+                  <Chip
                     key={lots}
-                    accessibilityRole="button"
+                    figures
+                    label={lots}
                     accessibilityLabel={t('ticket.quickLots', { lots })}
-                    accessibilityState={{ selected: on }}
+                    active={volume.trim() !== '' && Number(volume) === Number(lots)}
                     onPress={() => setVolume(lots)}
-                    style={({ pressed }) => [
-                      styles.quickChip,
-                      on ? styles.quickChipOn : null,
-                      pressed ? { opacity: 0.7 } : null,
-                    ]}
-                  >
-                    <Text style={[styles.quickText, on ? styles.quickTextOn : null]}>{lots}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-          {kind === 'STOP_LIMIT' ? (
-            <Field
-              label={t('ticket.stopActivates')}
-              value={stopTrigger}
-              onChange={setStopTrigger}
-              keyboard="decimal-pad"
-              placeholder={side === 'BUY' ? t('ticket.aboveAsk') : t('ticket.belowBid')}
-            />
-          ) : null}
-          {kind === 'MARKET' ? null : (
-            <Field
-              label={kind === 'STOP' ? t('orders.stopPrice') : t('orders.limitPrice')}
-              value={restingPrice}
-              onChange={setRestingPrice}
-              keyboard="decimal-pad"
-              placeholder={
-                kind === 'STOP_LIMIT'
-                  ? t('ticket.fillsHere')
-                  : kind === 'LIMIT'
-                    ? side === 'BUY'
-                      ? t('ticket.belowAsk')
-                      : t('ticket.aboveBid')
-                    : side === 'BUY'
-                      ? t('ticket.aboveAsk')
-                      : t('ticket.belowBid')
-              }
-            />
-          )}
-          {kind === 'MARKET' ? null : (
-            <View style={styles.sides}>
-              {(['GTC', 'DAY'] as const).map((value) => (
-                <View key={value} style={styles.kind}>
-                  <Button
-                    label={value === 'GTC' ? t('ticket.gtc') : t('ticket.day')}
-                    variant={value === timeInForce ? 'primary' : 'quiet'}
-                    onPress={() => setTimeInForce(value)}
+                    style={{ flex: 1 }}
                   />
-                </View>
-              ))}
-            </View>
-          )}
-          <View style={styles.block}>
-            <Segmented
-              value={levelUnit}
-              onChange={setLevelUnit}
-              options={[
-                { value: 'price', label: t('ticket.unitPrice') },
-                { value: 'points', label: t('ticket.unitPoints') },
-              ]}
-            />
-          </View>
-          {levelUnit === 'price' ? (
-            <>
-              <Field
-                label={t('positions.stopLoss')}
-                value={typedStopLoss}
-                onChange={setStopLoss}
-                keyboard="decimal-pad"
-                placeholder={t('common.optional')}
-                outcome={stopOutcome}
-                tone="loss"
-              />
-              <Field
-                label={t('positions.takeProfit')}
-                value={typedTakeProfit}
-                onChange={setTakeProfit}
-                keyboard="decimal-pad"
-                placeholder={t('common.optional')}
-                outcome={targetOutcome}
-                tone="profit"
-              />
-            </>
-          ) : (
-            <>
-              <Field
-                label={`${t('positions.stopLoss')} (${t('ticket.unitPoints')})`}
-                value={stopPoints}
-                onChange={setStopPoints}
-                keyboard="decimal-pad"
-                placeholder={t('common.optional')}
-                hint={pointsHint(stopPoints, fromPoints.stopLoss, fromPoints.from, t, decimals)}
-                outcome={stopOutcome}
-                tone="loss"
-              />
-              <Field
-                label={`${t('positions.takeProfit')} (${t('ticket.unitPoints')})`}
-                value={takePoints}
-                onChange={setTakePoints}
-                keyboard="decimal-pad"
-                placeholder={t('common.optional')}
-                hint={pointsHint(takePoints, fromPoints.takeProfit, fromPoints.from, t, decimals)}
-                outcome={targetOutcome}
-                tone="profit"
-              />
-            </>
-          )}
-          {/*
-            A trail from the fill onward, in price units: the stop follows the
-            best exit price seen at this distance and never moves back. The
-            position opens already trailing. Hidden when the firm switched
-            trailing off; the server refuses one either way.
-          */}
-          {/* The trail is the least used option: behind one press, and open
-              whenever it holds a value so a typed trail is never hidden. */}
-          {trailingOffered ? (
-            moreOpen || trailing.trim() !== '' ? (
-              <Field
-                label={t('ticket.trailing')}
-                value={trailing}
-                onChange={setTrailing}
-                keyboard="decimal-pad"
-                placeholder={t('common.optional')}
-              />
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setMoreOpen(true)}
-                style={({ pressed }) => [styles.more, pressed ? { opacity: 0.6 } : null]}
-              >
-                <Text style={styles.moreText}>+ {t('ticket.addTrailing')}</Text>
-              </Pressable>
-            )
-          ) : null}
-        </Card>
-
-        {preview === null ? null : (
-          <Card title={kind === 'MARKET' ? t('ticket.before') : t('ticket.atMarket')}>
-            <Figure label={t('ticket.symbol')} value={preview.symbol} text />
-            <Figure
-              label={t('ticket.side')}
-              value={t(preview.side === 'BUY' ? 'common.BUY' : 'common.SELL')}
-              text
-            />
-            {/* The snapped volume, not what was typed. They differ whenever the
-                requested size is off the lot grid, and the ticket must show
-                what will actually trade. */}
-            <Figure label={t('orders.volume')} value={preview.volume} />
-            <Figure label={t('ticket.price')} value={preview.price} />
-            <Figure label={t('ticket.spread')} value={preview.spread} />
-            <Figure
-              label={t('ticket.notional')}
-              value={`${preview.notional} ${preview.accountCurrency}`}
-            />
-            <Figure
-              label={t('ticket.margin')}
-              value={`${preview.requiredMargin} ${preview.accountCurrency}`}
-            />
-            <Figure
-              label={t('ticket.commission')}
-              value={`${preview.estimatedCommission} ${preview.accountCurrency}`}
-            />
-            <Figure label={t('ticket.freeAfter')} value={preview.freeMarginAfter} />
-            <Figure label={t('ticket.levelAfter')} value={preview.marginLevelAfter ?? '—'} />
+                ))}
+              </View>
+            )}
           </Card>
-        )}
 
+          {kind === 'MARKET' ? null : (
+            <Card title={t(`orders.kind.${kind}`)}>
+              <View style={styles.pair}>
+                {kind === 'STOP_LIMIT' ? (
+                  <Field
+                    label={t('ticket.stopActivates')}
+                    value={stopTrigger}
+                    onChange={setStopTrigger}
+                    keyboard="decimal-pad"
+                    placeholder={side === 'BUY' ? t('ticket.aboveAsk') : t('ticket.belowBid')}
+                  />
+                ) : null}
+                <Field
+                  label={kind === 'STOP' ? t('orders.stopPrice') : t('orders.limitPrice')}
+                  value={restingPrice}
+                  onChange={setRestingPrice}
+                  keyboard="decimal-pad"
+                  placeholder={
+                    kind === 'STOP_LIMIT'
+                      ? t('ticket.fillsHere')
+                      : kind === 'LIMIT'
+                        ? side === 'BUY'
+                          ? t('ticket.belowAsk')
+                          : t('ticket.aboveBid')
+                        : side === 'BUY'
+                          ? t('ticket.aboveAsk')
+                          : t('ticket.belowBid')
+                  }
+                />
+              </View>
+              <Segmented
+                value={timeInForce}
+                onChange={setTimeInForce}
+                options={[
+                  { value: 'GTC', label: t('ticket.gtc') },
+                  { value: 'DAY', label: t('ticket.day') },
+                ]}
+              />
+            </Card>
+          )}
+
+          <Card
+            title={t('ticket.protection')}
+            action={
+              <View style={styles.unit}>
+                <Segmented
+                  value={levelUnit}
+                  onChange={setLevelUnit}
+                  options={[
+                    { value: 'price', label: t('ticket.unitPrice') },
+                    { value: 'points', label: t('ticket.unitPoints') },
+                  ]}
+                />
+              </View>
+            }
+          >
+            <View style={styles.pair}>
+              {levelUnit === 'price' ? (
+                <>
+                  <Field
+                    label={t('positions.stopLoss')}
+                    value={typedStopLoss}
+                    onChange={setStopLoss}
+                    keyboard="decimal-pad"
+                    placeholder={t('common.optional')}
+                    outcome={stopOutcome}
+                    tone="loss"
+                  />
+                  <Field
+                    label={t('positions.takeProfit')}
+                    value={typedTakeProfit}
+                    onChange={setTakeProfit}
+                    keyboard="decimal-pad"
+                    placeholder={t('common.optional')}
+                    outcome={targetOutcome}
+                    tone="profit"
+                  />
+                </>
+              ) : (
+                <>
+                  <Field
+                    label={t('positions.stopLoss')}
+                    value={stopPoints}
+                    onChange={setStopPoints}
+                    keyboard="decimal-pad"
+                    placeholder={t('ticket.unitPoints')}
+                    hint={pointsHint(stopPoints, fromPoints.stopLoss, fromPoints.from, t, decimals)}
+                    outcome={stopOutcome}
+                    tone="loss"
+                  />
+                  <Field
+                    label={t('positions.takeProfit')}
+                    value={takePoints}
+                    onChange={setTakePoints}
+                    keyboard="decimal-pad"
+                    placeholder={t('ticket.unitPoints')}
+                    hint={pointsHint(
+                      takePoints,
+                      fromPoints.takeProfit,
+                      fromPoints.from,
+                      t,
+                      decimals,
+                    )}
+                    outcome={targetOutcome}
+                    tone="profit"
+                  />
+                </>
+              )}
+            </View>
+            {/*
+              A trail from the fill onward, in price units: the stop follows the
+              best exit price seen at this distance and never moves back. The
+              position opens already trailing. Hidden when the firm switched
+              trailing off; the server refuses one either way. The least used
+              option: behind one press, and open whenever it holds a value so a
+              typed trail is never hidden.
+            */}
+            {trailingOffered ? (
+              moreOpen || trailing.trim() !== '' ? (
+                <Input
+                  label={t('ticket.trailing')}
+                  value={trailing}
+                  onChange={setTrailing}
+                  keyboard="decimal-pad"
+                  placeholder={t('common.optional')}
+                />
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setMoreOpen(true)}
+                  style={({ pressed }) => [styles.more, pressed ? { opacity: 0.6 } : null]}
+                >
+                  <Text style={styles.moreText}>+ {t('ticket.addTrailing')}</Text>
+                </Pressable>
+              )
+            ) : null}
+          </Card>
+
+          {preview === null ? null : (
+            <Card title={kind === 'MARKET' ? t('ticket.before') : t('ticket.atMarket')}>
+              {/* The snapped volume, not what was typed. They differ whenever the
+                  requested size is off the lot grid, and the ticket must show
+                  what will actually trade. */}
+              <Figure label={t('orders.volume')} value={preview.volume} />
+              <Figure label={t('ticket.price')} value={preview.price} />
+              <Figure label={t('ticket.spread')} value={preview.spread} />
+              <Figure
+                label={t('ticket.notional')}
+                value={`${preview.notional} ${preview.accountCurrency}`}
+              />
+              <Figure
+                label={t('ticket.margin')}
+                value={`${preview.requiredMargin} ${preview.accountCurrency}`}
+              />
+              <Figure
+                label={t('ticket.commission')}
+                value={`${preview.estimatedCommission} ${preview.accountCurrency}`}
+              />
+              <Figure label={t('ticket.freeAfter')} value={preview.freeMarginAfter} />
+              <Figure label={t('ticket.levelAfter')} value={preview.marginLevelAfter ?? '—'} last />
+            </Card>
+          )}
+        </View>
+      </ScrollView>
+
+      {/* What stands in the way, then the button, always in view: a ticket is
+          longer than a phone, and the send must not be under its fold. */}
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, theme.spacing(1.5)) }]}>
+        {error === null ? null : <ErrorNote message={error} />}
+        {accountError === null ? null : <ErrorNote message={accountError} />}
         {preview !== null && (preview.warnings.length > 0 || preview.violations.length > 0) ? (
           <ErrorNote
             message={
@@ -602,57 +617,66 @@ export default function OrderTicket(): React.ReactElement {
           />
         ) : null}
         {kind !== 'MARKET' && restingProblem !== null ? (
-          <ErrorNote message={restingProblem} />
+          <Text style={styles.problem}>{restingProblem}</Text>
         ) : null}
-
         {mobileTrading.mayOpen ? null : <ErrorNote message={mobileTrading.reason ?? ''} />}
+        <Button
+          label={`${t('ticket.review')} · ${sideWord}`}
+          variant={side === 'BUY' ? 'buy' : 'danger'}
+          disabled={!reviewable}
+          style={{ marginTop: 0 }}
+          onPress={() => {
+            // The price as it is now, then the points measured from it.
+            void refreshPreview().then(() => {
+              if (levelUnit === 'points') setAnchoredAt((count) => count + 1);
+              setConfirming(true);
+            });
+          }}
+        />
+      </View>
 
-        {confirming ? (
-          <Card title={t('ticket.confirm')}>
-            <Text style={styles.confirm}>
-              {preview === null
-                ? t('ticket.pricing')
-                : resting !== null
-                  ? `${restingSummary(resting, t)} ${t('ticket.noMarginHeld')}`
-                  : t('ticket.marketSummary', {
-                      side: t(preview.side === 'BUY' ? 'common.BUY' : 'common.SELL'),
-                      volume: preview.volume,
-                      symbol: preview.symbol,
-                      price: preview.price,
-                      margin: preview.requiredMargin,
-                      commission: preview.estimatedCommission,
-                      currency: preview.accountCurrency,
-                    })}
-            </Text>
-            <Button
-              label={t('ticket.place')}
-              variant={side === 'SELL' ? 'danger' : 'buy'}
-              busy={busy}
-              disabled={!reviewable}
-              onPress={() => void submit()}
-            />
-            <Button
-              label={t('common.cancel')}
-              variant="quiet"
-              onPress={() => setConfirming(false)}
-            />
-          </Card>
-        ) : (
+      <BottomSheet
+        visible={confirming}
+        onClose={() => {
+          if (!busy) setConfirming(false);
+        }}
+      >
+        <View style={styles.sheet}>
+          <View style={styles.lead}>
+            <InstrumentBadge code={String(symbol)} size={40} />
+            <Text style={styles.sheetTitle}>{t('ticket.confirm')}</Text>
+          </View>
+          <Text style={styles.confirm}>
+            {preview === null
+              ? t('ticket.pricing')
+              : resting !== null
+                ? `${restingSummary(resting, t)} ${t('ticket.noMarginHeld')}`
+                : t('ticket.marketSummary', {
+                    side: t(preview.side === 'BUY' ? 'common.BUY' : 'common.SELL'),
+                    volume: preview.volume,
+                    symbol: preview.symbol,
+                    price: preview.price,
+                    margin: preview.requiredMargin,
+                    commission: preview.estimatedCommission,
+                    currency: preview.accountCurrency,
+                  })}
+          </Text>
           <Button
-            label={`${t('ticket.review')} · ${side === 'BUY' ? t('common.BUY') : t('common.SELL')}`}
-            variant={side === 'BUY' ? 'buy' : 'danger'}
+            label={`${t('ticket.place')} · ${sideWord}`}
+            variant={side === 'SELL' ? 'danger' : 'buy'}
+            busy={busy}
             disabled={!reviewable}
-            onPress={() => {
-              // The price as it is now, then the points measured from it.
-              void refreshPreview().then(() => {
-                if (levelUnit === 'points') setAnchoredAt((count) => count + 1);
-                setConfirming(true);
-              });
-            }}
+            onPress={() => void submit()}
           />
-        )}
-      </ScrollView>
-    </Screen>
+          <Button
+            label={t('common.cancel')}
+            variant="quiet"
+            disabled={busy}
+            onPress={() => setConfirming(false)}
+          />
+        </View>
+      </BottomSheet>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -694,6 +718,7 @@ function Field({
 }): React.ReactElement {
   return (
     <Input
+      style={{ flex: 1 }}
       label={label}
       value={value}
       onChange={onChange}
@@ -718,84 +743,55 @@ function Field({
 }
 
 const styles = themedStyles(() => ({
-  heading: {
-    fontFamily: theme.font.bold,
-    color: theme.colors.text,
-    fontSize: theme.type.heading,
-    marginBottom: theme.spacing(1),
+  lead: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
+  leadCode: {
+    fontFamily: theme.font.heavy,
+    color: theme.colors.inkText,
+    fontSize: theme.type.heading + 2,
+    letterSpacing: -0.5,
   },
-  sides: { flexDirection: 'row', gap: theme.spacing(1), marginBottom: theme.spacing(1.5) },
-  block: { marginBottom: theme.spacing(1.5) },
-  kind: { flex: 1, marginHorizontal: theme.spacing(0.25) },
-  field: { marginBottom: theme.spacing(1.25) },
-  fieldLabel: fieldLabel(),
-
-  quick: {
-    flexDirection: 'row',
-    gap: theme.spacing(1),
-    marginTop: theme.spacing(1),
-    marginBottom: theme.spacing(1.5),
-  },
-  quickChip: {
-    ...sunken(),
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: theme.control.sm,
-    borderRadius: theme.radius.pill,
-  },
-
-  quickChipOn: { borderColor: theme.colors.accent, backgroundColor: theme.colors.accentTint },
-  quickText: {
-    fontFamily: theme.font.mono,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.small,
-  },
-  quickTextOn: { fontFamily: theme.font.monoBold, color: theme.colors.accent },
-  more: { paddingVertical: theme.spacing(1), alignSelf: 'flex-start' },
+  sides: { marginTop: theme.spacing(1.5) },
+  content: { paddingHorizontal: theme.spacing(2), paddingBottom: theme.spacing(1) },
+  block: { marginTop: theme.spacing(1.5) },
+  pair: { flexDirection: 'row', gap: theme.spacing(1.25) },
+  unit: { width: 156 },
+  quick: { flexDirection: 'row', gap: theme.spacing(0.75), marginTop: theme.spacing(1.25) },
+  more: { paddingVertical: theme.spacing(0.5), alignSelf: 'flex-start' },
   moreText: {
     fontFamily: theme.font.semibold,
     color: theme.colors.accent,
-    fontSize: theme.type.small,
+    fontSize: theme.type.small + 1,
   },
   fieldOutcome: {
-    fontFamily: theme.font.semibold,
-    fontSize: theme.type.label,
+    fontFamily: theme.font.monoBold,
+    fontSize: theme.type.small,
     marginTop: theme.spacing(0.5),
   },
-
-  stepper: {
-    ...sunken(),
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: theme.spacing(1),
+  footer: {
+    paddingHorizontal: theme.spacing(2),
+    paddingTop: theme.spacing(1.25),
+    backgroundColor: theme.colors.surface,
   },
-
-  stepButton: {
-    width: 56,
-    minHeight: theme.control.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepGlyph: {
+  problem: {
     fontFamily: theme.font.medium,
-    color: theme.colors.text,
-    fontSize: theme.type.heading,
-  },
-  stepInput: {
-    fontFamily: theme.font.monoBold,
-    flex: 1,
-    minWidth: 0,
-    width: '100%',
-    color: theme.colors.text,
-    fontSize: theme.type.heading,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.small,
+    marginBottom: theme.spacing(1),
     textAlign: 'center',
-    minHeight: theme.control.lg,
+  },
+  sheet: { paddingHorizontal: theme.spacing(2) },
+  sheetTitle: {
+    fontFamily: theme.font.heavy,
+    color: theme.colors.text,
+    fontSize: theme.type.heading,
+    letterSpacing: -0.4,
   },
   confirm: {
     fontFamily: theme.font.regular,
     color: theme.colors.text,
     fontSize: theme.type.body,
-    lineHeight: 22,
+    lineHeight: 24,
+    marginTop: theme.spacing(1.5),
+    marginBottom: theme.spacing(1),
   },
 }));

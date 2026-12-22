@@ -1,9 +1,8 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { AccountHeaderChip } from '../../components/account-type';
 import { Dock } from '../../components/dock';
 import type { IconName } from '../../components/icons';
-import { BackButton } from '../../components/ui';
+import { Stage } from '../../components/stage';
 import { useT } from '../../lib/i18n';
 import type { MessageKey } from '../../lib/messages';
 import { theme } from '../../lib/theme';
@@ -35,27 +34,31 @@ const HIDDEN: ReadonlyArray<{ name: string; title: MessageKey }> = [
   { name: 'settings', title: 'screen.settings' },
 ];
 
+/** The account shows its equity on its stage; the profile, who it belongs to. */
+const OWN_STAGE = new Set(['index', 'profile']);
+
+/** Lists are the sheet itself; these are boxes on the page. */
+const ON_PAGE = new Set(['more', 'index', 'profile', 'settings']);
+const sheetOf = (name: string | undefined) =>
+  name !== undefined && ON_PAGE.has(name) ? 'background' : 'surface';
+
 export default function TabsLayout(): React.ReactElement {
   const t = useT();
   return (
     <Tabs
       initialRouteName="market"
       tabBar={(props) => (
-        <Dock {...props} tabs={VISIBLE.map((tab) => ({ ...tab, label: t(tab.title) }))} />
+        <Dock
+          {...props}
+          tabs={VISIBLE.map((tab) => ({ ...tab, label: t(tab.title) }))}
+          pageOf={sheetOf}
+        />
       )}
+      // Each tab draws its own stage, with the figure it is for; the screens
+      // reached from More share one with their name and the way back.
       screenOptions={{
-        headerStyle: { backgroundColor: theme.colors.background },
-        headerTintColor: theme.colors.text,
-        headerShadowVisible: false,
-        headerTitleStyle: {
-          fontFamily: theme.font.bold,
-          fontSize: theme.type.heading + 2,
-          letterSpacing: -0.5,
-        },
-        headerTitleAlign: 'left',
+        headerShown: false,
         sceneStyle: { backgroundColor: theme.colors.background },
-        // Demo or live, and which account, on every tab.
-        headerRight: () => <AccountHeaderChip />,
       }}
     >
       {VISIBLE.map((tab) => (
@@ -74,9 +77,8 @@ export default function TabsLayout(): React.ReactElement {
           options={{
             title: t(tab.title),
             href: null,
-            headerLeft: () => <BackButton />,
-            // The account screen is the account; the chip would only repeat it.
-            ...(tab.name === 'index' ? { headerRight: () => null } : {}),
+            headerShown: !OWN_STAGE.has(tab.name),
+            header: () => <Stage title={t(tab.title)} back sheet={sheetOf(tab.name)} />,
           }}
         />
       ))}

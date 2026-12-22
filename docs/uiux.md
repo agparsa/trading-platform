@@ -820,6 +820,21 @@ target and the cost of the order.
   tab, dragging the seam or pressing a close key opens it again: a question
   asked inside a folded panel is one nobody sees.
 
+## 4l. The phone, on its own ink (22 Dec 2026)
+
+App 2.0.0. What it looks like and why is in mobile.md, "The stage and the sheet".
+The tokens it changed, in `apps/mobile/src/lib/theme.ts`:
+
+- **Ink**: one set of colours for the stage and the dock, the same by day and by
+  night (`ink`, `inkRaised`, `inkText`, `inkMuted`, `inkUp`, `inkDown`,
+  `inkWarn`). The page's own green and red are too dark to read on it.
+- **Signal** `#2152F0` by day and `#6394FF` at night; long `#00755A` / `#2CC7A2`;
+  short `#C41E3A` / `#FF6675`. Each clears 4.5:1 on the page, a panel and its own
+  tint. The web keeps its own shades for now.
+- **Corners**: 6 for a tag, 10 a segment, 14 a control, 20 a box, 28 a sheet.
+- **Boxes have no edge and no shadow.** What floats — a notice, a moment — has the
+  only shadow.
+
 ## 5. What Phase 6 does not deliver
 
 Stated rather than stubbed. None of this is built:

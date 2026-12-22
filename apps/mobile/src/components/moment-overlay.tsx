@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { groupDigits } from '../lib/format';
 import { useT } from '../lib/i18n';
-import { glow, lift } from '../lib/surfaces';
+import { lift } from '../lib/surfaces';
 import { formatSigned, theme, themedStyles, withAlpha } from '../lib/theme';
 import {
   dismissMoment,
@@ -149,7 +149,7 @@ function MomentCard({ moment, top }: { moment: TradeMoment; top: number }): Reac
         accessibilityLabel={`${title}. ${where}${moment.pnl === null ? '' : `. ${moment.pnl}`}`}
         accessibilityHint={t('moment.dismiss')}
         onPress={() => dismissMoment(moment.id)}
-        style={[styles.card, glow(colour, 0.55)]}
+        style={styles.card}
       >
         <View style={styles.discWrap}>
           {still ? null : (
@@ -262,8 +262,6 @@ const styles = themedStyles(() => ({
     paddingLeft: theme.spacing(1.25),
     paddingRight: theme.spacing(1.5),
     borderRadius: theme.radius.xl,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
     backgroundColor: theme.colors.surface,
     ...lift(),
   },

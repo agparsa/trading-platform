@@ -413,6 +413,62 @@ levels were changed from the position's row. The lines are draggable now: see
 (0.7.1), so a stop or target off the visible range is still on screen; the web
 build's frame draws the same lines.
 
+## The stage and the sheet (2.0.0)
+
+Asked for: a complete update of the Android app's design — animations, buttons,
+boxes, colours and sizes (22 Dec 2026). Every screen was drawn again. No request
+to the server changed, and neither did any rule about when an order is sent.
+
+**What it is now.** Every screen opens on the ink the mark is drawn on, with its
+name, the account it acts on, and the one live figure it is for. A sheet of the
+page's colour lies over it and holds the work. Lists are the sheet itself, ruled
+edge to edge; settings and forms are boxes on it. The dock is a piece of the
+same ink, and lists run under it (`useDockSpace` is what they leave clear).
+
+| Screen         | On the stage                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------- |
+| Quotes         | The day's movers, each with its line, furthest first                                     |
+| Chart          | The price, its digits rolling; the account's floating result                             |
+| Trade, Account | Equity, and the margin level on the ring with the account's own call and stop-out marked |
+| History        | The period's net result, the line it drew, the share of trades won                       |
+| More, Profile  | Who it is; on Profile, how many of the account's protections are on                      |
+| Ticket         | Sell and Buy                                                                             |
+
+**Three shapes, all from the mark** (`lib/shapes.ts`, tested):
+
+- `Ring`: the G's arc, filled as a gauge. The figure is always written with it.
+- `SidePair`: Sell and Buy meet on the lean of the mark's arrow, the spread on
+  the seam. Both halves are the same size.
+- `StageArc`: the same arc, faint, on stages that carry no ring.
+
+**Motion**, all of it off with reduce-motion:
+
+- `RollingFigure`: digits that changed roll, up for a rise and down for a fall.
+  Only the server's two figures are drawn; nothing is counted through between.
+- `usePress` and `PressLight`: a filled control gives, and light spreads from
+  the point that was touched.
+- The dock's block stretches as it travels; the ring sweeps; History's line and
+  the sign-in mark draw themselves once.
+- `BottomSheet`: springs up, and is pulled down or pressed away.
+
+**Questions moved to one place.** Closing a position, closing part of one,
+closing many, changing levels, changing or cancelling an order, and confirming a
+new order are each asked on a sheet over the list. They had opened inside the
+row and pushed the list down. The words, the idempotency keys and the rule that
+nothing is sent before the second press are the same.
+
+**The ticket's button is always in view.** It was under the fold on most phones.
+What stands in its way is written above it.
+
+**A position with both levels shows the way between them** (`lib/level-track.ts`,
+tested): where it opened and where the price is, from the stop to the target.
+
+**Fields stay above the keyboard** on the ticket, on sheets and on sign-in
+(`KeyboardAvoidingView`, which measures the overlap). Not checked on a phone.
+
+Seen in the browser preview at 412×839 and 360×640, light and dark. Not seen on
+a phone.
+
 ## One size of control (1.12.2)
 
 Chips, round tools, segments, tiles and buttons take their height from

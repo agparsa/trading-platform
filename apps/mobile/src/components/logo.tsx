@@ -54,6 +54,17 @@ export function Logo({ size = 72 }: { size?: number }): React.ReactElement {
   );
 }
 
+/** The colour of each letter on the ink, where the light theme's would be too dark. */
+const LETTERS_ON_INK = [
+  '#4F8CFF',
+  '#FF6B6B',
+  '#FFB84D',
+  '#4F8CFF',
+  '#2DD4BF',
+  '#A28BFF',
+  '#FF6B6B',
+] as const;
+
 /** The colour of each letter of "GoTrade", in order. */
 const LETTERS = (): readonly string[] => [
   theme.colors.brandBlue,
@@ -71,17 +82,28 @@ const LETTERS = (): readonly string[] => [
  * product. Any other name — a firm's own, from its branding — is set plainly
  * in the text colour.
  */
-export function Wordmark({ name, size = 28 }: { name: string; size?: number }): React.ReactElement {
+export function Wordmark({
+  name,
+  size = 28,
+  onInk = false,
+}: {
+  name: string;
+  size?: number;
+  onInk?: boolean;
+}): React.ReactElement {
   const ours = name.trim().toLowerCase() === PRODUCT_NAME.toLowerCase();
   const style = { fontFamily: theme.font.heavy, fontSize: size, letterSpacing: -0.4 } as const;
   if (!ours) {
     return (
-      <Text style={[style, { color: theme.colors.text }]} accessibilityLabel={name}>
+      <Text
+        style={[style, { color: onInk ? theme.colors.inkText : theme.colors.text }]}
+        accessibilityLabel={name}
+      >
         {name}
       </Text>
     );
   }
-  const colours = LETTERS();
+  const colours = onInk ? LETTERS_ON_INK : LETTERS();
   return (
     <View
       style={{ flexDirection: 'row', alignItems: 'baseline' }}
@@ -93,7 +115,9 @@ export function Wordmark({ name, size = 28 }: { name: string; size?: number }): 
           {letter}
         </Text>
       ))}
-      <Text style={[style, { color: theme.colors.textMuted }]}>.io</Text>
+      <Text style={[style, { color: onInk ? theme.colors.inkMuted : theme.colors.textMuted }]}>
+        .io
+      </Text>
     </View>
   );
 }

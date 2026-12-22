@@ -65,3 +65,20 @@ export function winRate(won: number, lost: number): number | null {
   const decided = won + lost;
   return decided === 0 ? null : Math.round((won / decided) * 100);
 }
+
+/**
+ * The result building up, trade by trade, oldest first and starting from
+ * nothing — for drawing a line and nothing else. Summed as decimals, and only
+ * the points themselves become numbers.
+ */
+export function runningNet(trades: readonly ClosedTrade[]): number[] {
+  const oldest = [...trades].sort((a, b) => Date.parse(a.exitTime) - Date.parse(b.exitTime));
+  let sum = toDecimal(0);
+  return [
+    0,
+    ...oldest.map((trade) => {
+      sum = sum.plus(toDecimal(trade.netPnl));
+      return sum.toNumber();
+    }),
+  ];
+}

@@ -1,6 +1,7 @@
 import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 import { Redirect } from 'expo-router';
+import { RingLoader } from '../components/ring';
 import { useSession } from '../lib/session';
 import { theme } from '../lib/theme';
 
@@ -21,10 +22,10 @@ export default function Index(): React.ReactElement {
           flex: 1,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: theme.colors.background,
+          backgroundColor: theme.colors.ink,
         }}
       >
-        <ActivityIndicator color={theme.colors.accent} />
+        <RingLoader size={56} />
       </View>
     );
   }

@@ -1,19 +1,23 @@
 import { shortMoment } from '../../lib/format';
 import { useAccounts } from '../../lib/accounts';
 import { useLiveBook } from '../../lib/live';
-import { listRow, listRowFirst, listRowLast } from '../../lib/surfaces';
+import { BottomSheet } from '../../components/bottom-sheet';
+import { useDockSpace } from '../../components/dock';
+import { Icon } from '../../components/icons';
+import { listRow } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  FlatList,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useSession } from '../../lib/session';
-import { Button, Empty, ErrorNote, Screen } from '../../components/ui';
+import {
+  Button,
+  Empty,
+  ErrorNote,
+  Input,
+  InstrumentBadge,
+  Screen,
+  SideTag,
+  SkeletonRows,
+} from '../../components/ui';
 import { pendingOrderPatch } from '../../lib/protective-levels';
 import { restingPriceLine } from '../../lib/pending-order-line';
 import { NUMERIC_DIRECTION } from '../../lib/direction';
@@ -55,6 +59,7 @@ export default function Orders(): React.ReactElement {
   const { selected: account } = useAccounts();
   // Moves when an order fills, is cancelled or is refused, and on reconnect.
   const { versions } = useLiveBook();
+  const dockSpace = useDockSpace();
   const [orders, setOrders] = useState<PendingOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -133,12 +138,28 @@ export default function Orders(): React.ReactElement {
     }
   };
 
+  const list = orders ?? [];
+  const cancellingOne = list.find((order) => order.orderId === cancelling);
+  const editingOne = list.find((order) => order.orderId === editing);
+  const leaveSheet = () => {
+    if (busy) return;
+    setCancelling(null);
+    setEditing(null);
+    setError(null);
+  };
+  const sheetOpen = cancellingOne !== undefined || editingOne !== undefined;
+
   return (
-    <Screen>
-      {error === null ? null : <ErrorNote message={error} />}
+    <Screen flush>
+      {error === null || sheetOpen ? null : (
+        <View style={{ paddingHorizontal: theme.spacing(2) }}>
+          <ErrorNote message={error} />
+        </View>
+      )}
       <FlatList
-        data={orders ?? []}
+        data={list}
         keyExtractor={(item) => item.orderId}
+        contentContainerStyle={{ paddingBottom: dockSpace }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -150,232 +171,221 @@ export default function Orders(): React.ReactElement {
         }
         ListEmptyComponent={
           orders === null ? (
-            <Empty message={t('common.loading')} />
+            <SkeletonRows rows={4} label={t('common.loading')} />
           ) : (
             <Empty art="orders" message={t('orders.none')} hint={t('orders.noneHint')} />
           )
         }
-        renderItem={({ item, index }) => (
-          <View
-            style={[
-              styles.row,
-              index === 0 ? styles.rowFirst : null,
-              index === (orders ?? []).length - 1 ? styles.rowLast : null,
-            ]}
-          >
-            <View style={styles.top}>
-              <Text style={styles.symbol}>{item.symbol}</Text>
-              <Text
-                style={[
-                  styles.side,
-                  {
-                    color: item.side === 'BUY' ? theme.colors.positive : theme.colors.negative,
-                  },
-                ]}
-              >
-                {t(`orders.kind.${item.type}` as MessageKey)}{' '}
-                {t(item.side === 'BUY' ? 'common.BUY' : 'common.SELL')} {item.volume}
-              </Text>
-            </View>
-            <Text style={[styles.detail, { writingDirection: NUMERIC_DIRECTION }]}>
-              {restingPriceLine(item, t)} ·{' '}
-              {item.timeInForce === 'GTC' || item.timeInForce === 'DAY'
-                ? t(`tif.${item.timeInForce}`)
-                : item.timeInForce}
-              {item.expiresAt === null
-                ? ''
-                : ` · ${t('orders.expires', { when: shortMoment(item.expiresAt) })}`}
-            </Text>
-            {item.stopLoss === null && item.takeProfit === null ? null : (
-              <Text style={styles.detail}>
-                {item.stopLoss === null
-                  ? t('levels.noSl')
-                  : t('levels.sl', { price: item.stopLoss })}{' '}
-                ·{' '}
-                {item.takeProfit === null
-                  ? t('levels.noTp')
-                  : t('levels.tp', { price: item.takeProfit })}
-              </Text>
-            )}
-
-            {cancelling === item.orderId ? (
-              <View style={styles.confirm}>
-                <Text style={styles.confirmText}>
-                  {t('orders.cancelQuestion', {
-                    kind: t(`orders.kind.${item.type}` as MessageKey),
-                    line: restingPriceLine(item, t),
-                  })}
-                </Text>
-                <Button
-                  label={t('orders.cancelOrder')}
-                  variant="danger"
-                  busy={busy}
-                  onPress={() => void cancel(item)}
+        renderItem={({ item }) => (
+          <View style={styles.row}>
+            <InstrumentBadge code={item.symbol} size={38} />
+            {/* The row is its own edit button: a resting order is mostly moved. */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Change ${item.symbol} ${item.type} order`}
+              onPress={() => {
+                setError(null);
+                setForm({
+                  price: item.price,
+                  volume: item.volume,
+                  stopLoss: item.stopLoss ?? '',
+                  takeProfit: item.takeProfit ?? '',
+                });
+                setEditing(item.orderId);
+              }}
+              style={({ pressed }) => [styles.body, pressed ? { opacity: 0.7 } : null]}
+            >
+              <View style={styles.top}>
+                <Text style={styles.symbol}>{item.symbol}</Text>
+                <SideTag
+                  side={item.side}
+                  label={`${t(item.side === 'BUY' ? 'common.BUY' : 'common.SELL')} ${item.volume}`}
                 />
-                <Button
-                  label={t('orders.leaveIt')}
-                  variant="quiet"
-                  onPress={() => setCancelling(null)}
+                <Text style={styles.kind}>{t(`orders.kind.${item.type}` as MessageKey)}</Text>
+              </View>
+              <Text style={[styles.detail, { writingDirection: NUMERIC_DIRECTION }]}>
+                {restingPriceLine(item, t)} ·{' '}
+                {item.timeInForce === 'GTC' || item.timeInForce === 'DAY'
+                  ? t(`tif.${item.timeInForce}`)
+                  : item.timeInForce}
+                {item.expiresAt === null
+                  ? ''
+                  : ` · ${t('orders.expires', { when: shortMoment(item.expiresAt) })}`}
+              </Text>
+              {item.stopLoss === null && item.takeProfit === null ? null : (
+                <Text style={styles.detail}>
+                  {item.stopLoss === null
+                    ? t('levels.noSl')
+                    : t('levels.sl', { price: item.stopLoss })}{' '}
+                  ·{' '}
+                  {item.takeProfit === null
+                    ? t('levels.noTp')
+                    : t('levels.tp', { price: item.takeProfit })}
+                </Text>
+              )}
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Cancel ${item.symbol} ${item.type} order`}
+              hitSlop={10}
+              onPress={() => {
+                setError(null);
+                setCancelling(item.orderId);
+              }}
+              style={({ pressed }) => [styles.cross, pressed ? { opacity: 0.6 } : null]}
+            >
+              <Icon name="close" color={theme.colors.textMuted} size={16} />
+            </Pressable>
+          </View>
+        )}
+      />
+      <BottomSheet visible={sheetOpen} onClose={leaveSheet}>
+        <View style={styles.sheet}>
+          {error === null ? null : <ErrorNote message={error} />}
+          {cancellingOne !== undefined ? (
+            <>
+              <Text style={styles.sheetTitle}>{t('orders.cancelOrder')}</Text>
+              <Text style={styles.sheetText}>
+                {t('orders.cancelQuestion', {
+                  kind: t(`orders.kind.${cancellingOne.type}` as MessageKey),
+                  line: restingPriceLine(cancellingOne, t),
+                })}
+              </Text>
+              <Button
+                label={t('orders.cancelOrder')}
+                variant="danger"
+                busy={busy}
+                onPress={() => void cancel(cancellingOne)}
+              />
+              <Button
+                label={t('orders.leaveIt')}
+                variant="quiet"
+                disabled={busy}
+                onPress={leaveSheet}
+              />
+            </>
+          ) : editingOne !== undefined ? (
+            <>
+              <View style={styles.sheetHead}>
+                <InstrumentBadge code={editingOne.symbol} size={40} />
+                <Text style={styles.sheetTitle}>{editingOne.symbol}</Text>
+                <SideTag
+                  side={editingOne.side}
+                  label={`${t(editingOne.side === 'BUY' ? 'common.BUY' : 'common.SELL')} ${editingOne.volume}`}
                 />
               </View>
-            ) : editing === item.orderId ? (
-              <View style={styles.confirm}>
-                <Field
-                  label={item.type === 'STOP_LIMIT' ? t('orders.limitPrice') : t('orders.price')}
+              <View style={styles.pair}>
+                <Input
+                  style={{ flex: 1 }}
+                  label={
+                    editingOne.type === 'STOP_LIMIT' ? t('orders.limitPrice') : t('orders.price')
+                  }
                   value={form.price}
                   onChange={(value) => setForm((c) => ({ ...c, price: value }))}
+                  keyboard="decimal-pad"
                 />
-                <Field
+                <Input
+                  style={{ flex: 1 }}
                   label={t('orders.volume')}
                   value={form.volume}
                   onChange={(value) => setForm((c) => ({ ...c, volume: value }))}
+                  keyboard="decimal-pad"
                 />
-                <Field
+              </View>
+              <View style={styles.pair}>
+                <Input
+                  style={{ flex: 1 }}
                   label={t('positions.stopLoss')}
                   value={form.stopLoss}
                   placeholder={t('common.emptyToRemove')}
                   onChange={(value) => setForm((c) => ({ ...c, stopLoss: value }))}
+                  keyboard="decimal-pad"
                 />
-                <Field
+                <Input
+                  style={{ flex: 1 }}
                   label={t('positions.takeProfit')}
                   value={form.takeProfit}
                   placeholder={t('common.emptyToRemove')}
                   onChange={(value) => setForm((c) => ({ ...c, takeProfit: value }))}
-                />
-                <Button
-                  label={t('orders.save')}
-                  busy={busy}
-                  disabled={
-                    pendingOrderPatch(form, {
-                      price: item.price,
-                      volume: item.volume,
-                      stopLoss: item.stopLoss,
-                      takeProfit: item.takeProfit,
-                    }) === null
-                  }
-                  onPress={() => void save(item)}
-                />
-                <Button
-                  label={t('common.cancel')}
-                  variant="quiet"
-                  onPress={() => setEditing(null)}
+                  keyboard="decimal-pad"
                 />
               </View>
-            ) : (
-              <View style={styles.actions}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Change ${item.symbol} ${item.type} order`}
-                  onPress={() => {
-                    setForm({
-                      price: item.price,
-                      volume: item.volume,
-                      stopLoss: item.stopLoss ?? '',
-                      takeProfit: item.takeProfit ?? '',
-                    });
-                    setEditing(item.orderId);
-                  }}
-                  style={styles.affordance}
-                >
-                  <Text style={styles.affordanceLabel}>{t('orders.change')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Cancel ${item.symbol} ${item.type} order`}
-                  onPress={() => setCancelling(item.orderId)}
-                  style={styles.affordance}
-                >
-                  <Text style={styles.affordanceLabel}>{t('common.cancel')}</Text>
-                </Pressable>
-              </View>
-            )}
-          </View>
-        )}
-      />
+              <Button
+                label={t('orders.save')}
+                busy={busy}
+                disabled={
+                  pendingOrderPatch(form, {
+                    price: editingOne.price,
+                    volume: editingOne.volume,
+                    stopLoss: editingOne.stopLoss,
+                    takeProfit: editingOne.takeProfit,
+                  }) === null
+                }
+                onPress={() => void save(editingOne)}
+              />
+            </>
+          ) : null}
+        </View>
+      </BottomSheet>
     </Screen>
   );
 }
 
-function Field({
-  label,
-  value,
-  onChange,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-}): React.ReactElement {
-  return (
-    <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <TextInput
-        style={styles.fieldInput}
-        value={value}
-        onChangeText={onChange}
-        keyboardType="decimal-pad"
-        accessibilityLabel={label}
-        placeholder={placeholder ?? ''}
-        placeholderTextColor={theme.colors.textMuted}
-      />
-    </View>
-  );
-}
-
 const styles = themedStyles(() => ({
-  row: { ...listRow(), padding: theme.spacing(1.5) },
-  rowFirst: listRowFirst(),
-  rowLast: listRowLast(),
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  symbol: { fontFamily: theme.font.semibold, color: theme.colors.text, fontSize: theme.type.body },
-  side: { fontFamily: theme.font.mono, fontSize: theme.type.small },
+  row: {
+    ...listRow(),
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing(1.5),
+    paddingVertical: theme.spacing(1.5),
+  },
+  body: { flex: 1, minWidth: 0 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(0.75) },
+  symbol: {
+    fontFamily: theme.font.bold,
+    color: theme.colors.text,
+    fontSize: theme.type.body + 1,
+    letterSpacing: -0.2,
+  },
+  kind: {
+    fontFamily: theme.font.medium,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.small,
+  },
   detail: {
     fontFamily: theme.font.mono,
     color: theme.colors.textMuted,
-    fontSize: theme.type.small,
-    marginTop: theme.spacing(0.25),
+    fontSize: theme.type.small + 1,
+    marginTop: 3,
   },
-  affordance: {
-    alignSelf: 'flex-start',
-    marginTop: theme.spacing(1),
-    paddingVertical: theme.spacing(0.75),
-    paddingHorizontal: theme.spacing(1.5),
-    borderRadius: theme.radius.sm,
-    backgroundColor: theme.colors.surfaceRaised,
-    minHeight: theme.control.sm,
+  cross: {
+    width: theme.control.xs,
+    height: theme.control.xs,
+    borderRadius: theme.radius.pill,
+    alignItems: 'center',
     justifyContent: 'center',
-  },
-  affordanceLabel: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.small,
-  },
-  confirm: {
-    marginTop: theme.spacing(1),
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: theme.colors.border,
-    paddingTop: theme.spacing(1),
-  },
-  confirmText: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.text,
-    fontSize: theme.type.body,
-  },
-  actions: { flexDirection: 'row', gap: theme.spacing(1) },
-  field: { marginBottom: theme.spacing(1) },
-  fieldLabel: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
-  },
-  fieldInput: {
-    fontFamily: theme.font.mono,
     backgroundColor: theme.colors.surfaceRaised,
-    borderRadius: theme.radius.sm,
-    color: theme.colors.text,
-    fontSize: theme.type.body,
-    minHeight: theme.control.md,
-    paddingHorizontal: theme.spacing(1),
   },
+  sheet: { paddingHorizontal: theme.spacing(2) },
+  sheetHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing(1.25),
+    marginBottom: theme.spacing(2),
+  },
+  sheetTitle: {
+    fontFamily: theme.font.heavy,
+    color: theme.colors.text,
+    fontSize: theme.type.heading,
+    letterSpacing: -0.4,
+  },
+  sheetText: {
+    fontFamily: theme.font.regular,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.body,
+    lineHeight: 22,
+    marginTop: theme.spacing(0.5),
+    marginBottom: theme.spacing(1),
+  },
+  pair: { flexDirection: 'row', gap: theme.spacing(1.25) },
 }));

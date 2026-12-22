@@ -1,10 +1,12 @@
 import { shortMoment } from '../../lib/format';
-import { listRow, listRowFirst, listRowLast } from '../../lib/surfaces';
+import { useDockSpace } from '../../components/dock';
+import { Icon, type IconName } from '../../components/icons';
+import { listRow } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useSession } from '../../lib/session';
-import { Empty, ErrorNote, Screen } from '../../components/ui';
-import { theme, themedStyles } from '../../lib/theme';
+import { Empty, ErrorNote, Screen, SkeletonRows } from '../../components/ui';
+import { theme, themedStyles, withAlpha } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 
 interface Notice {
@@ -24,9 +26,13 @@ const severityColor = (severity: Notice['severity']): string =>
       ? theme.colors.warning
       : theme.colors.accent;
 
+const severityIcon = (severity: Notice['severity']): IconName =>
+  severity === 'INFO' ? 'bell' : 'shield';
+
 export default function NotificationCentre(): React.ReactElement {
   const t = useT();
   const { api } = useSession();
+  const dockSpace = useDockSpace();
   const [notices, setNotices] = useState<Notice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -61,9 +67,14 @@ export default function NotificationCentre(): React.ReactElement {
   };
 
   return (
-    <Screen>
-      {error === null ? null : <ErrorNote message={error} />}
+    <Screen flush>
+      {error === null ? null : (
+        <View style={{ paddingHorizontal: theme.spacing(2) }}>
+          <ErrorNote message={error} />
+        </View>
+      )}
       <FlatList
+        contentContainerStyle={{ paddingBottom: dockSpace }}
         data={notices ?? []}
         keyExtractor={(item) => item.id}
         refreshControl={
@@ -77,61 +88,80 @@ export default function NotificationCentre(): React.ReactElement {
         }
         ListEmptyComponent={
           notices === null ? (
-            <Empty message={t('common.loading')} />
+            <SkeletonRows label={t('common.loading')} />
           ) : (
             <Empty art="inbox" message={t('notices.none')} hint={t('notices.noneHint')} />
           )
         }
-        renderItem={({ item, index }) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${item.title}. ${item.body}`}
-            onPress={() => {
-              if (item.readAt === null) void markRead(item.id);
-            }}
-            style={[
-              styles.row,
-              index === 0 ? styles.rowFirst : null,
-              index === (notices ?? []).length - 1 ? styles.rowLast : null,
-              item.readAt === null ? styles.unread : null,
-            ]}
-          >
-            <View style={[styles.stripe, { backgroundColor: severityColor(item.severity) }]} />
-            <View style={styles.content}>
-              <Text style={styles.title}>{item.title}</Text>
-              <Text style={styles.body}>{item.body}</Text>
-              <Text style={styles.when}>{shortMoment(item.createdAt)}</Text>
-            </View>
-          </Pressable>
-        )}
+        renderItem={({ item }) => {
+          const colour = severityColor(item.severity);
+          const unread = item.readAt === null;
+          return (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${item.title}. ${item.body}`}
+              onPress={() => {
+                if (unread) void markRead(item.id);
+              }}
+              style={({ pressed }) => [
+                styles.row,
+                pressed ? { backgroundColor: theme.colors.surfaceRaised } : null,
+              ]}
+            >
+              <View style={[styles.disc, { backgroundColor: withAlpha(colour, 0.12) }]}>
+                <Icon name={severityIcon(item.severity)} color={colour} size={19} />
+              </View>
+              <View style={styles.content}>
+                <View style={styles.head}>
+                  <Text style={[styles.title, unread ? null : styles.read]}>{item.title}</Text>
+                  {unread ? <View style={styles.dot} /> : null}
+                </View>
+                <Text style={styles.body}>{item.body}</Text>
+                <Text style={styles.when}>{shortMoment(item.createdAt)}</Text>
+              </View>
+            </Pressable>
+          );
+        }}
       />
     </Screen>
   );
 }
 
 const styles = themedStyles(() => ({
-  rowFirst: listRowFirst(),
-  rowLast: listRowLast(),
   row: {
     ...listRow(),
     flexDirection: 'row',
-    overflow: 'hidden',
-    minHeight: theme.control.md,
+    gap: theme.spacing(1.5),
+    paddingVertical: theme.spacing(1.75),
   },
-  unread: { backgroundColor: theme.colors.surfaceRaised },
-  stripe: { width: 3 },
-  content: { flex: 1, padding: theme.spacing(1.5) },
-  title: { fontFamily: theme.font.semibold, color: theme.colors.text, fontSize: theme.type.body },
+  disc: {
+    width: 40,
+    height: 40,
+    borderRadius: theme.radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  content: { flex: 1 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
+  title: {
+    flex: 1,
+    fontFamily: theme.font.bold,
+    color: theme.colors.text,
+    fontSize: theme.type.body,
+  },
+  read: { fontFamily: theme.font.medium },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.accent },
   body: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
-    fontSize: theme.type.small,
-    marginTop: theme.spacing(0.25),
+    fontSize: theme.type.small + 1,
+    lineHeight: 20,
+    marginTop: 2,
   },
   when: {
     fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.caption,
+    color: theme.colors.textFaint,
+    fontSize: theme.type.label,
     marginTop: theme.spacing(0.5),
   },
 }));

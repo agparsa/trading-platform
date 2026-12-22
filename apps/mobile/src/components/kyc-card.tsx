@@ -122,6 +122,7 @@ export function KycCard({
                   <Button
                     label={t('kyc.takePhoto')}
                     variant="quiet"
+                    size="sm"
                     busy={busy === slot.kind}
                     disabled={busy !== null}
                     onPress={() => void send(slot, 'camera')}
@@ -131,6 +132,7 @@ export function KycCard({
                   <Button
                     label={t('kyc.choosePhoto')}
                     variant="quiet"
+                    size="sm"
                     disabled={busy !== null}
                     onPress={() => void send(slot, 'library')}
                   />
@@ -177,7 +179,7 @@ const styles = themedStyles(() => ({
   },
   slotHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   slotTitle: {
-    fontFamily: theme.font.regular,
+    fontFamily: theme.font.semibold,
     color: theme.colors.text,
     fontSize: theme.type.body,
     flexShrink: 1,

@@ -1,11 +1,12 @@
-import { box } from '../lib/surfaces';
+import { box, lift } from '../lib/surfaces';
 import React, { useEffect, useState } from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '../lib/i18n';
 import { useOneTap } from '../lib/one-tap';
 import { theme, themedStyles } from '../lib/theme';
-import { Button } from './ui';
+import { BottomSheet } from './bottom-sheet';
+import { Button, Toggle } from './ui';
 
 /**
  * The one-tap switch, with the question it asks before arming: what a press
@@ -24,20 +25,20 @@ export function OneTapSwitch(): React.ReactElement | null {
           <Text style={styles.switchTitle}>{t('oneTap.title')}</Text>
           <Text style={styles.switchHint}>{armed ? t('oneTap.on') : t('oneTap.off')}</Text>
         </View>
-        <Switch
-          accessibilityLabel={t('oneTap.title')}
+        <Toggle
+          caution
+          label={t('oneTap.title')}
           value={armed}
-          onValueChange={(next) => {
+          onChange={(next) => {
             if (next) setAsking(true);
             else setArmed(false);
           }}
-          trackColor={{ true: theme.colors.warning, false: theme.colors.surfaceRaised }}
-          thumbColor="#FFFFFF"
         />
       </View>
-      {asking ? (
-        <View style={styles.ask}>
-          <Text style={styles.askText}>{t('oneTap.ask')}</Text>
+      <BottomSheet visible={asking} onClose={() => setAsking(false)}>
+        <View style={styles.sheet}>
+          <Text style={styles.sheetTitle}>⚡ {t('oneTap.title')}</Text>
+          <Text style={styles.sheetText}>{t('oneTap.ask')}</Text>
           <Button
             label={t('oneTap.turnOn')}
             onPress={() => {
@@ -47,7 +48,7 @@ export function OneTapSwitch(): React.ReactElement | null {
           />
           <Button label={t('common.cancel')} variant="quiet" onPress={() => setAsking(false)} />
         </View>
-      ) : null}
+      </BottomSheet>
     </View>
   );
 }
@@ -68,10 +69,10 @@ export function OneTapNotice(): React.ReactElement | null {
     const timer = setTimeout(dismiss, 4_000);
     return () => clearTimeout(timer);
   }, [notice, dismiss]);
-  if (firstPress !== null) {
-    const buy = firstPress.side === 'BUY';
-    return (
-      <View style={styles.scrim}>
+  const buy = firstPress?.side === 'BUY';
+  const question = (
+    <BottomSheet visible={firstPress !== null} onClose={cancelFirst}>
+      {firstPress === null ? null : (
         <View style={styles.sheet} accessibilityRole="alert">
           <Text style={styles.sheetTitle}>⚡ {t('oneTap.firstTitle')}</Text>
           <Text style={styles.sheetText}>
@@ -88,10 +89,10 @@ export function OneTapNotice(): React.ReactElement | null {
           />
           <Button label={t('common.cancel')} variant="quiet" onPress={cancelFirst} />
         </View>
-      </View>
-    );
-  }
-  if (shown === null) return null;
+      )}
+    </BottomSheet>
+  );
+  if (shown === null) return question;
   const tone =
     shown.tone === 'ok'
       ? theme.colors.positive
@@ -99,38 +100,30 @@ export function OneTapNotice(): React.ReactElement | null {
         ? theme.colors.negative
         : theme.colors.accent;
   return (
-    <Pressable
-      accessibilityRole="alert"
-      onPress={dismiss}
-      style={[styles.notice, { top: insets.top + 8, borderColor: tone }]}
-    >
-      <View style={[styles.dot, { backgroundColor: tone }]} />
-      <Text style={styles.noticeText}>{shown.text}</Text>
-    </Pressable>
+    <>
+      {question}
+      <Pressable
+        accessibilityRole="alert"
+        onPress={dismiss}
+        style={[styles.notice, { top: insets.top + 8 }]}
+      >
+        <View style={[styles.dot, { backgroundColor: tone }]} />
+        <Text style={styles.noticeText}>{shown.text}</Text>
+      </Pressable>
+    </>
   );
 }
 
 const styles = themedStyles(() => ({
-  switchBox: {
-    ...box(),
-    padding: theme.spacing(1.5),
-    marginBottom: theme.spacing(1.5),
-  },
-  switchArmed: { borderColor: theme.colors.warning, backgroundColor: theme.colors.warningTint },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
+  switchBox: { ...box(), padding: theme.spacing(2), marginBottom: theme.spacing(1.5) },
+  switchArmed: { backgroundColor: theme.colors.warningTint },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1.5) },
   switchTitle: { fontFamily: theme.font.bold, color: theme.colors.text, fontSize: theme.type.body },
   switchHint: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
-    fontSize: theme.type.label,
-    marginTop: 4,
-  },
-  ask: { marginTop: theme.spacing(1) },
-  askText: {
-    fontFamily: theme.font.medium,
-    color: theme.colors.text,
-    fontSize: theme.type.body,
-    lineHeight: 21,
+    fontSize: theme.type.small,
+    marginTop: 3,
   },
   notice: {
     position: 'absolute',
@@ -139,45 +132,28 @@ const styles = themedStyles(() => ({
     zIndex: 100,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: theme.colors.surfaceRaised,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    elevation: 8,
-  },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  scrim: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 200,
-    backgroundColor: theme.colors.scrim,
-    justifyContent: 'flex-end',
-  },
-  sheet: {
+    gap: 12,
+    minHeight: theme.control.lg,
     backgroundColor: theme.colors.surface,
-    borderTopLeftRadius: theme.radius.lg,
-    borderTopRightRadius: theme.radius.lg,
-    borderTopWidth: 1,
-    borderColor: theme.colors.warning,
-    padding: theme.spacing(2),
-    paddingBottom: theme.spacing(4),
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    ...lift(),
   },
+  dot: { width: 10, height: 10, borderRadius: theme.radius.pill },
+  sheet: { paddingHorizontal: theme.spacing(2) },
   sheetTitle: {
     fontFamily: theme.font.heavy,
     color: theme.colors.warning,
-    fontSize: theme.type.title,
+    fontSize: theme.type.heading,
   },
   sheetText: {
-    fontFamily: theme.font.medium,
+    fontFamily: theme.font.regular,
     color: theme.colors.text,
     fontSize: theme.type.body,
-    lineHeight: 22,
+    lineHeight: 23,
     marginTop: theme.spacing(1),
+    marginBottom: theme.spacing(1),
   },
   noticeText: {
     flex: 1,

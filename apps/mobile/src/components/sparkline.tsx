@@ -16,16 +16,19 @@ export function Sparkline({
   width = 72,
   height = 30,
   up,
+  colour,
 }: {
   closes: readonly number[];
   width?: number;
   height?: number;
   up: boolean;
+  /** On a stage, whose greens and reds are its own. */
+  colour?: string;
 }): React.ReactElement | null {
   const line = sparkPath(closes, width, height);
   if (line === '') return null;
-  const color = up ? theme.colors.positive : theme.colors.negative;
-  const id = up ? 'sparkUp' : 'sparkDown';
+  const color = colour ?? (up ? theme.colors.positive : theme.colors.negative);
+  const id = `spark${up ? 'Up' : 'Down'}${colour === undefined ? '' : 'Ink'}`;
   const last = line.split(' ').at(-1)?.slice(1) ?? '';
   const first = line.split(' ')[0]?.slice(1) ?? '';
   const fill = `${line} L${last.split(',')[0]},${height} L${first.split(',')[0]},${height} Z`;

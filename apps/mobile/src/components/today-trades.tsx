@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Empty, ErrorNote, InstrumentBadge, SideTag } from './ui';
+import { Empty, ErrorNote, InstrumentBadge, SideTag, SkeletonRows } from './ui';
+import { useDockSpace } from './dock';
 import { useAccounts } from '../lib/accounts';
 import { clockTime, groupDigits } from '../lib/format';
 import { groupByDay, heldFor } from '../lib/history-view';
@@ -10,7 +11,7 @@ import { useLiveBook } from '../lib/live';
 import { showPrice, usePrecisions } from '../lib/precisions';
 import { fixPrice } from '../lib/price';
 import { useSession } from '../lib/session';
-import { listRow, listRowFirst, listRowLast } from '../lib/surfaces';
+import { listRow } from '../lib/surfaces';
 import { formatSigned, signColor, theme, themedStyles } from '../lib/theme';
 
 interface Trade {
@@ -38,6 +39,7 @@ export function TodayTrades(): React.ReactElement {
   const { selected: account } = useAccounts();
   const { versions } = useLiveBook();
   const precisions = usePrecisions();
+  const dockSpace = useDockSpace();
   const [trades, setTrades] = useState<Trade[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -66,7 +68,11 @@ export function TodayTrades(): React.ReactElement {
 
   return (
     <View style={styles.screen}>
-      {error === null ? null : <ErrorNote message={error} />}
+      {error === null ? null : (
+        <View style={{ paddingHorizontal: theme.spacing(2) }}>
+          <ErrorNote message={error} />
+        </View>
+      )}
       {today === undefined ? null : (
         <View style={styles.bar}>
           <Text style={styles.barText}>{t('today.count', { n: rows.length })}</Text>
@@ -78,7 +84,7 @@ export function TodayTrades(): React.ReactElement {
       <FlatList
         data={rows}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: dockSpace }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -90,7 +96,7 @@ export function TodayTrades(): React.ReactElement {
         }
         ListEmptyComponent={
           trades === null ? (
-            <Empty message={t('common.loading')} />
+            <SkeletonRows rows={4} label={t('common.loading')} />
           ) : (
             <Empty
               art="history"
@@ -114,15 +120,9 @@ export function TodayTrades(): React.ReactElement {
             </Pressable>
           )
         }
-        renderItem={({ item, index }) => (
-          <View
-            style={[
-              styles.row,
-              index === 0 ? styles.rowFirst : null,
-              index === rows.length - 1 ? styles.rowLast : null,
-            ]}
-          >
-            <InstrumentBadge code={item.symbol} size={24} />
+        renderItem={({ item }) => (
+          <View style={styles.row}>
+            <InstrumentBadge code={item.symbol} size={38} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={styles.top}>
                 <Text style={styles.symbol}>{item.symbol}</Text>
@@ -130,9 +130,6 @@ export function TodayTrades(): React.ReactElement {
                   side={item.side}
                   label={`${t(item.side === 'BUY' ? 'common.BUY' : 'common.SELL')} ${item.volume}`}
                 />
-                <Text style={styles.when}>
-                  {clockTime(item.exitTime)} · {heldFor(item.entryTime, item.exitTime)}
-                </Text>
               </View>
               <Text style={styles.detail} numberOfLines={1}>
                 {showPrice(item.entryPrice, precisions[item.symbol])}
@@ -140,9 +137,16 @@ export function TodayTrades(): React.ReactElement {
                 {showPrice(item.exitPrice, precisions[item.symbol])}
               </Text>
             </View>
-            <Text style={[styles.net, { color: signColor(item.netPnl) }]}>
-              {formatSigned(groupDigits(fixPrice(item.netPnl, 2)))}
-            </Text>
+            <View>
+              <Text style={[styles.net, { color: signColor(item.netPnl) }]}>
+                {formatSigned(groupDigits(fixPrice(item.netPnl, 2)))}
+              </Text>
+              <Text style={styles.when}>
+                {clockTime(item.exitTime)}
+                {'  '}
+                {heldFor(item.entryTime, item.exitTime)}
+              </Text>
+            </View>
           </View>
         )}
       />
@@ -151,48 +155,52 @@ export function TodayTrades(): React.ReactElement {
 }
 
 const styles = themedStyles(() => ({
-  screen: { flex: 1, paddingHorizontal: theme.spacing(2) },
+  screen: { flex: 1 },
   bar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: theme.spacing(0.5),
+    paddingHorizontal: theme.spacing(2),
     paddingVertical: theme.spacing(1),
   },
   barText: {
     fontFamily: theme.font.semibold,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.small,
+    color: theme.colors.text,
+    fontSize: theme.type.body,
   },
-  barNet: { fontFamily: theme.font.monoBold, fontSize: theme.type.body },
+  barNet: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.title },
   row: {
     ...listRow(),
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing(1),
-    paddingHorizontal: theme.spacing(1.25),
-    paddingVertical: theme.spacing(1),
+    gap: theme.spacing(1.5),
+    paddingVertical: theme.spacing(1.5),
   },
-  rowFirst: listRowFirst(),
-  rowLast: listRowLast(),
   top: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(0.75) },
-  symbol: { fontFamily: theme.font.bold, color: theme.colors.text, fontSize: theme.type.small },
+  symbol: {
+    fontFamily: theme.font.bold,
+    color: theme.colors.text,
+    fontSize: theme.type.body + 1,
+    letterSpacing: -0.2,
+  },
   when: {
     fontFamily: theme.font.mono,
     color: theme.colors.textFaint,
-    fontSize: theme.type.caption,
+    fontSize: theme.type.label,
+    marginTop: 2,
+    textAlign: 'right',
   },
   detail: {
     fontFamily: theme.font.mono,
     color: theme.colors.textMuted,
-    fontSize: theme.type.label,
+    fontSize: theme.type.small + 1,
     marginTop: 3,
   },
-  net: { fontFamily: theme.font.monoBold, fontSize: theme.type.body },
+  net: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.title, textAlign: 'right' },
   more: { alignSelf: 'center', paddingVertical: theme.spacing(1.5) },
   moreText: {
     fontFamily: theme.font.semibold,
     color: theme.colors.accent,
-    fontSize: theme.type.small,
+    fontSize: theme.type.small + 1,
   },
 }));

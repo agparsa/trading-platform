@@ -1,33 +1,41 @@
-import { entrySideOf } from '@tp/financial-core';
-import { clockTime } from '../../lib/format';
 import type { MarketStatusDto } from '@tp/shared-types';
 import { marketLabel } from '../../lib/market-state';
-import { box, raised, sunken } from '../../lib/surfaces';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { listRow, sunken } from '../../lib/surfaces';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
-  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useSession } from '../../lib/session';
 import { useRealtimeQuotes } from '../../lib/use-realtime-quotes';
-import { Empty, ErrorNote, InstrumentBadge, Screen, TradeButton } from '../../components/ui';
+import {
+  Button,
+  Chip,
+  Empty,
+  ErrorNote,
+  InstrumentBadge,
+  Screen,
+  SkeletonRows,
+} from '../../components/ui';
+import { BottomSheet } from '../../components/bottom-sheet';
+import { useDockSpace } from '../../components/dock';
+import { SidePair } from '../../components/side-pair';
+import { Stage } from '../../components/stage';
 import { instrumentMark, type InstrumentFamily } from '../../lib/instrument-mark';
-import { useDayBars } from '../../components/sparkline';
+import { Sparkline, useDayBars, type DayBars } from '../../components/sparkline';
 import { higherOf, lowerOf, pointsBetween, splitPips, spreadPoints } from '../../lib/price';
 import { showPrice } from '../../lib/precisions';
-import { Icon } from '../../components/icons';
+import { Icon, type IconName } from '../../components/icons';
 import { NUMERIC_DIRECTION } from '../../lib/direction';
 import { changePercent } from '../../lib/spark';
-import { moved, theme, themedStyles, withAlpha } from '../../lib/theme';
+import { moved, theme, themedStyles } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 import { useOneTap } from '../../lib/one-tap';
 
@@ -130,251 +138,349 @@ export default function Market(): React.ReactElement {
     if (asking) setOpen(null);
   }, [asking]);
   const [searching, setSearching] = useState(false);
+  const dockSpace = useDockSpace();
   const opened = open === null ? undefined : (instruments ?? []).find((row) => row.code === open);
+  const movers = useMovers(instruments, dayBars);
 
   return (
-    <Screen>
-      {error === null ? null : <ErrorNote message={error} />}
-      {status === 'live' ? null : (
-        <Text style={styles.status}>
-          {status === 'reconnecting' ? t('quotes.reconnecting') : t('quotes.connecting')}
-        </Text>
-      )}
-      {/* One slim bar: the families as text tabs, search and the view on the
-          right. MetaTrader starts its list almost at the top; so does this. */}
-      <View style={styles.bar}>
-        {searching ? (
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder={t('quotes.search')}
-            placeholderTextColor={theme.colors.textFaint}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            autoFocus
-            style={styles.search}
-            accessibilityLabel={t('quotes.search')}
-          />
-        ) : (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ flex: 1 }}
-            contentContainerStyle={styles.tabs}
-          >
-            {FAMILIES.filter(
-              (value) =>
-                value === 'all' ||
-                (instruments ?? []).some(
-                  (row) => row.enabled && instrumentMark(row.code).family === value,
-                ),
-            ).map((value) => (
-              <Pressable
-                key={value}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: family === value }}
-                onPress={() => setFamily(value)}
-                style={[styles.tab, family === value ? styles.tabOn : null]}
-              >
-                <Text style={[styles.tabText, family === value ? styles.tabTextOn : null]}>
-                  {t(`quotes.family.${value}`)}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+    <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <Stage title={t('tab.quotes')} sheet="surface">
+        <Movers
+          codes={movers}
+          bars={dayBars}
+          quotes={quotes}
+          loading={instruments === null || Object.keys(dayBars).length === 0}
+          onOpen={setOpen}
+        />
+      </Stage>
+      <Screen flush>
+        {error === null ? null : (
+          <View style={styles.inset}>
+            <ErrorNote message={error} />
+          </View>
         )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('quotes.search')}
-          onPress={() => {
-            if (searching) setSearch('');
-            setSearching(!searching);
-          }}
-          hitSlop={8}
-          style={styles.barButton}
-        >
-          <Text style={styles.barGlyph}>{searching ? '✕' : '⌕'}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={view === 'list' ? t('quotes.viewTable') : t('quotes.viewList')}
-          onPress={() => setView(view === 'list' ? 'table' : 'list')}
-          hitSlop={8}
-          style={styles.barButton}
-        >
-          <Icon
-            name={view === 'list' ? 'account' : 'quotes'}
-            color={theme.colors.textMuted}
-            size={20}
-          />
-        </Pressable>
-      </View>
-      <FlatList
-        data={rows}
-        keyExtractor={(item) => item.code}
-        style={styles.list}
-        contentContainerStyle={styles.listCard}
-        extraData={view}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            tintColor={theme.colors.textMuted}
-            onRefresh={() => {
-              setRefreshing(true);
-              void loadQuotes().finally(() => setRefreshing(false));
+        {status === 'live' ? null : (
+          <Text style={styles.status}>
+            {status === 'reconnecting' ? t('quotes.reconnecting') : t('quotes.connecting')}
+          </Text>
+        )}
+        {/* One slim bar: the families, with search and the view on the right. */}
+        <View style={styles.bar}>
+          {searching ? (
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder={t('quotes.search')}
+              placeholderTextColor={theme.colors.textFaint}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              autoFocus
+              style={styles.search}
+              accessibilityLabel={t('quotes.search')}
+            />
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ flex: 1 }}
+              contentContainerStyle={styles.tabs}
+            >
+              {FAMILIES.filter(
+                (value) =>
+                  value === 'all' ||
+                  (instruments ?? []).some(
+                    (row) => row.enabled && instrumentMark(row.code).family === value,
+                  ),
+              ).map((value) => (
+                <Chip
+                  key={value}
+                  label={t(`quotes.family.${value}`)}
+                  active={family === value}
+                  onPress={() => setFamily(value)}
+                />
+              ))}
+            </ScrollView>
+          )}
+          <BarButton
+            icon={searching ? 'close' : 'search'}
+            label={t('quotes.search')}
+            onPress={() => {
+              if (searching) setSearch('');
+              setSearching(!searching);
             }}
           />
-        }
-        ListEmptyComponent={
-          instruments === null ? (
-            <Empty message={t('common.loading')} />
-          ) : (
-            <Empty art="search" message={t('quotes.none')} />
-          )
-        }
-        ListHeaderComponent={
-          view === 'table' ? (
-            <View style={[styles.tableRow, styles.tableHead]}>
-              <Text style={[styles.th, { flex: 1.4 }]}>{t('quotes.instrument')}</Text>
-              <Text style={[styles.th, styles.num]}>{t('quotes.bid')}</Text>
-              <Text style={[styles.th, styles.num]}>{t('quotes.ask')}</Text>
-              <Text style={[styles.th, styles.spreadCol]}>{t('quotes.spreadShort')}</Text>
-            </View>
-          ) : null
-        }
-        renderItem={({ item }) => {
-          const quote = quotes[item.code];
-          const day = dayBars[item.code];
-          const precision = item.pricePrecision;
-          const pct = changePercent(day?.first ?? null, quote?.bid ?? null);
-          const pts =
-            day === undefined || quote === undefined
-              ? null
-              : pointsBetween(day.first, quote.bid, precision);
-          // The colour follows the points, not the rounded percentage: a
-          // move of -1 point reads 0.00% and must not show as a gain.
-          const sign = pts ?? pct;
-          const tone =
-            sign === null || /^[+-]?0(\.0*)?%?$/.test(sign)
-              ? theme.colors.textMuted
-              : sign.startsWith('-')
-                ? theme.colors.negative
-                : theme.colors.profit;
-          const spread =
-            quote === undefined ? null : (spreadPoints(quote.spread, precision) ?? quote.spread);
-          const low = lowerOf(day?.low, quote?.bid);
-          const high = higherOf(day?.high, quote?.bid);
+          <BarButton
+            icon={view === 'list' ? 'table' : 'list'}
+            label={view === 'list' ? t('quotes.viewTable') : t('quotes.viewList')}
+            onPress={() => setView(view === 'list' ? 'table' : 'list')}
+          />
+        </View>
+        <FlatList
+          data={rows}
+          keyExtractor={(item) => item.code}
+          style={styles.list}
+          contentContainerStyle={{ paddingBottom: dockSpace }}
+          extraData={view}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              tintColor={theme.colors.textMuted}
+              onRefresh={() => {
+                setRefreshing(true);
+                void loadQuotes().finally(() => setRefreshing(false));
+              }}
+            />
+          }
+          ListEmptyComponent={
+            instruments === null ? (
+              <SkeletonRows rows={8} label={t('common.loading')} />
+            ) : (
+              <Empty art="search" message={t('quotes.none')} />
+            )
+          }
+          ListHeaderComponent={
+            view === 'table' ? (
+              <View style={[styles.tableRow, styles.tableHead]}>
+                <Text style={[styles.th, { flex: 1.4 }]}>{t('quotes.instrument')}</Text>
+                <Text style={[styles.th, styles.num]}>{t('quotes.bid')}</Text>
+                <Text style={[styles.th, styles.num]}>{t('quotes.ask')}</Text>
+                <Text style={[styles.th, styles.spreadCol]}>{t('quotes.spreadShort')}</Text>
+              </View>
+            ) : null
+          }
+          renderItem={({ item }) => {
+            const quote = quotes[item.code];
+            const day = dayBars[item.code];
+            const precision = item.pricePrecision;
+            const pct = changePercent(day?.first ?? null, quote?.bid ?? null);
+            const pts =
+              day === undefined || quote === undefined
+                ? null
+                : pointsBetween(day.first, quote.bid, precision);
+            // The colour follows the points, not the rounded percentage: a
+            // move of -1 point reads 0.00% and must not show as a gain.
+            const sign = pts ?? pct;
+            const tone =
+              sign === null || /^[+-]?0(\.0*)?%?$/.test(sign)
+                ? theme.colors.textMuted
+                : sign.startsWith('-')
+                  ? theme.colors.negative
+                  : theme.colors.profit;
+            const spread =
+              quote === undefined ? null : (spreadPoints(quote.spread, precision) ?? quote.spread);
+            const low = lowerOf(day?.low, quote?.bid);
+            const high = higherOf(day?.high, quote?.bid);
 
-          // One press, one meaning: the row opens its sheet — trade, chart,
-          // details — as MetaTrader's does. A price in a scrolling list is
-          // not a button: with one-tap on it would be an order.
-          return (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${item.code} ${quote?.bid ?? ''} ${quote?.ask ?? ''}`}
-              onPress={() => setOpen(item.code)}
-              style={({ pressed }) => [
-                view === 'table' ? styles.tableRow : styles.row,
-                pressed ? styles.pressed : null,
-              ]}
-            >
-              {view === 'table' ? (
-                <>
-                  <View style={[styles.tableInstrument, { flex: 1.4 }]}>
-                    <InstrumentBadge code={item.code} size={20} />
-                    <Text style={styles.tableCode} numberOfLines={1}>
-                      {item.code}
-                    </Text>
-                  </View>
-                  <TickPrice price={quote?.bid ?? null} precision={precision} palette="market" />
-                  <TickPrice price={quote?.ask ?? null} precision={precision} palette="market" />
-                  <Text style={[styles.tableSpread, styles.spreadCol]}>{spread ?? '—'}</Text>
-                </>
-              ) : (
-                <>
-                  <InstrumentBadge code={item.code} size={38} />
-                  <View style={styles.instrument}>
-                    {item.sessionOpen ? (
-                      <View
-                        style={[
-                          styles.changePill,
-                          {
-                            backgroundColor: withAlpha(
-                              tone,
-                              tone === theme.colors.textMuted ? 0.1 : 0.12,
-                            ),
-                          },
-                        ]}
-                      >
-                        <Text style={[styles.change, { color: tone }]} numberOfLines={1}>
-                          {pct ?? '—'} {pts ?? ''}
+            // One press, one meaning: the row opens its sheet — trade, chart,
+            // details — as MetaTrader's does. A price in a scrolling list is
+            // not a button: with one-tap on it would be an order.
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${item.code} ${quote?.bid ?? ''} ${quote?.ask ?? ''}`}
+                onPress={() => setOpen(item.code)}
+                style={({ pressed }) => [
+                  view === 'table' ? styles.tableRow : styles.row,
+                  pressed ? styles.pressed : null,
+                ]}
+              >
+                {view === 'table' ? (
+                  <>
+                    <View style={[styles.tableInstrument, { flex: 1.4 }]}>
+                      <InstrumentBadge code={item.code} size={20} />
+                      <Text style={styles.tableCode} numberOfLines={1}>
+                        {item.code}
+                      </Text>
+                    </View>
+                    <TickPrice price={quote?.bid ?? null} precision={precision} palette="market" />
+                    <TickPrice price={quote?.ask ?? null} precision={precision} palette="market" />
+                    <Text style={[styles.tableSpread, styles.spreadCol]}>{spread ?? '—'}</Text>
+                  </>
+                ) : (
+                  <>
+                    <InstrumentBadge code={item.code} size={40} />
+                    <View style={styles.instrument}>
+                      <Text style={styles.code} numberOfLines={1}>
+                        {item.code}
+                      </Text>
+                      {item.sessionOpen ? (
+                        <Text style={styles.meta} numberOfLines={1}>
+                          <Text style={[styles.change, { color: tone }]}>{pct ?? '—'}</Text>
+                          {spread === null ? '' : `   ⇆ ${spread}`}
+                        </Text>
+                      ) : (
+                        <Text
+                          style={[styles.change, { color: theme.colors.warning }]}
+                          numberOfLines={1}
+                        >
+                          {item.market === undefined
+                            ? t('market.closed')
+                            : marketLabel(item.market, t)}
+                        </Text>
+                      )}
+                    </View>
+                    <View style={styles.right}>
+                      {/* Each side's price over that end of the day's range. */}
+                      <View style={styles.side}>
+                        <TickPrice price={quote?.bid ?? null} precision={precision} big />
+                        <Text style={styles.range} numberOfLines={1}>
+                          L {low === null ? '—' : showPrice(low, precision)}
                         </Text>
                       </View>
-                    ) : (
-                      <Text
-                        style={[styles.change, { color: theme.colors.warning }]}
-                        numberOfLines={1}
-                      >
-                        {item.market === undefined
-                          ? t('market.closed')
-                          : marketLabel(item.market, t)}
-                      </Text>
-                    )}
-                    <Text style={styles.code} numberOfLines={1}>
-                      {item.code}
-                    </Text>
-                    <Text style={styles.meta} numberOfLines={1}>
-                      {quote === undefined ? '' : clockTime(quote.timestamp, true)}
-                      {spread === null ? '' : `  ⇆ ${spread}`}
+                      <View style={styles.side}>
+                        <TickPrice price={quote?.ask ?? null} precision={precision} big />
+                        <Text style={styles.range} numberOfLines={1}>
+                          H {high === null ? '—' : showPrice(high, precision)}
+                        </Text>
+                      </View>
+                    </View>
+                  </>
+                )}
+              </Pressable>
+            );
+          }}
+        />
+        <QuoteSheet
+          instrument={opened}
+          quote={open === null ? undefined : quotes[open]}
+          low={open === null ? null : lowerOf(dayBars[open]?.low, quotes[open]?.bid)}
+          high={open === null ? null : higherOf(dayBars[open]?.high, quotes[open]?.bid)}
+          armed={oneTap.armed}
+          busy={oneTap.busy}
+          onClose={() => setOpen(null)}
+          closes={open === null ? undefined : dayBars[open]?.closes}
+          onTrade={(side) => {
+            if (open === null) return;
+            press(open, side);
+            if (!oneTap.armed) setOpen(null);
+          }}
+          onChart={() => {
+            if (open === null) return;
+            const code = open;
+            setOpen(null);
+            router.push(`/(tabs)/chart?symbol=${code}`);
+          }}
+          onTicket={() => {
+            if (open === null) return;
+            const code = open;
+            setOpen(null);
+            router.push(`/trade/${code}?side=BUY`);
+          }}
+        />
+      </Screen>
+    </View>
+  );
+}
+
+/**
+ * The instruments that have moved most since the day began, furthest first.
+ * Ordered once, from the day's own bars, so a card is not pulled from under a
+ * thumb by the next tick; the figure on each stays live.
+ */
+function useMovers(
+  instruments: readonly Instrument[] | null,
+  bars: Readonly<Record<string, DayBars>>,
+): readonly string[] {
+  return useMemo(() => {
+    const share = (code: string) => {
+      const day = bars[code];
+      const last = day?.closes.at(-1);
+      const pct = changePercent(day?.first ?? null, last === undefined ? null : String(last));
+      // For the order only: the percent shown is worked in decimals.
+      return pct === null ? -1 : Math.abs(parseFloat(pct));
+    };
+    return (instruments ?? [])
+      .filter((row) => row.enabled && row.sessionOpen && bars[row.code] !== undefined)
+      .map((row) => row.code)
+      .sort((a, b) => share(b) - share(a))
+      .slice(0, 6);
+  }, [instruments, bars]);
+}
+
+/** The movers, on the stage: a name, how far, and the day's line. A press opens its sheet. */
+function Movers({
+  codes,
+  bars,
+  quotes,
+  loading,
+  onOpen,
+}: {
+  codes: readonly string[];
+  bars: Readonly<Record<string, DayBars>>;
+  quotes: Readonly<Record<string, Quote>>;
+  loading: boolean;
+  onOpen: (code: string) => void;
+}): React.ReactElement | null {
+  const t = useT();
+  if (!loading && codes.length === 0) return null;
+  return (
+    <View>
+      <Text style={styles.moversTitle}>{t('quotes.movers')}</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.moversStrip}
+        contentContainerStyle={styles.movers}
+      >
+        {loading
+          ? [0, 1, 2].map((index) => <View key={index} style={styles.mover} />)
+          : codes.map((code) => {
+              const day = bars[code];
+              const pct = changePercent(day?.first ?? null, quotes[code]?.bid ?? null);
+              const up = pct === null || !pct.startsWith('-');
+              const colour = up ? theme.colors.inkUp : theme.colors.inkDown;
+              return (
+                <Pressable
+                  key={code}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${code} ${pct ?? ''}`}
+                  onPress={() => onOpen(code)}
+                  style={({ pressed }) => [
+                    styles.mover,
+                    pressed ? { transform: [{ scale: 0.97 }] } : null,
+                  ]}
+                >
+                  <View style={styles.moverHead}>
+                    <InstrumentBadge code={code} size={20} />
+                    <Text style={styles.moverCode} numberOfLines={1}>
+                      {code}
                     </Text>
                   </View>
-                  <View style={styles.right}>
-                    <View style={styles.prices}>
-                      <TickPrice price={quote?.bid ?? null} precision={precision} big />
-                      <TickPrice price={quote?.ask ?? null} precision={precision} big />
-                    </View>
-                    <View style={styles.rangeRow}>
-                      <Text style={styles.range} numberOfLines={1}>
-                        L: {low === null ? '—' : showPrice(low, precision)}
-                      </Text>
-                      <Text style={styles.range} numberOfLines={1}>
-                        H: {high === null ? '—' : showPrice(high, precision)}
-                      </Text>
-                    </View>
-                  </View>
-                </>
-              )}
-            </Pressable>
-          );
-        }}
-      />
-      <QuoteSheet
-        instrument={opened}
-        quote={open === null ? undefined : quotes[open]}
-        low={open === null ? null : lowerOf(dayBars[open]?.low, quotes[open]?.bid)}
-        high={open === null ? null : higherOf(dayBars[open]?.high, quotes[open]?.bid)}
-        armed={oneTap.armed}
-        busy={oneTap.busy}
-        onClose={() => setOpen(null)}
-        onTrade={(side) => {
-          if (open === null) return;
-          press(open, side);
-          if (!oneTap.armed) setOpen(null);
-        }}
-        onChart={() => {
-          if (open === null) return;
-          const code = open;
-          setOpen(null);
-          router.push(`/(tabs)/chart?symbol=${code}`);
-        }}
-        onTicket={() => {
-          if (open === null) return;
-          const code = open;
-          setOpen(null);
-          router.push(`/trade/${code}?side=BUY`);
-        }}
-      />
-    </Screen>
+                  <Text style={[styles.moverPct, { color: colour }]}>{pct ?? '—'}</Text>
+                  <Sparkline
+                    closes={day?.closes ?? []}
+                    width={104}
+                    height={26}
+                    up={up}
+                    colour={colour}
+                  />
+                </Pressable>
+              );
+            })}
+      </ScrollView>
+    </View>
+  );
+}
+
+function BarButton({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+}): React.ReactElement {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => [styles.barButton, pressed ? { opacity: 0.6 } : null]}
+    >
+      <Icon name={icon} color={theme.colors.text} size={18} />
+    </Pressable>
   );
 }
 
@@ -445,6 +551,7 @@ function QuoteSheet({
   quote,
   low,
   high,
+  closes,
   armed,
   busy,
   onClose,
@@ -456,89 +563,104 @@ function QuoteSheet({
   quote: Quote | undefined;
   low: string | null;
   high: string | null;
+  closes: readonly number[] | undefined;
   armed: boolean;
   busy: string | null;
   onClose: () => void;
   onTrade: (side: 'BUY' | 'SELL') => void;
   onChart: () => void;
   onTicket: () => void;
-}): React.ReactElement | null {
+}): React.ReactElement {
   const t = useT();
-  const insets = useSafeAreaInsets();
-  if (instrument === undefined) return null;
-  const precision = instrument.pricePrecision;
-  const side = (value: 'BUY' | 'SELL') => {
-    const buy = value === 'BUY';
-    const price = quote === undefined ? null : quote[entrySideOf(value)];
-    const sending = busy === `${instrument.code}:${value}`;
-    return (
-      <TradeButton
-        side={value}
-        label={t(buy ? 'common.BUY' : 'common.SELL')}
-        price={price}
-        precision={precision}
-        armed={armed}
-        busy={sending}
-        accessibilityLabel={`${t(buy ? 'common.buy' : 'common.sell')} ${instrument.code}`}
-        onPress={() => onTrade(value)}
-      />
-    );
-  };
+  const { width } = useWindowDimensions();
+  const code = instrument?.code ?? '';
+  const precision = instrument?.pricePrecision;
+  const spread =
+    quote === undefined ? null : (spreadPoints(quote.spread, precision) ?? quote.spread);
+  const rising =
+    closes === undefined || closes.length < 2 || (closes.at(-1) ?? 0) >= (closes[0] ?? 0);
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable
-        style={styles.backdrop}
-        accessibilityLabel={t('common.cancel')}
-        onPress={onClose}
-      />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + theme.spacing(2) }]}>
-        <View style={styles.grabber} />
-        <View style={styles.sheetHead}>
-          <InstrumentBadge code={instrument.code} size={40} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.sheetCode}>{instrument.code}</Text>
-            <Text style={styles.sheetName} numberOfLines={1}>
-              {instrument.description}
-            </Text>
+    <BottomSheet visible={instrument !== undefined} onClose={onClose}>
+      {instrument === undefined ? null : (
+        <View style={styles.sheet}>
+          <View style={styles.sheetHead}>
+            <InstrumentBadge code={code} size={44} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.sheetCode}>{code}</Text>
+              <Text style={styles.sheetName} numberOfLines={1}>
+                {instrument.description}
+              </Text>
+            </View>
+            <View style={styles.session}>
+              <View
+                style={[
+                  styles.sessionDot,
+                  {
+                    backgroundColor: instrument.sessionOpen
+                      ? theme.colors.positive
+                      : theme.colors.warning,
+                  },
+                ]}
+              />
+              <Text style={styles.sessionText}>
+                {instrument.sessionOpen
+                  ? t('quotes.open')
+                  : instrument.market === undefined
+                    ? t('market.closed')
+                    : marketLabel(instrument.market, t)}
+              </Text>
+            </View>
+          </View>
+          {closes === undefined || closes.length < 2 ? null : (
+            <View style={styles.sheetLine}>
+              <Sparkline closes={closes} width={width - theme.spacing(4)} height={64} up={rising} />
+            </View>
+          )}
+          <View style={styles.sheetFacts}>
+            <Fact
+              label={t('quotes.dayLow')}
+              value={low === null ? '—' : showPrice(low, precision)}
+            />
+            <Fact
+              label={t('quotes.dayHigh')}
+              value={high === null ? '—' : showPrice(high, precision)}
+            />
+            <Fact label={t('ticket.spread')} value={spread ?? '—'} />
+          </View>
+          <SidePair
+            bid={quote?.bid ?? null}
+            ask={quote?.ask ?? null}
+            spread={spread}
+            precision={precision}
+            labels={{ SELL: t('common.SELL'), BUY: t('common.BUY') }}
+            armed={armed}
+            busy={busy === `${code}:SELL` ? 'SELL' : busy === `${code}:BUY` ? 'BUY' : null}
+            accessibilityLabels={{
+              SELL: `${t('common.sell')} ${code}`,
+              BUY: `${t('common.buy')} ${code}`,
+            }}
+            onPress={onTrade}
+          />
+          {armed ? <Text style={styles.sheetArmed}>{t('quotes.armedHint')}</Text> : null}
+          <View style={styles.sheetActions}>
+            <Button
+              label={t('quotes.chart')}
+              icon="chart"
+              variant="secondary"
+              onPress={onChart}
+              style={{ flex: 1 }}
+            />
+            <Button
+              label={t('quotes.newOrder')}
+              icon="trade"
+              variant="secondary"
+              onPress={onTicket}
+              style={{ flex: 1 }}
+            />
           </View>
         </View>
-        <View style={styles.sheetSides}>
-          {side('SELL')}
-          {side('BUY')}
-        </View>
-        {armed ? <Text style={styles.sheetArmed}>{t('quotes.armedHint')}</Text> : null}
-        <View style={styles.sheetFacts}>
-          <Fact
-            label={t('ticket.spread')}
-            value={
-              quote === undefined ? '—' : (spreadPoints(quote.spread, precision) ?? quote.spread)
-            }
-          />
-          <Fact label="L" value={low === null ? '—' : showPrice(low, precision)} />
-          <Fact label="H" value={high === null ? '—' : showPrice(high, precision)} />
-          <Fact
-            label={t('quotes.session')}
-            value={
-              instrument.sessionOpen
-                ? t('quotes.open')
-                : instrument.market === undefined
-                  ? t('market.closed')
-                  : marketLabel(instrument.market, t)
-            }
-          />
-        </View>
-        <View style={styles.sheetActions}>
-          <Pressable accessibilityRole="button" onPress={onChart} style={styles.sheetAction}>
-            <Icon name="chart" color={theme.colors.text} size={18} />
-            <Text style={styles.sheetActionText}>{t('quotes.chart')}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={onTicket} style={styles.sheetAction}>
-            <Icon name="trade" color={theme.colors.text} size={18} />
-            <Text style={styles.sheetActionText}>{t('quotes.newOrder')}</Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
+      )}
+    </BottomSheet>
   );
 }
 
@@ -555,161 +677,160 @@ function Fact({ label, value }: { label: string; value: string }): React.ReactEl
 
 const styles = themedStyles(() => ({
   list: { flex: 1 },
+  inset: { paddingHorizontal: theme.spacing(2) },
+  moversTitle: {
+    fontFamily: theme.font.medium,
+    color: theme.colors.inkMuted,
+    fontSize: theme.type.small,
+    marginTop: theme.spacing(1),
+    marginBottom: theme.spacing(1),
+  },
+  // Runs past the stage's own margins, so cards leave by the screen's edge.
+  moversStrip: { marginHorizontal: -theme.spacing(2) },
+  movers: { gap: theme.spacing(1), paddingHorizontal: theme.spacing(2) },
+  mover: {
+    width: 128,
+    height: 96,
+    borderRadius: theme.radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: theme.colors.inkRaised,
+  },
+  moverHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  moverCode: {
+    flex: 1,
+    fontFamily: theme.font.bold,
+    color: theme.colors.inkText,
+    fontSize: theme.type.small,
+  },
+  moverPct: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.title, marginTop: 4 },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing(0.5),
-    marginTop: -theme.spacing(1),
-    marginBottom: theme.spacing(0.5),
-    minHeight: theme.control.md,
+    gap: theme.spacing(1),
+    paddingHorizontal: theme.spacing(2),
+    paddingBottom: theme.spacing(1),
   },
   tabs: { gap: theme.spacing(0.75), paddingRight: theme.spacing(1), alignItems: 'center' },
-  // The web watchlist's category pills: the chosen one filled in ink.
-  tab: {
-    minHeight: theme.control.xs,
-    paddingHorizontal: theme.spacing(1.5),
-    borderRadius: theme.radius.pill,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabOn: { backgroundColor: theme.colors.text, borderColor: theme.colors.text },
-  tabText: {
-    fontFamily: theme.font.semibold,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.small,
-  },
-  tabTextOn: { color: theme.colors.background },
-  listCard: {
-    ...box(),
-    paddingHorizontal: theme.spacing(1.5),
-    marginBottom: theme.spacing(2),
-    overflow: 'hidden',
-  },
-  changePill: {
-    alignSelf: 'flex-start',
-    borderRadius: theme.radius.xs,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-  },
   search: {
-    ...box(),
+    ...sunken(),
     flex: 1,
-    fontFamily: theme.font.regular,
+    fontFamily: theme.font.medium,
     color: theme.colors.text,
     minHeight: theme.control.sm,
+    paddingVertical: 0,
     paddingHorizontal: theme.spacing(1.5),
     fontSize: theme.type.body,
+    borderRadius: theme.radius.pill,
   },
   barButton: {
     width: theme.control.sm,
     height: theme.control.sm,
     borderRadius: theme.radius.pill,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.surfaceRaised,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  barGlyph: { color: theme.colors.textMuted, fontSize: 22, lineHeight: 24 },
   row: {
+    ...listRow(),
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing(1.25),
-    paddingVertical: theme.spacing(1.25),
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: theme.colors.border,
+    gap: theme.spacing(1.5),
+    paddingVertical: theme.spacing(1.5),
   },
   pressed: { backgroundColor: theme.colors.surfaceRaised },
   instrument: { flex: 1, minWidth: 0 },
-  change: { fontFamily: theme.font.monoBold, fontSize: theme.type.label },
+  change: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.small },
   code: {
     fontFamily: theme.font.bold,
     color: theme.colors.text,
     fontSize: theme.type.title,
-    marginTop: 1,
+    letterSpacing: -0.3,
   },
   meta: {
-    fontFamily: theme.font.regular,
+    fontFamily: theme.font.mono,
     color: theme.colors.textFaint,
-    fontSize: theme.type.label,
-    marginTop: 2,
+    fontSize: theme.type.small,
+    marginTop: 3,
   },
-  right: { alignItems: 'flex-end' },
-  prices: { flexDirection: 'row', gap: theme.spacing(1.5) },
+  right: { flexDirection: 'row', gap: theme.spacing(1) },
+  side: { alignItems: 'flex-end', minWidth: 80 },
   big: { flexDirection: 'row', alignItems: 'flex-end' },
-  bigHead: { fontFamily: theme.font.monoBold, fontSize: theme.type.title, lineHeight: 26 },
-  bigPips: { fontFamily: theme.font.monoHeavy, fontSize: 28, lineHeight: 32 },
+  bigHead: { fontFamily: theme.font.monoBold, fontSize: theme.type.body, lineHeight: 24 },
+  bigPips: { fontFamily: theme.font.monoHeavy, fontSize: 25, lineHeight: 28 },
   bigTail: {
     fontFamily: theme.font.monoBold,
     fontSize: theme.type.label,
     alignSelf: 'flex-start',
-    marginTop: 2,
+    marginTop: 1,
   },
   bigEmpty: {
     fontFamily: theme.font.semibold,
     color: theme.colors.textFaint,
     fontSize: theme.type.title,
   },
-  rangeRow: { flexDirection: 'row', gap: theme.spacing(1.5), marginTop: 2 },
   range: {
-    fontFamily: theme.font.regular,
+    fontFamily: theme.font.mono,
     color: theme.colors.textFaint,
     fontSize: theme.type.label,
+    marginTop: 2,
   },
   tableRow: {
+    ...listRow(),
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: theme.control.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: theme.colors.border,
+    minHeight: theme.control.lg,
   },
   tableHead: { minHeight: 34 },
-  th: { fontFamily: theme.font.medium, color: theme.colors.textMuted, fontSize: theme.type.small },
+  th: {
+    fontFamily: theme.font.medium,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.label,
+  },
   num: { flex: 1, textAlign: 'right', paddingLeft: theme.spacing(1) },
   spreadCol: { width: 44, textAlign: 'right' },
   tableInstrument: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
-  tableCode: { fontFamily: theme.font.bold, color: theme.colors.text, fontSize: theme.type.small },
+  tableCode: {
+    fontFamily: theme.font.bold,
+    color: theme.colors.text,
+    fontSize: theme.type.small + 1,
+  },
   tablePrice: { fontFamily: theme.font.monoBold, fontSize: theme.type.body },
   tableSpread: {
-    fontFamily: theme.font.regular,
+    fontFamily: theme.font.mono,
     color: theme.colors.textMuted,
     fontSize: theme.type.small,
   },
-  backdrop: { flex: 1, backgroundColor: theme.colors.scrim },
-  sheet: {
-    backgroundColor: theme.colors.surface,
-    borderTopLeftRadius: theme.radius.lg + 4,
-    borderTopRightRadius: theme.radius.lg + 4,
-    paddingHorizontal: theme.spacing(2),
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: theme.colors.borderStrong,
-    marginVertical: theme.spacing(1),
-  },
-  sheetHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing(1.5),
-    marginBottom: theme.spacing(2),
-  },
+  sheet: { paddingHorizontal: theme.spacing(2) },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1.5) },
   sheetCode: {
     fontFamily: theme.font.heavy,
     color: theme.colors.text,
-    fontSize: theme.type.heading,
+    fontSize: theme.type.heading + 2,
+    letterSpacing: -0.5,
   },
   sheetName: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
     fontSize: theme.type.small,
+    marginTop: 1,
   },
-  sheetSides: { flexDirection: 'row', gap: theme.spacing(1) },
+  session: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: theme.control.xs,
+    paddingHorizontal: 12,
+    borderRadius: theme.radius.pill,
+    backgroundColor: theme.colors.surfaceRaised,
+  },
+  sessionDot: { width: 7, height: 7, borderRadius: 4 },
+  sessionText: {
+    fontFamily: theme.font.semibold,
+    color: theme.colors.text,
+    fontSize: theme.type.label,
+  },
+  sheetLine: { marginTop: theme.spacing(2) },
   sheetArmed: {
     fontFamily: theme.font.medium,
     color: theme.colors.warning,
@@ -719,43 +840,24 @@ const styles = themedStyles(() => ({
   },
   sheetFacts: {
     flexDirection: 'row',
-    gap: theme.spacing(0.75),
-    marginTop: theme.spacing(2),
+    marginTop: theme.spacing(1.5),
+    marginBottom: theme.spacing(2),
   },
-  fact: {
-    ...sunken(),
-    flex: 1,
-    paddingVertical: theme.spacing(1),
-    paddingHorizontal: theme.spacing(1),
-  },
+  fact: { flex: 1 },
   factLabel: {
     fontFamily: theme.font.regular,
-    color: theme.colors.textFaint,
-    fontSize: theme.type.caption,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.label,
   },
   factValue: {
     fontFamily: theme.font.monoBold,
     color: theme.colors.text,
-    fontSize: theme.type.small,
-    marginTop: 2,
+    fontSize: theme.type.title,
+    marginTop: 1,
   },
-  sheetActions: { flexDirection: 'row', gap: theme.spacing(1), marginTop: theme.spacing(2) },
-  sheetAction: {
-    ...raised(),
-    flex: 1,
-    flexDirection: 'row',
-    gap: 8,
-    minHeight: theme.control.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheetActionText: {
-    fontFamily: theme.font.semibold,
-    color: theme.colors.text,
-    fontSize: theme.type.body,
-  },
+  sheetActions: { flexDirection: 'row', gap: theme.spacing(1), marginTop: theme.spacing(1) },
   status: {
-    fontFamily: theme.font.regular,
+    fontFamily: theme.font.medium,
     color: theme.colors.warning,
     fontSize: theme.type.label,
     marginBottom: theme.spacing(1),

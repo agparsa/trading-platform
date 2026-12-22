@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, Switch, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type {
   NotificationCategory,
@@ -7,7 +7,16 @@ import type {
   NotificationSettingsDto,
 } from '@tp/shared-types';
 import { useSession } from '../../lib/session';
-import { Button, Card, Empty, ErrorNote, Screen, Segmented } from '../../components/ui';
+import {
+  Button,
+  Card,
+  ErrorNote,
+  Screen,
+  Segmented,
+  SkeletonRows,
+  Toggle,
+} from '../../components/ui';
+import { useDockSpace } from '../../components/dock';
 import { useAppearance, type AppearancePreference } from '../../lib/appearance';
 import { useTour } from '../../lib/tour';
 import { theme, themedStyles } from '../../lib/theme';
@@ -25,6 +34,7 @@ export default function Settings(): React.ReactElement {
   const { api, preferences, refreshPreferences, signOut } = useSession();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const dockSpace = useDockSpace();
 
   /**
    * Typed as the fields the settings route accepts, not `Record<string, …>`:
@@ -69,14 +79,17 @@ export default function Settings(): React.ReactElement {
   if (preferences === null) {
     return (
       <Screen>
-        <Empty message={t('settings.loading')} />
+        <SkeletonRows label={t('settings.loading')} />
       </Screen>
     );
   }
 
   return (
     <Screen>
-      <ScrollView>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: dockSpace }}
+        showsVerticalScrollIndicator={false}
+      >
         {error === null ? null : <ErrorNote message={error} />}
 
         <AppearanceCard />
@@ -183,16 +196,7 @@ function Row({
         <Text style={styles.label}>{label}</Text>
         {hint === undefined ? null : <Text style={styles.hint}>{hint}</Text>}
       </View>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        disabled={disabled}
-        accessibilityLabel={label}
-        trackColor={{ true: theme.colors.accent, false: theme.colors.borderStrong }}
-        // One thumb colour on and off: the track says which, not a second hue.
-        thumbColor="#FFFFFF"
-        ios_backgroundColor={theme.colors.borderStrong}
-      />
+      <Toggle value={value} onChange={onChange} label={label} disabled={disabled} />
     </View>
   );
 }
@@ -209,8 +213,10 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: theme.control.md,
+    paddingVertical: 2,
+    gap: theme.spacing(1.5),
   },
-  label: { fontFamily: theme.font.regular, color: theme.colors.text, fontSize: theme.type.body },
+  label: { fontFamily: theme.font.medium, color: theme.colors.text, fontSize: theme.type.body },
   hint: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
@@ -235,7 +241,6 @@ function AppearanceCard(): React.ReactElement {
         ]}
       />
       <Text style={styles.appearanceHint}>{t('settings.appearanceHint')}</Text>
-      <View style={{ height: theme.spacing(1.5) }} />
       <Button label={t('tour.replay')} variant="quiet" onPress={tour.start} />
     </Card>
   );

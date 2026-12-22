@@ -12,29 +12,27 @@ import {
   sortBook,
   type BookSort,
 } from '../../lib/book-view';
-import { boxTitle, listRow, listRowFirst, listRowLast, raised, sunken } from '../../lib/surfaces';
+import { listRow } from '../../lib/surfaces';
+import { levelTrack } from '../../lib/level-track';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  FlatList,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { BottomSheet } from '../../components/bottom-sheet';
+import { useDockSpace } from '../../components/dock';
+import { Icon, type IconName } from '../../components/icons';
 import { useSession } from '../../lib/session';
 import { useAccounts } from '../../lib/accounts';
 import { useLiveBook } from '../../lib/live';
 import { applyPnl } from '../../lib/live-book';
 import {
   Button,
+  Chip,
   Empty,
   ErrorNote,
   Input,
   InstrumentBadge,
   Screen,
   SideTag,
+  SkeletonRows,
 } from '../../components/ui';
 import { describePatch, protectionLine, protectivePatch } from '../../lib/protective-levels';
 import {
@@ -77,6 +75,7 @@ export default function Positions(): React.ReactElement {
   // The account whose book this is — the one the trader chose, as on every tab.
   const { selected: account } = useAccounts();
   const live = useLiveBook();
+  const dockSpace = useDockSpace();
   const [loaded, setPositions] = useState<Position[] | null>(null);
   /**
    * The rows REST returned, marked by the newest P&L frame. The list itself
@@ -279,9 +278,35 @@ export default function Positions(): React.ReactElement {
     }
   };
 
+  const all = positions ?? [];
+  const named = (id: string | null) => (id === null ? undefined : all.find((p) => p.id === id));
+  /** What the sheet is about: one position, or a group of them. */
+  const closingOne = named(closing);
+  const partialOne = named(partial?.id ?? null);
+  const editingOne = named(editing);
+  const sheetOpen =
+    closingOne !== undefined ||
+    partialOne !== undefined ||
+    editingOne !== undefined ||
+    closingAll !== null ||
+    closeMenu;
+  const leaveSheet = () => {
+    if (busy) return;
+    setClosing(null);
+    setPartial(null);
+    setEditing(null);
+    setClosingAll(null);
+    setCloseMenu(false);
+    setError(null);
+  };
+
   return (
-    <Screen>
-      {error === null ? null : <ErrorNote message={error} />}
+    <Screen flush>
+      {error === null || sheetOpen ? null : (
+        <View style={styles.inset}>
+          <ErrorNote message={error} />
+        </View>
+      )}
       {allReport === null ? null : (
         <Pressable
           onPress={() => setAllReport(null)}
@@ -289,9 +314,9 @@ export default function Positions(): React.ReactElement {
           accessibilityLabel={t('positions.dismissReport')}
           style={[styles.report, allReport.tone === 'partial' ? styles.reportPartial : null]}
         >
-          <Text style={styles.confirmText}>{allReport.message}</Text>
+          <Text style={styles.reportText}>{allReport.message}</Text>
           {allReport.stillOpen.map((one) => {
-            const position = (positions ?? []).find((p) => p.id === one.positionId);
+            const position = named(one.positionId);
             return (
               <Text key={one.positionId} style={styles.detail}>
                 {position === undefined
@@ -304,123 +329,85 @@ export default function Positions(): React.ReactElement {
           })}
         </Pressable>
       )}
-      {closeMenu && closingAll === null ? (
-        <View style={styles.confirm}>
-          <Text style={styles.confirmText}>{t('positions.closeWhich')}</Text>
-          <Button
-            label={t('positions.closeAllConfirm', { n: (positions ?? []).length })}
-            variant="danger"
-            onPress={() => askClose('all')}
-          />
-          <Button
-            label={t('positions.closeProfitable', {
-              n: pickBook(positions ?? [], 'profit').length,
-            })}
-            variant="secondary"
-            disabled={pickBook(positions ?? [], 'profit').length === 0}
-            onPress={() => askClose('profit')}
-          />
-          <Button
-            label={t('positions.closeLosing', { n: pickBook(positions ?? [], 'loss').length })}
-            variant="secondary"
-            disabled={pickBook(positions ?? [], 'loss').length === 0}
-            onPress={() => askClose('loss')}
-          />
-          <Button
-            label={t('common.cancel')}
-            variant="outline"
-            onPress={() => setCloseMenu(false)}
-          />
-        </View>
-      ) : null}
-      {(positions ?? []).length < 2 ? null : closingAll === null ? (
-        <View style={styles.bookBar}>
-          <Text style={styles.detail}>
-            {selected.length === 0
-              ? t('positions.open', { n: (positions ?? []).length })
-              : t('positions.selected', { n: selected.length, total: (positions ?? []).length })}
-          </Text>
-          {selected.length === 0 && bookPnl !== null ? (
-            <>
-              <View style={{ flex: 1 }} />
+      {all.length < 2 ? null : (
+        <>
+          <View style={styles.bookBar}>
+            <Text style={styles.bookText}>
+              {selected.length === 0
+                ? t('positions.open', { n: all.length })
+                : t('positions.selected', { n: selected.length, total: all.length })}
+            </Text>
+            {selected.length === 0 && bookPnl !== null ? (
               <PnlText value={bookPnl} style={styles.bookPnl} />
-            </>
-          ) : null}
-          {selected.length === 0 ? null : (
+            ) : null}
+            <View style={{ flex: 1 }} />
+            {selected.length === 0 ? null : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear the selection"
+                hitSlop={8}
+                onPress={() => setTicked([])}
+              >
+                <Text style={styles.clear}>{t('positions.clear')}</Text>
+              </Pressable>
+            )}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Clear the selection"
-              style={[styles.closeAffordance, { flex: 0, marginTop: 0 }]}
-              onPress={() => setTicked([])}
+              style={({ pressed }) => [styles.closeAll, pressed ? { opacity: 0.7 } : null]}
+              onPress={() => {
+                setAllReport(null);
+                if (selected.length === 0) {
+                  // All, the profitable or the losing: chosen first, then asked.
+                  setCloseMenu(true);
+                  return;
+                }
+                setClosingAll({
+                  key: closeAllKey(
+                    account?.id ?? 'none',
+                    Date.now(),
+                    Math.random().toString(36).slice(2),
+                  ),
+                  count: selected.length,
+                  positionIds: selected,
+                  kind: 'selected',
+                });
+              }}
             >
-              <Text style={styles.closeLabel}>{t('positions.clear')}</Text>
+              <Text style={styles.closeAllLabel}>
+                {selected.length === 0
+                  ? t('positions.closeAllCount', { n: all.length })
+                  : t('positions.closeCount', { n: selected.length })}
+              </Text>
             </Pressable>
-          )}
-        </View>
-      ) : (
-        <View style={styles.confirm}>
-          <Text style={styles.confirmText}>
-            {closingAll.kind === 'profit' || closingAll.kind === 'loss'
-              ? `${t(
-                  closingAll.kind === 'profit'
-                    ? 'positions.questionProfit'
-                    : 'positions.questionLoss',
-                  { n: closingAll.count },
-                )} ${t('closeAll.detail')}`
-              : closeAllQuestion(closingAll.count, closingAll.positionIds !== null, t)}
-          </Text>
-          <Button
-            label={
-              closingAll.positionIds === null
-                ? t('positions.closeAllConfirm', { n: closingAll.count })
-                : t('positions.closeSelectedConfirm', { n: closingAll.count })
-            }
-            variant="danger"
-            busy={busy}
-            onPress={() => void closeAll()}
-          />
-          <Button
-            label={t('positions.keepThemOpen')}
-            variant="quiet"
-            onPress={() => setClosingAll(null)}
-          />
-        </View>
-      )}
-      {(positions ?? []).length < 2 ? null : (
-        <View style={styles.tools}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('positions.sortLabel', { s: t(`positions.sort.${sort}`) })}
-            onPress={() => setSort(nextSort(sort))}
-            style={({ pressed }) => [styles.tool, pressed ? { opacity: 0.7 } : null]}
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flexGrow: 0 }}
+            contentContainerStyle={styles.tools}
           >
-            <Text style={styles.toolText}>
-              {t('positions.sortLabel', { s: t(`positions.sort.${sort}`) })}
-            </Text>
-          </Pressable>
-          {symbols.length < 2
-            ? null
-            : [null, ...symbols].map((symbol) => {
-                const on = shownSymbol === symbol;
-                return (
-                  <Pressable
+            <Chip
+              icon="sort"
+              label={capital(t(`positions.sort.${sort}`))}
+              accessibilityLabel={t('positions.sortLabel', { s: t(`positions.sort.${sort}`) })}
+              onPress={() => setSort(nextSort(sort))}
+            />
+            {symbols.length < 2
+              ? null
+              : [null, ...symbols].map((symbol) => (
+                  <Chip
                     key={symbol ?? 'all'}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
+                    label={symbol ?? t('positions.filterAll')}
+                    active={shownSymbol === symbol}
                     onPress={() => setSymbolFilter(symbol)}
-                    style={[styles.tool, on ? styles.toolOn : null]}
-                  >
-                    <Text style={[styles.toolText, on ? styles.toolTextOn : null]}>
-                      {symbol ?? t('positions.filterAll')}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-        </View>
+                  />
+                ))}
+          </ScrollView>
+        </>
       )}
       <FlatList
         data={view}
-        contentContainerStyle={{ paddingBottom: 72 }}
+        contentContainerStyle={{ paddingBottom: dockSpace }}
         keyExtractor={(item) => item.id}
         refreshControl={
           <RefreshControl
@@ -433,7 +420,7 @@ export default function Positions(): React.ReactElement {
         }
         ListEmptyComponent={
           positions === null ? (
-            <Empty message={t('common.loading')} />
+            <SkeletonRows rows={4} label={t('common.loading')} />
           ) : (
             <Empty
               art="positions"
@@ -443,265 +430,375 @@ export default function Positions(): React.ReactElement {
             />
           )
         }
-        ListHeaderComponent={
-          (positions ?? []).length === 0 ? null : (
-            <View style={styles.columns}>
-              <Text style={styles.columnText}>{t('positions.colInstrument')}</Text>
-              <Text style={styles.columnText}>{t('positions.colPnl')}</Text>
-            </View>
-          )
-        }
-        renderItem={({ item, index }) => (
-          <View
-            style={[
-              styles.row,
-              index === 0 ? styles.rowFirst : null,
-              index === view.length - 1 ? styles.rowLast : null,
-              open === item.id ? styles.rowOpen : null,
-            ]}
-          >
-            {/* TradeLocker's position row: the instrument, its side and size,
-                where it opened and where it is now on the left; the result
-                large on the right, with the move in points under it, and a
-                cross to close it. A tap opens what else can be done. */}
-            <View style={styles.rowMain}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: open === item.id }}
-                accessibilityLabel={`${item.symbol} ${item.side} ${item.volume}`}
-                onPress={() => setOpen(open === item.id ? null : item.id)}
-                style={({ pressed }) => [styles.rowBody, pressed ? { opacity: 0.75 } : null]}
-              >
-                <InstrumentBadge code={item.symbol} size={24} />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <View style={styles.rowTop}>
-                    <Text style={styles.symbol} numberOfLines={1}>
-                      {item.symbol}
+        renderItem={({ item }) => {
+          const px = (value: string) => showPrice(value, precisions[item.symbol]);
+          const track = levelTrack(item);
+          const expanded = open === item.id;
+          return (
+            <View style={[styles.row, expanded ? styles.rowOpen : null]}>
+              {/* The instrument, its side and size, where it opened and where it
+                  is now on the left; the result large on the right, with the
+                  move in points under it, and a cross to close it. A tap opens
+                  what else can be done. */}
+              <View style={styles.rowMain}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded }}
+                  accessibilityLabel={`${item.symbol} ${item.side} ${item.volume}`}
+                  onPress={() => setOpen(expanded ? null : item.id)}
+                  style={({ pressed }) => [styles.rowBody, pressed ? { opacity: 0.7 } : null]}
+                >
+                  <InstrumentBadge code={item.symbol} size={38} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <View style={styles.rowTop}>
+                      <Text style={styles.symbol} numberOfLines={1}>
+                        {item.symbol}
+                      </Text>
+                      <SideTag
+                        side={item.side}
+                        label={`${t(item.side === 'BUY' ? 'common.BUY' : 'common.SELL')} ${item.volume}`}
+                      />
+                    </View>
+                    <Text style={styles.detail} numberOfLines={1}>
+                      {px(item.entryPrice)}
+                      <Text style={styles.arrow}> → </Text>
+                      <Text style={styles.now}>
+                        {item.currentPrice === null ? '—' : px(item.currentPrice)}
+                      </Text>
                     </Text>
-                    <SideTag
-                      side={item.side}
-                      label={`${t(item.side === 'BUY' ? 'common.BUY' : 'common.SELL')} ${item.volume}`}
-                    />
-                    <Text style={styles.held}>
+                  </View>
+                  <View style={styles.result}>
+                    {/* An em-dash, not a zero: a missing price is not a flat. */}
+                    <PnlText value={item.floatingPnl} style={styles.pnl} />
+                    <Text style={styles.points}>
+                      {movePoints(item, precisions[item.symbol]) ?? ''}
+                      {'  '}
                       {heldFor(item.openedAt, new Date(now).toISOString())}
                     </Text>
                   </View>
-                  <Text style={styles.detail} numberOfLines={1}>
-                    {showPrice(item.entryPrice, precisions[item.symbol])}
-                    <Text style={styles.arrow}> → </Text>
-                    <Text style={{ color: tone(item.floatingPnl) }}>
-                      {item.currentPrice === null
-                        ? '—'
-                        : showPrice(item.currentPrice, precisions[item.symbol])}
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Close ${item.symbol} position`}
+                  hitSlop={10}
+                  onPress={() => {
+                    setError(null);
+                    setClosing(item.id);
+                  }}
+                  style={({ pressed }) => [styles.cross, pressed ? { opacity: 0.6 } : null]}
+                >
+                  <Icon name="close" color={theme.colors.textMuted} size={16} />
+                </Pressable>
+              </View>
+              {/* Levels only when set: a dash per missing level was noise. With
+                  both, the way from one to the other and where the price is. */}
+              {item.stopLoss === null && item.takeProfit === null ? null : (
+                <View style={styles.levels}>
+                  {item.stopLoss === null ? null : (
+                    <Text style={[styles.level, { color: theme.colors.negative }]}>
+                      SL {px(item.stopLoss)}
                     </Text>
-                    {/* Levels only when set: a dash per missing level was noise. */}
-                    {item.stopLoss === null ? null : (
-                      <Text style={styles.levelSlText}>
-                        {'  SL '}
-                        {showPrice(item.stopLoss, precisions[item.symbol])}
-                      </Text>
-                    )}
-                    {item.takeProfit === null ? null : (
-                      <Text style={styles.levelTpText}>
-                        {'  TP '}
-                        {showPrice(item.takeProfit, precisions[item.symbol])}
-                      </Text>
-                    )}
-                  </Text>
+                  )}
+                  {track === null ? (
+                    <View style={{ flex: 1 }} />
+                  ) : (
+                    <View style={styles.track} accessibilityElementsHidden>
+                      <View
+                        style={[
+                          styles.trackFill,
+                          {
+                            left: `${Math.min(track.entry, track.now) * 100}%`,
+                            width: `${Math.abs(track.now - track.entry) * 100}%`,
+                            backgroundColor: tone(item.floatingPnl),
+                          },
+                        ]}
+                      />
+                      <View style={[styles.trackEntry, { left: `${track.entry * 100}%` }]} />
+                      <View
+                        style={[
+                          styles.trackNow,
+                          {
+                            left: `${track.now * 100}%`,
+                            backgroundColor: tone(item.floatingPnl),
+                          },
+                        ]}
+                      />
+                    </View>
+                  )}
+                  {item.takeProfit === null ? null : (
+                    <Text style={[styles.level, { color: theme.colors.profit }]}>
+                      TP {px(item.takeProfit)}
+                    </Text>
+                  )}
                 </View>
-                <View style={styles.result}>
-                  {/* An em-dash, not a zero: a missing price is not a flat. */}
-                  <PnlText value={item.floatingPnl} style={styles.pnl} />
-                  <Text style={[styles.points, { color: tone(item.floatingPnl) }]}>
-                    {movePoints(item, precisions[item.symbol]) ?? ''}
-                  </Text>
+              )}
+              {item.stale === true ? (
+                <Text style={styles.staleNote}>{t('positions.stale')}</Text>
+              ) : null}
+              {/* The track already shows the levels; the sentence adds the trail. */}
+              {expanded &&
+              item.trailingStopDistance !== null &&
+              protectionLine(item, t) !== null ? (
+                <Text style={styles.protection}>{protectionLine(item, t)}</Text>
+              ) : null}
+              {expanded ? (
+                <View style={styles.actions}>
+                  <Action
+                    icon="chart"
+                    label={t('quotes.chart')}
+                    onPress={() => router.push(`/(tabs)/chart?symbol=${item.symbol}`)}
+                  />
+                  <Action
+                    icon="sliders"
+                    label={t('positions.levels')}
+                    accessibilityLabel={`Change stop loss and take profit for ${item.symbol}`}
+                    onPress={() => {
+                      setError(null);
+                      setForm({
+                        stopLoss: item.stopLoss ?? '',
+                        takeProfit: item.takeProfit ?? '',
+                      });
+                      setEditing(item.id);
+                    }}
+                  />
+                  <Action
+                    icon="scissors"
+                    label={t('positions.partial')}
+                    accessibilityLabel={`Close part of ${item.symbol} position`}
+                    onPress={() => {
+                      setError(null);
+                      setPartial({ id: item.id, volume: '' });
+                    }}
+                  />
+                  {all.length < 2 ? null : (
+                    <Action
+                      icon="check"
+                      label={
+                        selected.includes(item.id)
+                          ? t('positions.selectedMark')
+                          : t('positions.select')
+                      }
+                      checked={selected.includes(item.id)}
+                      accessibilityLabel={`Select ${item.symbol} ${item.side} ${item.volume}`}
+                      onPress={() => setTicked((current) => toggleSelected(current, item.id))}
+                    />
+                  )}
                 </View>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Close ${item.symbol} position`}
-                hitSlop={8}
-                onPress={() => setClosing(closing === item.id ? null : item.id)}
-                style={({ pressed }) => [styles.cross, pressed ? { opacity: 0.6 } : null]}
-              >
-                <Text style={styles.crossGlyph}>×</Text>
-              </Pressable>
+              ) : null}
             </View>
-            {item.stale === true ? (
-              <Text style={styles.staleNote}>{t('positions.stale')}</Text>
-            ) : null}
-            {/* The chips already show the levels; the sentence adds the trail. */}
-            {open === item.id &&
-            item.trailingStopDistance !== null &&
-            protectionLine(item, t) !== null ? (
-              <Text style={styles.protection}>{protectionLine(item, t)}</Text>
-            ) : null}
+          );
+        }}
+      />
 
-            {closing === item.id ? (
-              <View style={styles.confirm}>
-                <Text style={styles.confirmText}>
-                  {t('positions.closeQuestion', {
-                    volume: item.volume,
-                    symbol: item.symbol,
-                    pnl:
-                      item.netFloatingPnl === null
-                        ? t('positions.unknownAmount')
-                        : formatSigned(groupDigits(item.netFloatingPnl)),
-                  })}
-                </Text>
-                <Button
-                  label={t('positions.closePosition')}
-                  variant="danger"
-                  busy={busy}
-                  onPress={() => void close(item)}
-                />
-                <Button
-                  label={t('positions.keepItOpen')}
-                  variant="quiet"
-                  onPress={() => setClosing(null)}
-                />
-              </View>
-            ) : partial !== null && partial.id === item.id ? (
-              <View style={styles.confirm}>
+      {/* Every question about the book is asked on one sheet, over a dimmed
+          list that has not moved: closing one, part of one, or many, and
+          changing its levels. */}
+      <BottomSheet visible={sheetOpen} onClose={leaveSheet}>
+        <View style={styles.sheet}>
+          {error === null ? null : <ErrorNote message={error} />}
+          {closingAll !== null ? (
+            <>
+              <Text style={styles.sheetTitle}>
+                {closingAll.positionIds === null
+                  ? t('positions.closeAllConfirm', { n: closingAll.count })
+                  : t('positions.closeSelectedConfirm', { n: closingAll.count })}
+              </Text>
+              <Text style={styles.sheetText}>
+                {closingAll.kind === 'profit' || closingAll.kind === 'loss'
+                  ? `${t(
+                      closingAll.kind === 'profit'
+                        ? 'positions.questionProfit'
+                        : 'positions.questionLoss',
+                      { n: closingAll.count },
+                    )} ${t('closeAll.detail')}`
+                  : closeAllQuestion(closingAll.count, closingAll.positionIds !== null, t)}
+              </Text>
+              <Button
+                label={
+                  closingAll.positionIds === null
+                    ? t('positions.closeAllConfirm', { n: closingAll.count })
+                    : t('positions.closeSelectedConfirm', { n: closingAll.count })
+                }
+                variant="danger"
+                busy={busy}
+                onPress={() => void closeAll()}
+              />
+              <Button
+                label={t('positions.keepThemOpen')}
+                variant="quiet"
+                disabled={busy}
+                onPress={leaveSheet}
+              />
+            </>
+          ) : closeMenu ? (
+            <>
+              <Text style={styles.sheetTitle}>{t('positions.closeWhich')}</Text>
+              <Button
+                label={t('positions.closeAllConfirm', { n: all.length })}
+                variant="danger"
+                onPress={() => askClose('all')}
+              />
+              <Button
+                label={t('positions.closeProfitable', { n: pickBook(all, 'profit').length })}
+                variant="secondary"
+                disabled={pickBook(all, 'profit').length === 0}
+                onPress={() => askClose('profit')}
+              />
+              <Button
+                label={t('positions.closeLosing', { n: pickBook(all, 'loss').length })}
+                variant="secondary"
+                disabled={pickBook(all, 'loss').length === 0}
+                onPress={() => askClose('loss')}
+              />
+            </>
+          ) : closingOne !== undefined ? (
+            <>
+              <SheetHead position={closingOne} />
+              {/* The figure being realised, live, at the moment it is agreed to. */}
+              <PnlText value={closingOne.netFloatingPnl} style={styles.sheetPnl} />
+              <Text style={[styles.sheetText, { textAlign: 'center' }]}>
+                {t('positions.closeQuestion', {
+                  volume: closingOne.volume,
+                  symbol: closingOne.symbol,
+                  pnl:
+                    closingOne.netFloatingPnl === null
+                      ? t('positions.unknownAmount')
+                      : formatSigned(groupDigits(closingOne.netFloatingPnl)),
+                })}
+              </Text>
+              <Button
+                label={t('positions.closePosition')}
+                variant="danger"
+                busy={busy}
+                onPress={() => void close(closingOne)}
+              />
+              <Button
+                label={t('positions.keepItOpen')}
+                variant="quiet"
+                disabled={busy}
+                onPress={leaveSheet}
+              />
+            </>
+          ) : partialOne !== undefined && partial !== null ? (
+            <>
+              <SheetHead position={partialOne} />
+              <Input
+                label={t('positions.partialVolume', { v: partialOne.volume })}
+                value={partial.volume}
+                onChange={(volume) => setPartial({ id: partialOne.id, volume })}
+                keyboard="decimal-pad"
+                hint={
+                  partialProblem(partial.volume, partialOne.volume) === 'tooMuch'
+                    ? t('positions.partialTooMuch', { v: partialOne.volume })
+                    : undefined
+                }
+                hintTone="loss"
+              />
+              <Button
+                label={t('positions.partialConfirm', {
+                  v: partial.volume.trim() === '' ? '…' : partial.volume.trim(),
+                })}
+                variant="danger"
+                busy={busy}
+                disabled={partialProblem(partial.volume, partialOne.volume) !== null}
+                onPress={() => void closePart(partialOne, partial.volume.trim())}
+              />
+            </>
+          ) : editingOne !== undefined ? (
+            <>
+              <SheetHead position={editingOne} />
+              <View style={styles.pair}>
                 <Input
-                  label={t('positions.partialVolume', { v: item.volume })}
-                  value={partial.volume}
-                  onChange={(volume) => setPartial({ id: item.id, volume })}
-                  keyboard="decimal-pad"
-                  hint={
-                    partialProblem(partial.volume, item.volume) === 'tooMuch'
-                      ? t('positions.partialTooMuch', { v: item.volume })
-                      : undefined
-                  }
-                  hintTone="loss"
-                />
-                <Button
-                  label={t('positions.partialConfirm', {
-                    v: partial.volume.trim() === '' ? '…' : partial.volume.trim(),
-                  })}
-                  variant="danger"
-                  busy={busy}
-                  disabled={partialProblem(partial.volume, item.volume) !== null}
-                  onPress={() => void closePart(item, partial.volume.trim())}
-                />
-                <Button
-                  label={t('common.cancel')}
-                  variant="quiet"
-                  onPress={() => setPartial(null)}
-                />
-              </View>
-            ) : editing === item.id ? (
-              <View style={styles.confirm}>
-                <LevelField
+                  style={{ flex: 1 }}
                   label={t('positions.stopLoss')}
                   value={form.stopLoss}
                   onChange={(value) => setForm((current) => ({ ...current, stopLoss: value }))}
+                  keyboard="decimal-pad"
+                  placeholder={t('common.emptyToRemove')}
                 />
-                <LevelField
+                <Input
+                  style={{ flex: 1 }}
                   label={t('positions.takeProfit')}
                   value={form.takeProfit}
                   onChange={(value) => setForm((current) => ({ ...current, takeProfit: value }))}
-                />
-                {/* Says what will happen, in words. "Are you sure?" confirms
-                    nothing, and removing a stop deserves a sentence that names
-                    the consequence. */}
-                <Text style={styles.confirmText}>
-                  {describeChange(form, item, t) ?? t('positions.nothingChanged')}
-                </Text>
-                <Button
-                  label={t('positions.saveLevels')}
-                  busy={busy}
-                  disabled={describeChange(form, item, t) === null}
-                  onPress={() => void saveLevels(item)}
-                />
-                <Button
-                  label={t('common.cancel')}
-                  variant="quiet"
-                  onPress={() => setEditing(null)}
+                  keyboard="decimal-pad"
+                  placeholder={t('common.emptyToRemove')}
                 />
               </View>
-            ) : open !== item.id ? null : (
-              <View style={styles.actions}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => router.push(`/(tabs)/chart?symbol=${item.symbol}`)}
-                  style={styles.closeAffordance}
-                >
-                  <Text style={styles.closeLabel}>{t('quotes.chart')}</Text>
-                </Pressable>
-                {(positions ?? []).length < 2 ? null : (
-                  <Pressable
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: selected.includes(item.id) }}
-                    accessibilityLabel={`Select ${item.symbol} ${item.side} ${item.volume}`}
-                    onPress={() => setTicked((current) => toggleSelected(current, item.id))}
-                    style={styles.closeAffordance}
-                  >
-                    <Text style={styles.closeLabel}>
-                      {selected.includes(item.id)
-                        ? `☑ ${t('positions.selectedMark')}`
-                        : `☐ ${t('positions.select')}`}
-                    </Text>
-                  </Pressable>
-                )}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Change stop loss and take profit for ${item.symbol}`}
-                  onPress={() => {
-                    setForm({
-                      stopLoss: item.stopLoss ?? '',
-                      takeProfit: item.takeProfit ?? '',
-                    });
-                    setEditing(item.id);
-                  }}
-                  style={styles.closeAffordance}
-                >
-                  <Text style={styles.closeLabel}>{t('positions.levels')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Close part of ${item.symbol} position`}
-                  onPress={() => setPartial({ id: item.id, volume: '' })}
-                  style={styles.closeAffordance}
-                >
-                  <Text style={styles.closeLabel}>{t('positions.partial')}</Text>
-                </Pressable>
-              </View>
-            )}
-          </View>
-        )}
-      />
-      {(positions ?? []).length < 2 || closingAll !== null || closeMenu ? null : (
-        <Pressable
-          accessibilityRole="button"
-          style={styles.closeAllFloat}
-          onPress={() => {
-            setAllReport(null);
-            if (selected.length === 0) {
-              // All, the profitable or the losing: chosen first, then asked.
-              setCloseMenu(true);
-              return;
-            }
-            setClosingAll({
-              key: closeAllKey(
-                account?.id ?? 'none',
-                Date.now(),
-                Math.random().toString(36).slice(2),
-              ),
-              count: selected.length,
-              positionIds: selected,
-              kind: 'selected',
-            });
-          }}
-        >
-          <Text style={styles.closeAllLabel}>
-            {selected.length === 0
-              ? t('positions.closeAllCount', { n: (positions ?? []).length })
-              : t('positions.closeCount', { n: selected.length })}
-          </Text>
-        </Pressable>
-      )}
+              {/* Says what will happen, in words. "Are you sure?" confirms
+                  nothing, and removing a stop deserves a sentence that names
+                  the consequence. */}
+              <Text style={styles.sheetText}>
+                {describeChange(form, editingOne, t) ?? t('positions.nothingChanged')}
+              </Text>
+              <Button
+                label={t('positions.saveLevels')}
+                busy={busy}
+                disabled={describeChange(form, editingOne, t) === null}
+                onPress={() => void saveLevels(editingOne)}
+              />
+            </>
+          ) : null}
+        </View>
+      </BottomSheet>
     </Screen>
+  );
+}
+
+/** The sort's name starts its own chip, and a sentence elsewhere. */
+const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
+/** Which position a sheet is about: its mark, its side and size. */
+function SheetHead({ position }: { position: Position }): React.ReactElement {
+  const t = useT();
+  return (
+    <View style={styles.sheetHead}>
+      <InstrumentBadge code={position.symbol} size={40} />
+      <Text style={styles.sheetTitle}>{position.symbol}</Text>
+      <SideTag
+        side={position.side}
+        label={`${t(position.side === 'BUY' ? 'common.BUY' : 'common.SELL')} ${position.volume}`}
+      />
+    </View>
+  );
+}
+
+/** One of the things an opened row offers: its picture over its name. */
+function Action({
+  icon,
+  label,
+  onPress,
+  accessibilityLabel,
+  checked,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  accessibilityLabel?: string;
+  /** Makes it a checkbox, and lights it when ticked. */
+  checked?: boolean;
+}): React.ReactElement {
+  const on = checked === true;
+  return (
+    <Pressable
+      accessibilityRole={checked === undefined ? 'button' : 'checkbox'}
+      {...(checked === undefined ? {} : { accessibilityState: { checked } })}
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.action,
+        on ? { backgroundColor: theme.colors.accent } : null,
+        pressed ? { opacity: 0.7, transform: [{ scale: 0.96 }] } : null,
+      ]}
+    >
+      <Icon name={icon} color={on ? theme.colors.onAccent : theme.colors.accent} size={19} />
+      <Text
+        style={[styles.actionLabel, on ? { color: theme.colors.onAccent } : null]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -716,32 +813,6 @@ function describeChange(
     takeProfit: position.takeProfit,
   });
   return patch === null ? null : t('positions.willDo', { change: describePatch(patch, t) });
-}
-
-function LevelField({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-}): React.ReactElement {
-  const t = useT();
-  return (
-    <View style={styles.levelField}>
-      <Text style={styles.levelLabel}>{label}</Text>
-      <TextInput
-        style={styles.levelInput}
-        value={value}
-        onChangeText={onChange}
-        keyboardType="decimal-pad"
-        accessibilityLabel={label}
-        placeholder={t('common.emptyToRemove')}
-        placeholderTextColor={theme.colors.textMuted}
-      />
-    </View>
-  );
 }
 
 /**
@@ -773,217 +844,180 @@ function movePoints(position: Position, precision: number | undefined): string |
 }
 
 const styles = themedStyles(() => ({
-  row: {
-    ...listRow(),
-    paddingLeft: theme.spacing(1.25),
-    paddingRight: theme.spacing(0.5),
-    paddingVertical: theme.spacing(1),
-  },
-
-  rowFirst: listRowFirst(),
-  rowLast: listRowLast(),
+  inset: { paddingHorizontal: theme.spacing(2) },
+  row: { ...listRow(), paddingRight: theme.spacing(1.5), paddingVertical: theme.spacing(1.5) },
   rowOpen: { backgroundColor: theme.colors.surfaceRaised },
   rowMain: { flexDirection: 'row', alignItems: 'center' },
-  rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
-  result: { alignItems: 'flex-end', gap: 1 },
-  points: { fontFamily: theme.font.mono, fontSize: theme.type.caption },
+  rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1.5) },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(0.75) },
+  symbol: {
+    fontFamily: theme.font.bold,
+    color: theme.colors.text,
+    fontSize: theme.type.body + 1,
+    letterSpacing: -0.2,
+  },
+  detail: {
+    fontFamily: theme.font.mono,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.small + 1,
+    marginTop: 3,
+  },
   arrow: { color: theme.colors.textFaint },
+  now: { fontFamily: theme.font.monoBold, color: theme.colors.text },
+  result: { alignItems: 'flex-end' },
+  pnl: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.title + 1, marginRight: -4 },
+  points: {
+    fontFamily: theme.font.mono,
+    color: theme.colors.textFaint,
+    fontSize: theme.type.label,
+    marginTop: 2,
+  },
   cross: {
     width: theme.control.xs,
     height: theme.control.xs,
     borderRadius: theme.radius.pill,
-    marginLeft: theme.spacing(0.75),
+    marginLeft: theme.spacing(1),
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: theme.colors.surfaceSunken,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surfaceRaised,
   },
-
-  crossGlyph: {
-    fontFamily: theme.font.bold,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.body,
-    lineHeight: 17,
-  },
-
-  columns: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: theme.spacing(1.5),
-    paddingRight: theme.spacing(6),
-    paddingBottom: theme.spacing(0.75),
-  },
-  columnText: {
-    ...boxTitle(),
-    fontSize: theme.type.label,
-    color: theme.colors.textFaint,
-  },
-
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(0.75) },
-  bookPnl: { fontFamily: theme.font.monoBold, fontSize: theme.type.small },
-  held: {
-    fontFamily: theme.font.mono,
-    color: theme.colors.textFaint,
-    fontSize: theme.type.caption,
-  },
-  pnlPill: { borderRadius: theme.radius.xs, paddingHorizontal: 8, paddingVertical: 2 },
-  chevron: {
-    fontFamily: theme.font.bold,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.title,
-    width: 16,
-    textAlign: 'center',
-  },
-  volume: { fontFamily: theme.font.monoBold, color: theme.colors.text, fontSize: theme.type.small },
-  lotsWord: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.caption,
-  },
-  levelChip: {
-    fontFamily: theme.font.bold,
-    fontSize: theme.type.caption,
-    borderRadius: theme.radius.xs,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    overflow: 'hidden',
-  },
-  levelOff: { color: theme.colors.textFaint, backgroundColor: theme.colors.surfaceRaised },
-  levelSl: { color: theme.colors.negative, backgroundColor: theme.colors.sellTint },
-  levelTp: { color: theme.colors.profit, backgroundColor: theme.colors.profitTint },
-  levelSlText: { color: theme.colors.negative },
-  levelTpText: { color: theme.colors.profit },
-  levelLine: {
+  levels: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing(0.75),
-    marginTop: theme.spacing(0.75),
-  },
-  rowBottom: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    gap: theme.spacing(1),
     marginTop: theme.spacing(1),
+    paddingLeft: 50,
+    paddingRight: theme.spacing(0.5),
   },
-  symbol: { fontFamily: theme.font.bold, color: theme.colors.text, fontSize: theme.type.small },
-  titleLine: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(0.75) },
-  side: { fontFamily: theme.font.mono, fontSize: theme.type.body },
-  detail: {
-    fontFamily: theme.font.mono,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
-    marginTop: 3,
+  level: { fontFamily: theme.font.monoBold, fontSize: theme.type.label },
+  track: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
+    marginHorizontal: 4,
+    backgroundColor: theme.colors.border,
   },
-
-  pnl: { fontFamily: theme.font.monoBold, fontSize: theme.type.body },
+  trackFill: { position: 'absolute', top: 0, bottom: 0, borderRadius: 2 },
+  trackEntry: {
+    position: 'absolute',
+    top: -2,
+    width: 2,
+    height: 8,
+    marginLeft: -1,
+    backgroundColor: theme.colors.textFaint,
+  },
+  trackNow: {
+    position: 'absolute',
+    top: -3,
+    width: 10,
+    height: 10,
+    marginLeft: -5,
+    borderRadius: theme.radius.pill,
+    borderWidth: 2,
+    borderColor: theme.colors.surface,
+  },
   protection: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
     fontSize: theme.type.label,
-    marginTop: theme.spacing(0.5),
-  },
-  confirm: {
     marginTop: theme.spacing(1),
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: theme.colors.border,
-    paddingTop: theme.spacing(1),
   },
-  confirmText: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.text,
-    fontSize: theme.type.body,
+  staleNote: {
+    fontFamily: theme.font.medium,
+    color: theme.colors.warning,
+    fontSize: theme.type.label,
+    marginTop: theme.spacing(0.75),
   },
-  tools: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing(0.75),
-    paddingHorizontal: theme.spacing(0.5),
-    paddingBottom: theme.spacing(1),
-  },
-  tool: {
-    ...sunken(),
-    borderRadius: theme.radius.pill,
-    paddingHorizontal: theme.spacing(1.25),
-    minHeight: theme.control.xs,
+  actions: { flexDirection: 'row', gap: theme.spacing(1), marginTop: theme.spacing(1.5) },
+  action: {
+    flex: 1,
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: 4,
+    minHeight: theme.control.lg,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.surface,
   },
-  toolOn: { borderColor: theme.colors.accent, backgroundColor: theme.colors.accentTint },
-  toolText: {
+  actionLabel: {
     fontFamily: theme.font.semibold,
-    color: theme.colors.textMuted,
+    color: theme.colors.text,
     fontSize: theme.type.label,
   },
-  toolTextOn: { color: theme.colors.accent },
   bookBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: theme.spacing(1),
     paddingHorizontal: theme.spacing(2),
-    paddingVertical: theme.spacing(1),
+    paddingTop: theme.spacing(1),
   },
-  report: {
-    gap: theme.spacing(0.5),
-    padding: theme.spacing(2),
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: theme.colors.border,
+  bookText: {
+    fontFamily: theme.font.semibold,
+    color: theme.colors.text,
+    fontSize: theme.type.body,
   },
-  reportPartial: { backgroundColor: theme.colors.surface },
-  closeAffordance: {
-    ...raised(),
-    flex: 1,
-    marginTop: theme.spacing(1.25),
-    paddingHorizontal: theme.spacing(1),
-    minHeight: theme.control.sm,
-    alignItems: 'center',
+  bookPnl: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.body },
+  clear: {
+    fontFamily: theme.font.semibold,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.small,
+  },
+  closeAll: {
+    minHeight: theme.control.xs,
+    paddingHorizontal: theme.spacing(1.5),
+    borderRadius: theme.radius.pill,
     justifyContent: 'center',
-  },
-  closeDanger: { backgroundColor: theme.colors.sellTint, borderColor: theme.colors.negative },
-
-  closeAllFloat: {
-    position: 'absolute',
-    bottom: theme.spacing(2),
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: theme.colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: theme.colors.borderStrong,
-    borderRadius: theme.radius.md,
-    paddingHorizontal: theme.spacing(2),
-    minHeight: theme.control.md,
-    elevation: 6,
+    backgroundColor: theme.colors.sellTint,
   },
   closeAllLabel: {
     fontFamily: theme.font.bold,
-    color: theme.colors.text,
-    fontSize: theme.type.body,
-  },
-  closeLabel: {
-    fontFamily: theme.font.semibold,
-    color: theme.colors.text,
+    color: theme.colors.negative,
     fontSize: theme.type.small,
   },
-  actions: { flexDirection: 'row', gap: theme.spacing(1) },
-  staleNote: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.warning,
-    fontSize: theme.type.caption,
-    marginTop: theme.spacing(0.5),
+  tools: {
+    gap: theme.spacing(0.75),
+    paddingHorizontal: theme.spacing(2),
+    paddingTop: theme.spacing(1.25),
+    paddingBottom: theme.spacing(0.75),
   },
-  levelField: { marginBottom: theme.spacing(1) },
-  levelLabel: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
+  report: {
+    gap: theme.spacing(0.5),
+    marginHorizontal: theme.spacing(2),
+    marginTop: theme.spacing(1),
+    padding: theme.spacing(1.5),
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.buyTint,
   },
-  levelInput: {
-    fontFamily: theme.font.mono,
-    backgroundColor: theme.colors.surfaceRaised,
-    borderRadius: theme.radius.sm,
+  reportPartial: { backgroundColor: theme.colors.warningTint },
+  reportText: {
+    fontFamily: theme.font.semibold,
     color: theme.colors.text,
     fontSize: theme.type.body,
-    minHeight: theme.control.md,
-    paddingHorizontal: theme.spacing(1),
   },
+  sheet: { paddingHorizontal: theme.spacing(2) },
+  sheetHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing(1.25),
+    marginBottom: theme.spacing(2),
+  },
+  sheetTitle: {
+    fontFamily: theme.font.heavy,
+    color: theme.colors.text,
+    fontSize: theme.type.heading,
+    letterSpacing: -0.4,
+  },
+  sheetText: {
+    fontFamily: theme.font.regular,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.body,
+    lineHeight: 22,
+    marginTop: theme.spacing(0.5),
+    marginBottom: theme.spacing(1),
+  },
+  sheetPnl: {
+    alignSelf: 'center',
+    fontFamily: theme.font.monoHeavy,
+    fontSize: theme.type.hero,
+  },
+  pair: { flexDirection: 'row', gap: theme.spacing(1.25) },
 }));

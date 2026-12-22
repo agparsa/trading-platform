@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupByDay, heldFor, winRate } from './history-view';
+import { groupByDay, heldFor, winRate, runningNet } from './history-view';
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).toISOString();
 
@@ -48,5 +48,28 @@ describe('winRate', () => {
   it('is a whole percentage of decided trades, or nothing', () => {
     expect(winRate(13, 8)).toBe(62);
     expect(winRate(0, 0)).toBeNull();
+  });
+});
+
+describe('the result building up', () => {
+  const trade = (id: string, netPnl: string, exitTime: string) => ({
+    id,
+    netPnl,
+    exitTime,
+    entryTime: exitTime,
+  });
+
+  it('starts from nothing and ends at the sum, oldest first', () => {
+    expect(
+      runningNet([
+        trade('c', '-0.30', '2026-12-03T10:00:00Z'),
+        trade('a', '0.10', '2026-12-01T10:00:00Z'),
+        trade('b', '0.20', '2026-12-02T10:00:00Z'),
+      ]),
+    ).toEqual([0, 0.1, 0.3, 0]);
+  });
+
+  it('is a single point with no trades', () => {
+    expect(runningNet([])).toEqual([0]);
   });
 });

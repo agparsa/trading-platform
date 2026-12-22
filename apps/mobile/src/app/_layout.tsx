@@ -1,5 +1,4 @@
 import React from 'react';
-import { AccountHeaderChip } from '../components/account-type';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -18,13 +17,14 @@ import { theme } from '../lib/theme';
 import { AppearanceProvider, RememberRoute } from '../lib/appearance';
 import { TourProvider } from '../lib/tour';
 import { Tour } from '../components/tour';
+import { Stage } from '../components/stage';
 
 export default function RootLayout(): React.ReactElement {
   // A dark screen for the instant the faces load, rather than a flash of the
   // system font. A face that fails to load falls back to the system's.
   const [fontsLoaded, fontsFailed] = useFonts(FONT_FILES);
   if (!fontsLoaded && fontsFailed === null) {
-    return <View style={{ flex: 1, backgroundColor: theme.colors.background }} />;
+    return <View style={{ flex: 1, backgroundColor: theme.colors.ink }} />;
   }
   return (
     <SafeAreaProvider>
@@ -48,7 +48,8 @@ export default function RootLayout(): React.ReactElement {
                     <AppearanceProvider>
                       {(scheme) => (
                         <React.Fragment key={scheme}>
-                          <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
+                          {/* The head of every screen is ink, day and night. */}
+                          <StatusBar style="light" />
                           <AppStack />
                           <RememberRoute />
                           <OneTapNotice />
@@ -73,26 +74,17 @@ function AppStack(): React.ReactElement {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: theme.colors.background },
-        headerTintColor: theme.colors.text,
-        headerShadowVisible: false,
-        headerTitleStyle: { fontFamily: theme.font.bold },
         contentStyle: { backgroundColor: theme.colors.background },
+        header: ({ options }) => <Stage title={options.title ?? ''} back />,
       }}
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="login" options={{ headerShown: false, title: t('screen.signIn') }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      {/* The instrument screens name themselves once they know the symbol. */}
-      {/* Demo or live, in the corner of every screen an order can start from. */}
-      <Stack.Screen
-        name="chart/[symbol]"
-        options={{ title: '', headerRight: () => <AccountHeaderChip /> }}
-      />
-      <Stack.Screen
-        name="trade/[symbol]"
-        options={{ title: '', headerRight: () => <AccountHeaderChip /> }}
-      />
+      {/* The chart names itself once it knows the symbol; the ticket draws its
+          own stage, with the price it would trade at. */}
+      <Stack.Screen name="chart/[symbol]" options={{ title: '' }} />
+      <Stack.Screen name="trade/[symbol]" options={{ headerShown: false }} />
     </Stack>
   );
 }

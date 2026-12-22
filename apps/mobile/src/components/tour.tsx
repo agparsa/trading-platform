@@ -4,12 +4,14 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   useWindowDimensions,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from './icons';
 import { Button } from './ui';
@@ -59,6 +61,12 @@ export function Tour(): React.ReactElement | null {
       <View
         style={[styles.screen, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }]}
       >
+        <LinearGradient
+          colors={[theme.colors.inkLit, theme.colors.ink]}
+          start={{ x: 0.1, y: 0 }}
+          end={{ x: 0.7, y: 0.8 }}
+          style={StyleSheet.absoluteFill}
+        />
         <View style={styles.top}>
           <Text style={styles.step}>
             {page + 1} / {SLIDES.length}
@@ -87,7 +95,7 @@ export function Tour(): React.ReactElement | null {
                 <Art kind={slide.art} />
               </View>
               <View style={styles.badge}>
-                <Icon name={slide.icon} color={theme.colors.accent} size={22} />
+                <Icon name={slide.icon} color={theme.colors.onAccent} size={24} />
               </View>
               <Text style={styles.title}>{t(slide.title)}</Text>
               <Text style={styles.body}>{t(slide.body)}</Text>
@@ -249,44 +257,45 @@ function Art({ kind }: { kind: Slide['art'] }): React.ReactElement {
 }
 
 const styles = themedStyles(() => ({
-  screen: { flex: 1, backgroundColor: theme.colors.background },
+  screen: { flex: 1, backgroundColor: theme.colors.ink },
   top: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: theme.spacing(2.5),
   },
-  step: { fontFamily: theme.font.mono, color: theme.colors.textFaint, fontSize: theme.type.label },
+  step: { fontFamily: theme.font.mono, color: theme.colors.inkMuted, fontSize: theme.type.small },
   skip: {
     fontFamily: theme.font.semibold,
-    color: theme.colors.textMuted,
+    color: theme.colors.inkMuted,
     fontSize: theme.type.body,
   },
   slide: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: theme.spacing(4) },
   art: { width: '100%', maxWidth: 320, marginBottom: theme.spacing(4) },
   badge: {
-    width: 52,
-    height: theme.control.lg,
-    borderRadius: theme.radius.pill,
-    backgroundColor: theme.colors.accentTint,
+    width: 56,
+    height: 56,
+    borderRadius: theme.radius.lg,
+    backgroundColor: theme.colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: theme.spacing(2),
+    marginBottom: theme.spacing(2.5),
   },
   title: {
     fontFamily: theme.font.heavy,
-    color: theme.colors.text,
-    fontSize: theme.type.display - 4,
+    color: theme.colors.inkText,
+    fontSize: theme.type.display,
+    letterSpacing: -0.8,
     textAlign: 'center',
   },
   body: {
     fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.body,
-    lineHeight: 23,
+    color: theme.colors.inkMuted,
+    fontSize: theme.type.body + 1,
+    lineHeight: 25,
     textAlign: 'center',
     marginTop: theme.spacing(1.25),
-    maxWidth: 320,
+    maxWidth: 330,
   },
   dots: {
     flexDirection: 'row',
@@ -294,13 +303,13 @@ const styles = themedStyles(() => ({
     gap: 6,
     marginVertical: theme.spacing(2),
   },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.borderStrong },
-  dotOn: { width: 20, backgroundColor: theme.colors.accent },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.inkRaised },
+  dotOn: { width: 22, backgroundColor: theme.colors.inkText },
   next: { marginHorizontal: theme.spacing(2.5) },
   mock: {
     ...box(),
-    padding: theme.spacing(1.5),
-    gap: 8,
+    padding: theme.spacing(2),
+    gap: 10,
   },
   mockRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 30 },
   mockDot: { width: 18, height: 18, borderRadius: 9, backgroundColor: theme.colors.surfaceRaised },

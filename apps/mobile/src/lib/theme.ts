@@ -1,56 +1,73 @@
 import type { StyleSheet } from 'react-native';
 
 /**
- * Two palettes, one design — the web terminal's, so the phone and the desk
- * are one product (`apps/web/src/app/globals.css`, docs/uiux.md §4f).
+ * Two palettes over one ink (docs/uiux.md §4l).
  *
- * Night is TradingView's: ink-blue panels on near-black, hairline edges, the
- * signal in blue. Day is the trading desk: white panels on a cool grey page.
- * One signal colour marks what can be pressed and what is selected — the
- * active tab, the focused field, the primary button. Everything else is the
- * trading convention, green buy and red sell, and money made is green as it
- * is on every platform the firm's samples come from.
+ * Every screen opens on the **ink** — the dark tile the mark is drawn on — with
+ * the one live figure that screen is for, and a sheet of the page's colour laid
+ * over it holding the work. The ink is the same by day and by night; the sheet
+ * is white by day and ink-blue at night.
+ *
+ * One signal colour marks what can be pressed and what is selected. Everything
+ * else is the trading convention: green buy, red sell, green money made. The
+ * mark's own five colours are kept for the mark and its ring.
  *
  * Every colour that carries words clears 4.5:1 on the page, a panel, a raised
- * row and its own tint — the same check the web runs. Text on a filled buy,
- * sell or signal surface is the page's ink at night, white by day, which is
- * what keeps a label on a light green at 4.5:1.
+ * row and its own tint, and so do the ink's own colours on the ink. Text on a
+ * filled buy, sell or signal surface is white by day and ink at night.
  */
+const ink = {
+  /** The stage behind every screen's head, and the dock. */
+  ink: '#0C1122',
+  /** The same, lit from its top. */
+  inkLit: '#1B2444',
+  /** A tile, a chip or a track on the ink. */
+  inkRaised: '#1A2342',
+  inkRule: 'rgba(157, 168, 198, 0.20)',
+  inkText: '#F5F7FC',
+  inkMuted: '#9DA8C6',
+  inkUp: '#3FE0B5',
+  inkDown: '#FF7E8B',
+  inkWarn: '#FFC65C',
+  inkAccent: '#6394FF',
+};
+
 const dark = {
-  background: '#0C0E15',
-  surface: '#151924',
-  surfaceRaised: '#1E2230',
+  ...ink,
+  background: '#0F1320',
+  surface: '#141928',
+  surfaceRaised: '#1C2336',
   /** Inputs and tiles sunk into a card. */
-  surfaceSunken: '#10131B',
-  border: '#262B3B',
-  borderStrong: '#363D52',
-  text: '#D9DCE4',
-  textMuted: '#8A90A2',
-  textFaint: '#5F6579',
+  surfaceSunken: '#1A2032',
+  border: '#252D43',
+  borderStrong: '#3A445F',
+  text: '#E8EBF4',
+  textMuted: '#929BB3',
+  textFaint: '#8089A3',
   /** Up, buy — a price that rose, a buy button. */
-  positive: '#22AB94',
+  positive: '#2CC7A2',
   /** Money made: a position in profit, a take-profit line. */
-  profit: '#22AB94',
+  profit: '#2CC7A2',
   /** Down, loss, sell. */
-  negative: '#FF5B66',
+  negative: '#FF6675',
   /** Caution: a demo account, a stale price. */
   warning: '#F7A600',
   /** The signal: what can be pressed, what is selected, what has the focus. */
-  accent: '#4C8DFF',
+  accent: '#6394FF',
   /** The sides and the signal at a wash, for tiles and selected states. */
-  buyTint: 'rgba(34, 171, 148, 0.14)',
-  sellTint: 'rgba(255, 91, 102, 0.14)',
-  accentTint: 'rgba(76, 141, 255, 0.15)',
-  profitTint: 'rgba(34, 171, 148, 0.14)',
+  buyTint: 'rgba(44, 199, 162, 0.14)',
+  sellTint: 'rgba(255, 102, 117, 0.14)',
+  accentTint: 'rgba(99, 148, 255, 0.14)',
+  profitTint: 'rgba(44, 199, 162, 0.14)',
   warningTint: 'rgba(247, 166, 0, 0.14)',
   /** Text and glyphs on the signal colour. */
-  onAccent: '#0C0E15',
+  onAccent: '#0A0E1A',
   /** Text and glyphs on a filled buy or sell surface. */
-  onSide: '#0C0E15',
+  onSide: '#0A0E1A',
   /** The dimmed page behind a sheet or a dialog. */
-  scrim: 'rgba(4, 6, 10, 0.68)',
+  scrim: 'rgba(4, 6, 12, 0.66)',
   /** The edge of something that has the focus: a field being typed in. */
-  focus: '#4C8DFF',
+  focus: '#6394FF',
   /** Candles, as the web draws them: brighter than the words' green and red. */
   candleUp: '#089981',
   candleDown: '#F23645',
@@ -70,29 +87,30 @@ const dark = {
 export type Palette = { readonly [K in keyof typeof dark]: string };
 
 const light: Palette = {
-  background: '#EEF1F6',
+  ...ink,
+  background: '#F2F5FA',
   surface: '#FFFFFF',
-  surfaceRaised: '#F2F4F8',
-  surfaceSunken: '#F5F7FA',
-  border: '#E0E3EB',
-  borderStrong: '#C8CDD9',
-  text: '#131722',
-  textMuted: '#62656F',
-  textFaint: '#8E929E',
-  positive: '#006B52',
-  profit: '#006B52',
-  negative: '#B81F33',
+  surfaceRaised: '#F0F3F9',
+  surfaceSunken: '#F2F5FA',
+  border: '#E3E8F1',
+  borderStrong: '#C5CDDC',
+  text: '#0F1529',
+  textMuted: '#5C6478',
+  textFaint: '#697186',
+  positive: '#00755A',
+  profit: '#00755A',
+  negative: '#C41E3A',
   warning: '#964200',
-  accent: '#1F4FD4',
-  buyTint: 'rgba(0, 107, 82, 0.10)',
-  sellTint: 'rgba(184, 31, 51, 0.09)',
-  accentTint: 'rgba(31, 79, 212, 0.10)',
-  profitTint: 'rgba(0, 107, 82, 0.10)',
+  accent: '#2152F0',
+  buyTint: 'rgba(0, 117, 90, 0.10)',
+  sellTint: 'rgba(196, 30, 58, 0.09)',
+  accentTint: 'rgba(33, 82, 240, 0.09)',
+  profitTint: 'rgba(0, 117, 90, 0.10)',
   warningTint: 'rgba(150, 66, 0, 0.10)',
   onAccent: '#FFFFFF',
   onSide: '#FFFFFF',
-  scrim: 'rgba(19, 23, 34, 0.40)',
-  focus: '#1F4FD4',
+  scrim: 'rgba(12, 17, 34, 0.55)',
+  focus: '#2152F0',
   candleUp: '#089981',
   candleDown: '#F23645',
   shadow: '#1A2340',
@@ -179,9 +197,9 @@ export const theme = {
    * in the app lands on 4, 8, 12, 16, 24… whatever fraction a screen asked for.
    */
   spacing: (units: number) => Math.max(0, Math.round((units * 8) / 4) * 4),
-  /** Corners: soft enough to read as a phone app, tight enough for a terminal. */
-  radius: { xs: 6, sm: 8, md: 10, lg: 14, xl: 20, pill: 999 },
-  /** The type scale. Seven sizes; no screen picks its own. */
+  /** Corners, by what they hold: a tag, a segment, a control, a box, a sheet. */
+  radius: { xs: 6, sm: 10, md: 14, lg: 20, xl: 28, pill: 999 },
+  /** The type scale. Eight sizes; no screen picks its own. */
   type: {
     // 12, not 11, since 1.11: the web raised its floor to 12 for secondary
     // lines on the same day, and an 11 on a phone at arm's length is fine print.
@@ -192,6 +210,8 @@ export const theme = {
     title: 17,
     heading: 20,
     display: 28,
+    /** The one live figure on a screen's stage. */
+    hero: 40,
   },
   /**
    * Control heights, and every control is one of them: a chip or a round

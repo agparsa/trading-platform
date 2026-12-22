@@ -2,7 +2,6 @@ import { sunken } from '../lib/surfaces';
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -13,23 +12,16 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../components/icons';
-import {
-  ActionButton,
-  AuthField,
-  BrandStage,
-  RiseSheet,
-  Shake,
-  SlideTabs,
-} from '../components/auth';
+import { ActionButton, AuthField, BrandStage, RiseSheet, Shake } from '../components/auth';
 import { passwordStrength } from '../lib/password-strength';
-import { Button, ErrorNote } from '../components/ui';
+import { Button, ErrorNote, Segmented } from '../components/ui';
 import { useT } from '../lib/i18n';
 import Constants from 'expo-constants';
-import { Entrance, PopIn } from '../components/motion';
+import { Entrance } from '../components/motion';
 import { brandName, useBranding } from '../lib/branding';
 import { useSession } from '../lib/session';
 import { signInErrorText } from '../lib/sign-in-error';
-import { Logo, Wordmark } from '../components/logo';
+import { Wordmark } from '../components/logo';
 import { apiBaseUrl } from '../lib/api';
 import { theme, themedStyles } from '../lib/theme';
 
@@ -122,35 +114,28 @@ export default function Login(): React.ReactElement {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      behavior="padding"
+      style={{ flex: 1, backgroundColor: theme.colors.surface }}
     >
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         bounces={false}
       >
-        {/* The brand fills the top of the screen: the name's colours as light
-            moving slowly behind the mark. The form rises over its lower edge
-            as a sheet. */}
-        <BrandStage height={Math.max(300, Math.round(height * 0.42))}>
-          <View style={{ alignItems: 'center', paddingTop: insets.top }}>
-            <PopIn delay={150}>
-              <View style={styles.logoRing}>
-                <Logo size={88} />
-              </View>
-            </PopIn>
-            <Entrance delay={300}>
-              <Wordmark name={brandName(branding, t('app.name'))} size={34} />
+        {/* The mark draws itself across the top of the screen on its own ink;
+            the form rises over its lower edge as a sheet. */}
+        <BrandStage height={Math.max(280, Math.round(height * 0.4))}>
+          <View style={styles.brand}>
+            <Entrance delay={250}>
+              <Wordmark onInk name={brandName(branding, t('app.name'))} size={38} />
             </Entrance>
-            <Entrance delay={400}>
+            <Entrance delay={340}>
               <Text style={styles.subtitle}>{t('login.welcome')}</Text>
             </Entrance>
           </View>
         </BrandStage>
 
-        <RiseSheet delay={350} style={styles.sheet}>
-          <View style={styles.grabber} />
+        <RiseSheet delay={300} style={styles.sheet}>
           {/* Keyed by mode: switching sign-in, register and reset fades the
               form in again rather than snapping. */}
           <Entrance key={challengeToken === null ? mode : 'twoFactor'} distance={8}>
@@ -192,7 +177,7 @@ export default function Login(): React.ReactElement {
               </View>
             ) : (
               <View style={styles.card}>
-                <SlideTabs
+                <Segmented
                   value={mode === 'forgot' ? 'signIn' : mode}
                   onChange={(next) => {
                     setMode(next);
@@ -390,22 +375,6 @@ const styles = themedStyles(() => ({
     marginTop: 4,
     marginBottom: theme.spacing(2),
   },
-  inputRow: {
-    ...sunken(),
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing(1.25),
-    minHeight: theme.control.lg,
-    paddingHorizontal: theme.spacing(1.5),
-    marginBottom: theme.spacing(1.5),
-  },
-  inputText: {
-    flex: 1,
-    fontFamily: theme.font.regular,
-    color: theme.colors.text,
-    fontSize: theme.type.body,
-    minHeight: theme.control.lg,
-  },
   meter: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -423,57 +392,30 @@ const styles = themedStyles(() => ({
   },
   sheet: {
     flexGrow: 1,
-    marginTop: -28,
+    marginTop: -theme.radius.xl,
     backgroundColor: theme.colors.surface,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderWidth: 1,
-    borderBottomWidth: 0,
-    borderColor: theme.colors.border,
+    borderTopLeftRadius: theme.radius.xl,
+    borderTopRightRadius: theme.radius.xl,
     paddingHorizontal: theme.spacing(2.5),
-    paddingTop: theme.spacing(1.5),
+    paddingTop: theme.spacing(2.5),
   },
-  grabber: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: theme.colors.borderStrong,
-    marginBottom: theme.spacing(2),
-  },
-  logoRing: {
-    padding: 8,
-    borderRadius: 30,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.borderStrong,
-    marginBottom: theme.spacing(2),
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 10,
-  },
-  logo: {
-    width: 72,
-    height: 72,
-    borderRadius: 22,
-    backgroundColor: theme.colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
+  brand: {
+    alignItems: 'flex-start',
+    paddingHorizontal: theme.spacing(2.5),
+    paddingBottom: theme.radius.xl + theme.spacing(3),
   },
   title: {
     fontFamily: theme.font.heavy,
     color: theme.colors.text,
-    fontSize: theme.type.heading,
-    marginTop: theme.spacing(2),
+    fontSize: theme.type.heading + 4,
+    letterSpacing: -0.6,
+    marginTop: theme.spacing(2.5),
   },
   subtitle: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
+    fontFamily: theme.font.medium,
+    color: theme.colors.inkMuted,
     fontSize: theme.type.body,
-    marginTop: theme.spacing(0.75),
-    textAlign: 'center',
+    marginTop: theme.spacing(0.5),
   },
   // The sheet is the box; the form inside it draws none of its own.
   card: {},

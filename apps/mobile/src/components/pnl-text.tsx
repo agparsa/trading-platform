@@ -44,7 +44,7 @@ export function PnlText({
       'rgba(0,0,0,0)',
       withAlpha(
         tone === 'up' ? (tones?.up ?? theme.colors.profit) : (tones?.down ?? theme.colors.negative),
-        0.3,
+        0.16,
       ),
     ],
   });

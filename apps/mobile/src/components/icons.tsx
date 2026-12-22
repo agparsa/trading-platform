@@ -31,7 +31,18 @@ export type IconName =
   | 'sun'
   | 'moon'
   | 'spark'
-  | 'share';
+  | 'share'
+  | 'search'
+  | 'close'
+  | 'plus'
+  | 'minus'
+  | 'check'
+  | 'list'
+  | 'table'
+  | 'sliders'
+  | 'sort'
+  | 'scissors'
+  | 'down';
 
 export function Icon({
   name,
@@ -44,7 +55,7 @@ export function Icon({
 }): React.ReactElement {
   const common = {
     stroke: color,
-    strokeWidth: 1.7,
+    strokeWidth: 1.8,
     fill: 'none',
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
@@ -91,6 +102,44 @@ export function Icon({
           d="M12 15V4M8 7.5 12 4l4 3.5M6 11.5V18a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-6.5"
           {...common}
         />
+      ) : name === 'search' ? (
+        <>
+          <Circle cx="10.8" cy="10.8" r="6.3" {...common} />
+          <Path d="M15.5 15.5L20 20" {...common} />
+        </>
+      ) : name === 'close' ? (
+        <Path d="M6.5 6.5l11 11M17.5 6.5l-11 11" {...common} />
+      ) : name === 'plus' ? (
+        <Path d="M12 5.5v13M5.5 12h13" {...common} />
+      ) : name === 'minus' ? (
+        <Path d="M5.5 12h13" {...common} />
+      ) : name === 'check' ? (
+        <Path d="M5 12.8l4.6 4.4L19 7.5" {...common} />
+      ) : name === 'list' ? (
+        <>
+          <Path d="M9.5 6.5H20M9.5 12H20M9.5 17.5H20" {...common} />
+          <Path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" {...common} strokeWidth={2.6} />
+        </>
+      ) : name === 'table' ? (
+        <>
+          <Rect x="3.5" y="5" width="17" height="14" rx="2.5" {...common} />
+          <Path d="M3.5 10h17M10 10v9" {...common} />
+        </>
+      ) : name === 'sliders' ? (
+        <>
+          <Path d="M4 8h8M18 8h2M4 16h2M12 16h8" {...common} />
+          <Circle cx="15" cy="8" r="2.6" {...common} />
+          <Circle cx="9" cy="16" r="2.6" {...common} />
+        </>
+      ) : name === 'sort' ? (
+        <Path d="M4 7h11M4 12h8M4 17h5M18 8v10M18 18l-2.6-2.6M18 18l2.6-2.6" {...common} />
+      ) : name === 'scissors' ? (
+        <>
+          <Circle cx="12" cy="12" r="8" {...common} strokeDasharray="25 3" />
+          <Path d="M12 4v16" {...common} strokeDasharray="3 3" />
+        </>
+      ) : name === 'down' ? (
+        <Path d="M6.5 9.5L12 15l5.5-5.5" {...common} />
       ) : name === 'moon' ? (
         <Path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" {...common} />
       ) : name === 'spark' ? (

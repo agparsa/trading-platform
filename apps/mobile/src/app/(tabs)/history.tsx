@@ -4,14 +4,33 @@ import { showPrice, usePrecisions } from '../../lib/precisions';
 import { clockTime, dayHeading, groupDigits, shortMoment } from '../../lib/format';
 import { AccountPicker } from '../../components/account-picker';
 import { useLiveBook } from '../../lib/live';
-import { box, listRow, listRowFirst, listRowLast, sunken } from '../../lib/surfaces';
+import { listRow } from '../../lib/surfaces';
+import { Curve } from '../../components/curve';
+import { useDockSpace } from '../../components/dock';
+import { Ring } from '../../components/ring';
+import { Stage } from '../../components/stage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  SectionList,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSession } from '../../lib/session';
-import { Empty, ErrorNote, InstrumentBadge, Screen, Segmented, SideTag } from '../../components/ui';
+import {
+  Empty,
+  ErrorNote,
+  InstrumentBadge,
+  Screen,
+  Segmented,
+  SideTag,
+  SkeletonRows,
+} from '../../components/ui';
 import { Icon } from '../../components/icons';
 import { ShareTradeSheet } from '../../components/share-card';
-import { groupByDay, heldFor, winRate, type TradeDay } from '../../lib/history-view';
+import { groupByDay, heldFor, runningNet, winRate, type TradeDay } from '../../lib/history-view';
 import { useT } from '../../lib/i18n';
 import { MESSAGES, type MessageKey, type Translate } from '../../lib/messages';
 import { NUMERIC_DIRECTION } from '../../lib/direction';
@@ -91,11 +110,25 @@ export default function History(): React.ReactElement {
   }, [load, versions.trades]);
 
   // The list follows the period the summary is for.
-  const days = useMemo(() => {
+  const inPeriod = useMemo(() => {
     const span = PERIOD_DAYS[period];
     const since = span === null ? 0 : Date.now() - span * 86_400_000;
-    return groupByDay((trades ?? []).filter((trade) => Date.parse(trade.exitTime) >= since));
+    return (trades ?? []).filter((trade) => Date.parse(trade.exitTime) >= since);
   }, [trades, period]);
+  const days = useMemo(() => groupByDay(inPeriod), [inPeriod]);
+  /**
+   * The line is drawn from the trades on this screen, and only when they are
+   * all of the period's: the list holds the last hundred, and a line that
+   * began part-way would not end at the sum above it.
+   */
+  const line = useMemo(
+    () =>
+      performance !== null && performance.trades.total === inPeriod.length
+        ? runningNet(inPeriod)
+        : null,
+    [inPeriod, performance],
+  );
+  const dockSpace = useDockSpace();
 
   const dayLabel = (day: TradeDay<Trade>) =>
     day.when === 'today'
@@ -105,151 +138,166 @@ export default function History(): React.ReactElement {
         : dayHeading(day.day);
 
   return (
-    <Screen>
-      <AccountPicker />
-      {error === null ? null : <ErrorNote message={error} />}
-      <SectionList
-        sections={days.map((day) => ({ day, data: [...day.trades] }))}
-        keyExtractor={(item) => item.id}
-        stickySectionHeadersEnabled={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              void load().finally(() => setRefreshing(false));
-            }}
+    <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <Stage title={t('tab.history')} sheet="surface" arc={false}>
+        <View style={styles.periods}>
+          <Segmented<Period>
+            ink
+            value={period}
+            onChange={setPeriod}
+            options={[
+              { value: '3M', label: t('history.period.3M') },
+              { value: '1Y', label: t('history.period.1Y') },
+              { value: 'ALL', label: t('history.period.ALL') },
+            ]}
           />
-        }
-        ListHeaderComponent={
-          <>
-            <View style={styles.periods}>
-              <Segmented<Period>
-                value={period}
-                onChange={setPeriod}
-                options={[
-                  { value: '3M', label: t('history.period.3M') },
-                  { value: '1Y', label: t('history.period.1Y') },
-                  { value: 'ALL', label: t('history.period.ALL') },
-                ]}
-              />
-            </View>
-            {performance === null || performance.trades.total === 0 ? null : (
-              <Summary input={performance} period={period} />
-            )}
-          </>
-        }
-        renderSectionHeader={({ section }) => (
-          <View style={styles.dayHead}>
-            <Text style={styles.dayLabel}>{dayLabel(section.day)}</Text>
-            <Text style={[styles.dayNet, { color: signColor(section.day.net) }]}>
-              {formatSigned(groupDigits(section.day.net))}
-            </Text>
+        </View>
+        {performance === null || performance.trades.total === 0 ? null : (
+          <Result input={performance} line={line} />
+        )}
+      </Stage>
+      <Screen flush>
+        <AccountPicker />
+        {error === null ? null : (
+          <View style={{ paddingHorizontal: theme.spacing(2) }}>
+            <ErrorNote message={error} />
           </View>
         )}
-        ListEmptyComponent={
-          trades === null ? (
-            <Empty message={t('common.loading')} />
-          ) : (
-            <Empty art="history" message={t('history.none')} hint={t('history.noneHint')} />
-          )
-        }
-        renderItem={({ item, index, section }) => {
-          const up = !item.netPnl.startsWith('-');
-          const px = (value: string) => showPrice(value, precisions[item.symbol]);
-          return (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: open === item.id }}
-              onPress={() => setOpen(open === item.id ? null : item.id)}
-              style={({ pressed }) => [
-                styles.row,
-                // A day's trades in one box, row under row, as positions are.
-                index === 0 ? styles.rowFirst : null,
-                index === section.data.length - 1 ? styles.rowLast : null,
-                open === item.id ? styles.rowOpen : null,
-                pressed ? { opacity: 0.8 } : null,
-              ]}
-            >
-              {/* The trade's result, at a glance, down its edge. */}
-              <View
-                style={[
-                  styles.edge,
-                  { backgroundColor: up ? theme.colors.profit : theme.colors.negative },
-                ]}
-              />
-              <View style={{ flex: 1 }}>
-                <View style={styles.top}>
-                  <View style={styles.title}>
-                    <InstrumentBadge code={item.symbol} size={26} />
-                    <Text style={styles.symbol}>{item.symbol}</Text>
-                    <SideTag
-                      side={item.side}
-                      label={`${t(item.side === 'BUY' ? 'common.BUY' : 'common.SELL')} ${item.volume}`}
-                    />
-                  </View>
-                  <Text
-                    style={[
-                      styles.net,
-                      { color: signColor(item.netPnl), writingDirection: NUMERIC_DIRECTION },
-                    ]}
-                  >
-                    {formatSigned(groupDigits(fixPrice(item.netPnl, 2)))}
-                  </Text>
-                </View>
-                <View style={styles.line}>
-                  <Text style={[styles.detail, { writingDirection: NUMERIC_DIRECTION }]}>
-                    {px(item.entryPrice)} → {px(item.exitPrice)}
-                  </Text>
-                  <Text style={[styles.reason, reasonStyle(item.closeReason)]}>
-                    {reasonWords(item.closeReason, t)}
-                  </Text>
-                  <View style={{ flex: 1 }} />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('share.open', { symbol: item.symbol })}
-                    hitSlop={8}
-                    onPress={() => setSharing(item)}
-                    style={({ pressed }) => [styles.share, pressed ? { opacity: 0.6 } : null]}
-                  >
-                    <Icon name="share" color={theme.colors.accent} size={16} />
-                  </Pressable>
-                </View>
-                <Text style={styles.when}>
-                  {t('history.held', { time: heldFor(item.entryTime, item.exitTime) })} ·{' '}
-                  {clockTime(item.exitTime)}
-                </Text>
-                {open === item.id ? (
-                  /* Where the net came from. Hiding the costs hides the
+        <SectionList
+          sections={days.map((day) => ({ day, data: [...day.trades] }))}
+          keyExtractor={(item) => item.id}
+          stickySectionHeadersEnabled={false}
+          contentContainerStyle={{ paddingBottom: dockSpace }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                void load().finally(() => setRefreshing(false));
+              }}
+            />
+          }
+          ListHeaderComponent={
+            performance === null || performance.trades.total === 0 ? null : (
+              <Facts input={performance} />
+            )
+          }
+          renderSectionHeader={({ section }) => (
+            <View style={styles.dayHead}>
+              <Text style={styles.dayLabel}>{dayLabel(section.day)}</Text>
+              <Text style={[styles.dayNet, { color: signColor(section.day.net) }]}>
+                {formatSigned(groupDigits(section.day.net))}
+              </Text>
+            </View>
+          )}
+          ListEmptyComponent={
+            trades === null ? (
+              <SkeletonRows label={t('common.loading')} />
+            ) : (
+              <Empty art="history" message={t('history.none')} hint={t('history.noneHint')} />
+            )
+          }
+          renderItem={({ item }) => {
+            const px = (value: string) => showPrice(value, precisions[item.symbol]);
+            return (
+              <View style={[styles.row, open === item.id ? styles.rowOpen : null]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: open === item.id }}
+                  onPress={() => setOpen(open === item.id ? null : item.id)}
+                  style={({ pressed }) => [
+                    styles.rowBody,
+                    open === item.id ? { alignItems: 'flex-start' } : null,
+                    pressed ? { opacity: 0.7 } : null,
+                  ]}
+                >
+                  <InstrumentBadge code={item.symbol} size={38} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <View style={styles.top}>
+                      <Text style={styles.symbol}>{item.symbol}</Text>
+                      <SideTag
+                        side={item.side}
+                        label={`${t(item.side === 'BUY' ? 'common.BUY' : 'common.SELL')} ${item.volume}`}
+                      />
+                      <View style={{ flex: 1 }} />
+                      <Text
+                        style={[
+                          styles.net,
+                          { color: signColor(item.netPnl), writingDirection: NUMERIC_DIRECTION },
+                        ]}
+                      >
+                        {formatSigned(groupDigits(fixPrice(item.netPnl, 2)))}
+                      </Text>
+                    </View>
+                    <View style={styles.line}>
+                      <Text
+                        style={[styles.detail, { writingDirection: NUMERIC_DIRECTION }]}
+                        numberOfLines={1}
+                      >
+                        {px(item.entryPrice)} → {px(item.exitPrice)}
+                      </Text>
+                      <View style={{ flex: 1 }} />
+                      <Text style={styles.when}>{clockTime(item.exitTime)}</Text>
+                    </View>
+                    {open === item.id ? (
+                      /* Where the net came from. Hiding the costs hides the
                      difference between a strategy that does not work and a
                      size that does not. */
-                  <View style={styles.more}>
-                    <Fact
-                      label={t('history.gross')}
-                      value={formatSigned(groupDigits(fixPrice(item.grossPnl, 2)))}
-                    />
-                    <Fact
-                      label={t('history.commission')}
-                      value={groupDigits(fixPrice(item.commission, 2))}
-                    />
-                    <Fact label={t('history.swap')} value={groupDigits(fixPrice(item.swap, 2))} />
-                    <Fact label={t('history.opened')} value={shortMoment(item.entryTime, true)} />
-                    <Fact label={t('history.closed')} value={shortMoment(item.exitTime, true)} />
+                      <View style={styles.more}>
+                        <View style={styles.moreHead}>
+                          <Text style={[styles.reason, reasonStyle(item.closeReason)]}>
+                            {reasonWords(item.closeReason, t)}
+                          </Text>
+                          <Text style={styles.when}>
+                            {t('history.held', { time: heldFor(item.entryTime, item.exitTime) })}
+                          </Text>
+                        </View>
+                        <Fact
+                          label={t('history.gross')}
+                          value={formatSigned(groupDigits(fixPrice(item.grossPnl, 2)))}
+                        />
+                        <Fact
+                          label={t('history.commission')}
+                          value={groupDigits(fixPrice(item.commission, 2))}
+                        />
+                        <Fact
+                          label={t('history.swap')}
+                          value={groupDigits(fixPrice(item.swap, 2))}
+                        />
+                        <Fact
+                          label={t('history.opened')}
+                          value={shortMoment(item.entryTime, true)}
+                        />
+                        <Fact
+                          label={t('history.closed')}
+                          value={shortMoment(item.exitTime, true)}
+                        />
+                      </View>
+                    ) : null}
                   </View>
-                ) : null}
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('share.open', { symbol: item.symbol })}
+                  hitSlop={8}
+                  onPress={() => setSharing(item)}
+                  style={({ pressed }) => [styles.share, pressed ? { opacity: 0.6 } : null]}
+                >
+                  <Icon name="share" color={theme.colors.accent} size={16} />
+                </Pressable>
               </View>
-            </Pressable>
-          );
-        }}
-      />
-      {sharing === null ? null : (
-        <ShareTradeSheet
-          trade={sharing}
-          leverage={account?.leverage ?? null}
-          onClose={() => setSharing(null)}
+            );
+          }}
         />
-      )}
-    </Screen>
+        {sharing === null ? null : (
+          <ShareTradeSheet
+            trade={sharing}
+            leverage={account?.leverage ?? null}
+            onClose={() => setSharing(null)}
+          />
+        )}
+      </Screen>
+    </View>
   );
 }
 
@@ -277,60 +325,78 @@ function reasonWords(reason: string, t: Translate): string {
   return key in MESSAGES.en ? t(key as MessageKey) : reason;
 }
 
-/** The period's result, as the server counts it: the figure first, then how it was made. */
-function Summary({
+/**
+ * The period's result on the stage, as the server counts it: the sum, the
+ * line it drew, and the share of trades that won on the mark's ring.
+ */
+function Result({
   input,
-  period,
+  line,
 }: {
   input: PerformanceSummaryInput;
-  period: Period;
+  line: readonly number[] | null;
 }): React.ReactElement {
   const t = useT();
-  const { notes } = performanceSummary(input, t);
+  const { width } = useWindowDimensions();
   const won = input.trades.buys.profitable + input.trades.sells.profitable;
   const lost = input.trades.buys.losing + input.trades.sells.losing;
   const rate = winRate(won, lost);
+  const ink = (value: string) =>
+    !/[1-9]/.test(value)
+      ? theme.colors.inkText
+      : value.startsWith('-')
+        ? theme.colors.inkDown
+        : theme.colors.inkUp;
+  return (
+    <>
+      <View style={styles.result}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.stageLabel}>{t('perf.net')}</Text>
+          <Text
+            style={[styles.hero, { color: ink(input.netPnl), writingDirection: NUMERIC_DIRECTION }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
+            {formatSigned(groupDigits(fixPrice(input.netPnl, 2)))}
+          </Text>
+          <Text style={styles.stageLabel}>
+            {input.returnPercent === null ? null : (
+              <Text style={[styles.stageStrong, { color: ink(input.returnPercent) }]}>
+                {formatSigned(input.returnPercent)}%{'   '}
+              </Text>
+            )}
+            {t('history.wonLost', { won, lost })}
+          </Text>
+        </View>
+        {rate === null ? null : (
+          <Ring size={84} stroke={8} share={won / (won + lost)} colour={theme.colors.inkUp}>
+            <Text style={styles.rate}>{rate}%</Text>
+            <Text style={styles.stageLabel}>{t('history.won')}</Text>
+          </Ring>
+        )}
+      </View>
+      {line === null || line.length < 3 ? null : (
+        <View style={{ marginTop: theme.spacing(1.5) }}>
+          <Curve
+            points={line}
+            width={width - theme.spacing(4)}
+            height={56}
+            colour={ink(input.netPnl)}
+          />
+        </View>
+      )}
+    </>
+  );
+}
+
+/** How the result was made, four figures across, and what the server left out and why. */
+function Facts({ input }: { input: PerformanceSummaryInput }): React.ReactElement {
+  const t = useT();
+  const { notes } = performanceSummary(input, t);
   const signed = (value: string | null) =>
     value === null ? '—' : formatSigned(groupDigits(fixPrice(value, 2)));
   return (
-    <View style={styles.summary}>
-      <Text style={styles.summaryTitle}>
-        {t('perf.net')} · {t(`history.period.${period}`)}
-      </Text>
-      <View style={styles.heroLine}>
-        <Text
-          style={[
-            styles.hero,
-            { color: signColor(input.netPnl), writingDirection: NUMERIC_DIRECTION },
-          ]}
-        >
-          {signed(input.netPnl)}
-        </Text>
-        {input.returnPercent === null ? null : (
-          <Text
-            style={[
-              styles.returnPill,
-              {
-                color: signColor(input.returnPercent),
-                backgroundColor: input.returnPercent.startsWith('-')
-                  ? theme.colors.sellTint
-                  : theme.colors.profitTint,
-              },
-            ]}
-          >
-            {formatSigned(input.returnPercent)}%
-          </Text>
-        )}
-      </View>
-      {rate === null ? null : (
-        <>
-          <View style={styles.rateBar}>
-            <View style={[styles.rateWon, { flex: won }]} />
-            <View style={[styles.rateLost, { flex: lost }]} />
-          </View>
-          <Text style={styles.rateText}>{t('history.winRate', { rate, won, lost })}</Text>
-        </>
-      )}
+    <View style={styles.facts}>
       <View style={styles.stats}>
         <Stat label={t('perf.trades')} value={String(input.trades.total)} />
         <Stat label={t('perf.profitFactor')} value={input.profitFactor ?? '—'} />
@@ -342,7 +408,7 @@ function Summary({
         />
       </View>
       {notes.map((note) => (
-        <Text key={note} style={styles.when}>
+        <Text key={note} style={styles.note}>
           {note}
         </Text>
       ))}
@@ -361,9 +427,6 @@ function Stat({
 }): React.ReactElement {
   return (
     <View style={styles.stat}>
-      <Text style={styles.statLabel} numberOfLines={1}>
-        {label}
-      </Text>
       <Text
         style={[
           styles.statValue,
@@ -377,79 +440,95 @@ function Stat({
       >
         {value}
       </Text>
+      <Text style={styles.statLabel} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
-  periods: { marginBottom: theme.spacing(1.25) },
-  heroLine: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1), marginTop: 2 },
-  hero: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.display },
-  returnPill: {
-    fontFamily: theme.font.monoBold,
-    fontSize: theme.type.small,
-    borderRadius: theme.radius.xs,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    overflow: 'hidden',
-  },
-  rateBar: {
+  periods: { marginTop: theme.spacing(1) },
+  result: {
     flexDirection: 'row',
-    height: 6,
-    borderRadius: 3,
-    overflow: 'hidden',
-    gap: 2,
-    marginTop: theme.spacing(1.5),
+    alignItems: 'center',
+    gap: theme.spacing(1.5),
+    marginTop: theme.spacing(2),
   },
-  rateWon: { backgroundColor: theme.colors.profit },
-  rateLost: { backgroundColor: theme.colors.negative },
-  rateText: {
+  stageLabel: {
     fontFamily: theme.font.medium,
-    color: theme.colors.textMuted,
+    color: theme.colors.inkMuted,
     fontSize: theme.type.label,
-    marginTop: 6,
   },
-  // Two by two: four tiles across left each label three letters wide in Inter.
-  stats: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing(0.75),
-    marginTop: theme.spacing(1.5),
+  stageStrong: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.small + 1 },
+  hero: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.hero, lineHeight: 48 },
+  rate: {
+    fontFamily: theme.font.monoHeavy,
+    color: theme.colors.inkText,
+    fontSize: theme.type.title,
   },
-  stat: {
-    ...sunken(),
-    flexBasis: '47%',
-    flexGrow: 1,
-    paddingVertical: theme.spacing(1),
-    paddingHorizontal: theme.spacing(1.25),
+  facts: {
+    paddingHorizontal: theme.spacing(2),
+    paddingBottom: theme.spacing(1),
   },
+  stats: { flexDirection: 'row', gap: theme.spacing(1) },
+  stat: { flex: 1, minWidth: 0 },
+  statValue: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.title },
   statLabel: {
-    fontFamily: theme.font.medium,
+    fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
     fontSize: theme.type.caption,
+    marginTop: 1,
   },
-  statValue: { fontFamily: theme.font.monoBold, fontSize: theme.type.body, marginTop: 2 },
+  note: {
+    fontFamily: theme.font.regular,
+    color: theme.colors.textFaint,
+    fontSize: theme.type.label,
+    marginTop: theme.spacing(1),
+  },
+  // A band across the list, so a day is found while scrolling fast.
   dayHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'baseline',
-    paddingHorizontal: 4,
-    marginTop: theme.spacing(1),
-    marginBottom: theme.spacing(0.75),
+    alignItems: 'center',
+    paddingHorizontal: theme.spacing(2),
+    minHeight: theme.control.sm,
+    backgroundColor: theme.colors.background,
   },
   dayLabel: {
     fontFamily: theme.font.bold,
     color: theme.colors.textMuted,
-    fontSize: theme.type.label,
-    letterSpacing: 0.4,
+    fontSize: theme.type.small,
   },
-  dayNet: { fontFamily: theme.font.monoBold, fontSize: theme.type.label },
-  edge: { width: 3, alignSelf: 'stretch', borderRadius: 2, marginRight: theme.spacing(1.25) },
-  line: {
+  dayNet: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.small + 1 },
+  row: {
+    ...listRow(),
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing(1),
-    marginTop: theme.spacing(0.75),
+    gap: theme.spacing(1.5),
+    paddingVertical: theme.spacing(1.5),
+  },
+  rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1.5) },
+  rowOpen: { backgroundColor: theme.colors.surfaceRaised, alignItems: 'flex-start' },
+  top: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(0.75) },
+  symbol: {
+    fontFamily: theme.font.bold,
+    color: theme.colors.text,
+    fontSize: theme.type.body + 1,
+    letterSpacing: -0.2,
+  },
+  net: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.title },
+  line: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1), marginTop: 3 },
+  detail: {
+    flexShrink: 1,
+    fontFamily: theme.font.mono,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.small + 1,
+  },
+  when: {
+    fontFamily: theme.font.mono,
+    color: theme.colors.textFaint,
+    fontSize: theme.type.label,
   },
   share: {
     width: theme.control.xs,
@@ -461,61 +540,28 @@ const styles = themedStyles(() => ({
   },
   reason: {
     fontFamily: theme.font.semibold,
-    fontSize: theme.type.caption,
+    fontSize: theme.type.label,
     borderRadius: theme.radius.xs,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
     overflow: 'hidden',
   },
-  more: {
-    marginTop: theme.spacing(1),
-    paddingTop: theme.spacing(1),
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: theme.colors.border,
-    gap: 6,
+  more: { marginTop: theme.spacing(1.25), gap: 7 },
+  moreHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
   },
   fact: { flexDirection: 'row', justifyContent: 'space-between' },
   factLabel: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
-    fontSize: theme.type.label,
-  },
-  factValue: { fontFamily: theme.font.mono, color: theme.colors.text, fontSize: theme.type.label },
-  summary: {
-    ...box(),
-    padding: theme.spacing(1.5),
-    marginBottom: theme.spacing(1.5),
-    gap: theme.spacing(0.5),
-  },
-  summaryTitle: {
-    fontFamily: theme.font.semibold,
-    color: theme.colors.text,
-    fontSize: theme.type.body,
-  },
-  summaryValue: { fontFamily: theme.font.mono, fontSize: theme.type.body },
-  row: { ...listRow(), flexDirection: 'row', padding: theme.spacing(1.5) },
-  rowFirst: listRowFirst(),
-  rowLast: listRowLast(),
-  rowOpen: { backgroundColor: theme.colors.surfaceRaised },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(0.75), flex: 1 },
-  symbol: { fontFamily: theme.font.heavy, color: theme.colors.text, fontSize: theme.type.body },
-  net: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.title },
-  detail: {
-    fontFamily: theme.font.mono,
-    color: theme.colors.textMuted,
     fontSize: theme.type.small,
   },
-  costs: {
-    fontFamily: theme.font.mono,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.caption,
-    marginTop: theme.spacing(0.25),
-  },
-  when: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.caption,
-    marginTop: theme.spacing(0.5),
+  factValue: {
+    fontFamily: theme.font.monoBold,
+    color: theme.colors.text,
+    fontSize: theme.type.small + 1,
   },
 }));

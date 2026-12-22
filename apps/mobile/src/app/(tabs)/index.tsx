@@ -2,17 +2,17 @@ import { box, boxTitle } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { AccountTypeBadge } from '../../components/account-type';
-import { HERO_INK, HeroBadge, HeroCard } from '../../components/hero-card';
-import { Entrance } from '../../components/motion';
+import { AccountStage } from '../../components/account-stage';
+import { useDockSpace } from '../../components/dock';
+import { Stage } from '../../components/stage';
 import { PnlText } from '../../components/pnl-text';
-import { Empty, ErrorNote, Screen } from '../../components/ui';
+import { Empty, ErrorNote, Screen, SkeletonRows } from '../../components/ui';
 import { useAccounts } from '../../lib/accounts';
 import { NUMERIC_DIRECTION } from '../../lib/direction';
 import { groupDigits, shortDay, shortMoment } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { useLiveBook } from '../../lib/live';
 import { applyAccount } from '../../lib/live-book';
-import { marginGauge, type MarginZone } from '../../lib/margin-gauge';
 import { MESSAGES, type MessageKey, type Translate } from '../../lib/messages';
 import { useSession } from '../../lib/session';
 import { formatSigned, signColor, theme, themedStyles } from '../../lib/theme';
@@ -90,6 +90,7 @@ export default function AccountScreen(): React.ReactElement {
   const [refreshing, setRefreshing] = useState(false);
 
   const id = selected?.id ?? null;
+  const dockSpace = useDockSpace();
 
   const load = useCallback(async () => {
     try {
@@ -126,105 +127,65 @@ export default function AccountScreen(): React.ReactElement {
   const currency = account?.currency ?? '';
 
   return (
-    <Screen>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            tintColor={theme.colors.textMuted}
-            onRefresh={() => {
-              setRefreshing(true);
-              void load().finally(() => setRefreshing(false));
-            }}
-          />
+    <View style={{ flex: 1 }}>
+      <Stage
+        title={t('screen.account')}
+        back
+        arc={false}
+        // The account screen is the account: its kind, and the state it is in.
+        right={
+          account === undefined ? null : (
+            <View style={styles.badges}>
+              {account.status === 'ACTIVE' ? null : (
+                <Text style={styles.status}>{statusWords(account.status, t)}</Text>
+              )}
+              <AccountTypeBadge type={account.type} onInk />
+            </View>
+          )
         }
       >
-        {error === null ? null : <ErrorNote message={error} />}
-        {accounts === null ? (
-          <Empty message={t('common.loading')} />
-        ) : account === undefined ? (
-          <Empty message={t('account.none')} />
-        ) : (
-          <>
-            <Entrance>
-              <HeroCard>
-                <View style={styles.heroHead}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.heroNumber}>#{account.number}</Text>
-                    <Text style={styles.heroSub}>
-                      {account.currency} · 1:{account.leverage}
-                    </Text>
-                  </View>
-                  <View style={styles.heroBadges}>
-                    <HeroBadge
-                      live={account.type === 'LIVE'}
-                      label={t(account.type === 'LIVE' ? 'account.type.LIVE' : 'account.type.DEMO')}
-                    />
-                    <StatusPill status={account.status} t={t} />
-                  </View>
-                </View>
-                <Text style={styles.heroLabel}>{t('account.equity')}</Text>
-                <Text style={styles.equity} numberOfLines={1} adjustsFontSizeToFit>
-                  {figures === undefined ? '—' : groupDigits(figures.equity)}
-                  <Text style={styles.equityCurrency}> {currency}</Text>
-                </Text>
-                <View style={styles.split}>
-                  <View style={styles.splitCell}>
-                    <Text style={styles.heroLabel}>{t('account.balance')}</Text>
-                    <Text style={styles.value}>
-                      {groupDigits(figures?.balance ?? account.balance)}
-                    </Text>
-                  </View>
-                  <View style={styles.splitCell}>
-                    <Text style={styles.heroLabel}>{t('account.floating')}</Text>
-                    <PnlText
-                      value={figures?.floatingPnl ?? null}
-                      style={[styles.value, { marginLeft: -4 }]}
-                      tones={{ up: HERO_INK.up, down: HERO_INK.down, flat: HERO_INK.text }}
-                    />
-                  </View>
-                </View>
-                <Text style={styles.kindNote}>
-                  {t(account.type === 'LIVE' ? 'account.liveNote' : 'account.demoNote')}
-                </Text>
-              </HeroCard>
-            </Entrance>
+        <AccountStage
+          figures={figures}
+          balance={account?.balance}
+          currency={currency}
+          levels={
+            settings === null
+              ? null
+              : { call: settings.marginCallLevelPercent, stopOut: settings.stopOutLevelPercent }
+          }
+        />
+      </Stage>
+      <Screen>
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: dockSpace }}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              tintColor={theme.colors.textMuted}
+              onRefresh={() => {
+                setRefreshing(true);
+                void load().finally(() => setRefreshing(false));
+              }}
+            />
+          }
+        >
+          {error === null ? null : <ErrorNote message={error} />}
+          {accounts === null ? (
+            <SkeletonRows label={t('common.loading')} />
+          ) : account === undefined ? (
+            <Empty message={t('account.none')} />
+          ) : (
+            <>
+              <Text style={styles.kindNote}>
+                {t(account.type === 'LIVE' ? 'account.liveNote' : 'account.demoNote')}
+              </Text>
 
-            <Entrance delay={80}>
-              <Section title={t('account.marginTitle')}>
-                <Row label={t('account.margin')} value={figures?.usedMargin} />
-                <Row label={t('account.freeMargin')} value={figures?.freeMargin} />
-                <Row
-                  label={t('account.marginLevel')}
-                  value={
-                    figures === undefined
-                      ? undefined
-                      : figures.marginLevel === null
-                        ? t('account.noMarginInUse')
-                        : `${figures.marginLevel}%`
-                  }
-                  plain={figures?.marginLevel === null}
-                />
-                {settings === null ? null : (
-                  <Gauge
-                    level={figures?.marginLevel ?? null}
-                    call={settings.marginCallLevelPercent}
-                    stopOut={settings.stopOutLevelPercent}
-                    t={t}
-                  />
-                )}
-              </Section>
-            </Entrance>
-
-            <Entrance delay={140}>
               <Section title={t('account.performance')}>
                 <Row label={t('account.realizedToday')} value={figures?.realizedPnlToday} signed />
                 <Row label={t('account.realizedTotal')} value={figures?.realizedPnlTotal} signed />
               </Section>
-            </Entrance>
 
-            <Entrance delay={200}>
               <Section title={t('account.details')}>
                 <Row label={t('account.number')} value={account.number} plain />
                 <Row
@@ -236,6 +197,18 @@ export default function AccountScreen(): React.ReactElement {
                 <Row label={t('account.currency')} value={account.currency} plain />
                 <Row label={t('account.leverage')} value={`1:${account.leverage}`} plain />
                 <Row label={t('account.opened')} value={shortDay(account.createdAt)} plain />
+                {/* In full here: the ring on the stage has room for the whole part. */}
+                <Row
+                  label={t('account.marginLevel')}
+                  value={
+                    figures === undefined
+                      ? undefined
+                      : figures.marginLevel === null
+                        ? t('account.noMarginInUse')
+                        : `${figures.marginLevel}%`
+                  }
+                  plain
+                />
                 {settings === null ? null : (
                   <>
                     <Row
@@ -265,9 +238,7 @@ export default function AccountScreen(): React.ReactElement {
                   </>
                 )}
               </Section>
-            </Entrance>
 
-            <Entrance delay={260}>
               <Section title={t('account.activity')}>
                 {ledger === null ? (
                   <Text style={styles.muted}>{t('common.loading')}</Text>
@@ -295,10 +266,8 @@ export default function AccountScreen(): React.ReactElement {
                   ))
                 )}
               </Section>
-            </Entrance>
 
-            {chosen.length > 1 ? (
-              <Entrance delay={320}>
+              {chosen.length > 1 ? (
                 <Section title={t('more.accounts')}>
                   {chosen.map((other, index) => {
                     const active = other.id === account.id;
@@ -326,12 +295,12 @@ export default function AccountScreen(): React.ReactElement {
                     );
                   })}
                 </Section>
-              </Entrance>
-            ) : null}
-          </>
-        )}
-      </ScrollView>
-    </Screen>
+              ) : null}
+            </>
+          )}
+        </ScrollView>
+      </Screen>
+    </View>
   );
 }
 
@@ -384,71 +353,6 @@ function Row({
   );
 }
 
-/** The account's state on the hero: glass, and red-lettered only when it is not active. */
-function StatusPill({ status, t }: { status: string; t: Translate }): React.ReactElement {
-  const ok = status === 'ACTIVE';
-  return (
-    <View style={styles.status}>
-      <Text style={[styles.statusText, { color: ok ? HERO_INK.text : HERO_INK.down }]}>
-        {statusWords(status, t)}
-      </Text>
-    </View>
-  );
-}
-
-const ZONE_COLOR: Record<MarginZone, () => string> = {
-  none: () => theme.colors.textFaint,
-  safe: () => theme.colors.positive,
-  call: () => theme.colors.warning,
-  stopOut: () => theme.colors.negative,
-};
-
-function Gauge({
-  level,
-  call,
-  stopOut,
-  t,
-}: {
-  level: string | null;
-  call: string;
-  stopOut: string;
-  t: Translate;
-}): React.ReactElement {
-  const gauge = marginGauge(level, call, stopOut);
-  return (
-    <View style={styles.gauge}>
-      <View style={styles.track}>
-        <View
-          style={[
-            styles.fill,
-            { width: `${gauge.fill * 100}%`, backgroundColor: ZONE_COLOR[gauge.zone]() },
-          ]}
-        />
-        <View
-          style={[
-            styles.mark,
-            { left: `${gauge.stopOutAt * 100}%`, backgroundColor: theme.colors.negative },
-          ]}
-        />
-        <View
-          style={[
-            styles.mark,
-            { left: `${gauge.callAt * 100}%`, backgroundColor: theme.colors.warning },
-          ]}
-        />
-      </View>
-      <View style={styles.legend}>
-        <Text style={[styles.legendText, { color: theme.colors.negative }]}>
-          {t('account.stopOutAt', { level: stopOut })}
-        </Text>
-        <Text style={[styles.legendText, { color: theme.colors.warning }]}>
-          {t('account.marginCallAt', { level: call })}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
 function statusWords(status: string, t: Translate): string {
   const key = `account.status.${status}`;
   return key in MESSAGES.en ? t(key as MessageKey) : status;
@@ -460,82 +364,27 @@ function ledgerWords(type: string, t: Translate): string {
 }
 
 const styles = themedStyles(() => ({
-  content: { padding: theme.spacing(2), paddingBottom: theme.spacing(5) },
-  heroHead: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: theme.spacing(2) },
-  heroBadges: { alignItems: 'flex-end', gap: 6 },
-  heroNumber: {
-    fontFamily: theme.font.monoHeavy,
-    color: HERO_INK.text,
-    fontSize: theme.type.heading,
-    letterSpacing: 0.3,
-  },
-  heroSub: {
-    fontFamily: theme.font.medium,
-    color: HERO_INK.muted,
-    fontSize: theme.type.small,
-    marginTop: 2,
-  },
-  heroLabel: {
-    fontFamily: theme.font.medium,
-    color: HERO_INK.muted,
-    fontSize: theme.type.label,
-  },
-  label: {
-    fontFamily: theme.font.medium,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
-  },
-  equity: {
-    fontFamily: theme.font.monoHeavy,
-    color: HERO_INK.text,
-    fontSize: 38,
-    marginTop: 2,
-    writingDirection: NUMERIC_DIRECTION,
-  },
-  equityCurrency: {
+  badges: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
+  status: {
     fontFamily: theme.font.semibold,
-    color: HERO_INK.muted,
-    fontSize: theme.type.body,
-  },
-  split: {
-    flexDirection: 'row',
-    marginTop: theme.spacing(1.5),
-    paddingTop: theme.spacing(1.5),
-    borderTopWidth: 1,
-    borderTopColor: HERO_INK.rule,
-  },
-  splitCell: { flex: 1, gap: 2 },
-  value: {
-    fontFamily: theme.font.monoBold,
-    color: HERO_INK.text,
-    fontSize: theme.type.title,
-    writingDirection: NUMERIC_DIRECTION,
-    alignSelf: 'flex-start',
+    color: theme.colors.inkDown,
+    fontSize: theme.type.small,
   },
   kindNote: {
     fontFamily: theme.font.regular,
-    color: HERO_INK.muted,
-    fontSize: theme.type.label,
-    marginTop: theme.spacing(1.5),
+    color: theme.colors.textMuted,
+    fontSize: theme.type.small,
+    marginHorizontal: theme.spacing(0.5),
+    marginBottom: theme.spacing(1.5),
   },
-  status: {
-    borderRadius: theme.radius.pill,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    backgroundColor: HERO_INK.wash,
-  },
-  statusText: { fontFamily: theme.font.semibold, fontSize: theme.type.caption },
   section: {
     ...box(),
     paddingHorizontal: theme.spacing(2),
-    paddingVertical: theme.spacing(1.5),
+    paddingTop: theme.spacing(1.75),
+    paddingBottom: theme.spacing(1),
     marginBottom: theme.spacing(1.5),
   },
-  sectionTitle: {
-    ...boxTitle(),
-    marginBottom: theme.spacing(0.5),
-  },
-
+  sectionTitle: { ...boxTitle(), marginBottom: theme.spacing(0.5) },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -546,27 +395,16 @@ const styles = themedStyles(() => ({
   rowLabel: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
-    fontSize: theme.type.small,
+    fontSize: theme.type.small + 1,
   },
   rowValue: {
-    fontFamily: theme.font.mono,
+    fontFamily: theme.font.monoBold,
     color: theme.colors.text,
-    fontSize: theme.type.small + 1,
+    fontSize: theme.type.body,
     flexShrink: 1,
     textAlign: 'right',
   },
-  rowWords: { fontFamily: theme.font.semibold, fontSize: theme.type.small },
-  gauge: { marginTop: theme.spacing(1), marginBottom: theme.spacing(0.5) },
-  track: {
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: theme.colors.surfaceRaised,
-    overflow: 'hidden',
-  },
-  fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 4 },
-  mark: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1 },
-  legend: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
-  legendText: { fontFamily: theme.font.medium, fontSize: theme.type.caption },
+  rowWords: { fontFamily: theme.font.semibold, fontSize: theme.type.small + 1 },
   muted: {
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
@@ -576,14 +414,14 @@ const styles = themedStyles(() => ({
   entry: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 11,
     gap: theme.spacing(1.5),
   },
   entryRule: { borderTopWidth: 1, borderTopColor: theme.colors.border },
   entryType: {
     fontFamily: theme.font.semibold,
     color: theme.colors.text,
-    fontSize: theme.type.small,
+    fontSize: theme.type.small + 1,
   },
   entryWhen: {
     fontFamily: theme.font.regular,
@@ -591,29 +429,29 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.caption,
     marginTop: 2,
   },
-  entryAmount: { fontFamily: theme.font.monoBold, fontSize: theme.type.small + 1 },
+  entryAmount: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.body },
   other: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 11,
+    minHeight: theme.control.lg,
     gap: theme.spacing(1.25),
   },
   otherNumber: {
     flex: 1,
     fontFamily: theme.font.medium,
     color: theme.colors.textMuted,
-    fontSize: theme.type.small,
+    fontSize: theme.type.small + 1,
   },
   otherActive: { fontFamily: theme.font.bold, color: theme.colors.text },
   otherBalance: {
     fontFamily: theme.font.mono,
     color: theme.colors.textMuted,
-    fontSize: theme.type.label,
+    fontSize: theme.type.small,
   },
   radio: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: theme.radius.pill,
     borderWidth: 2,
     borderColor: theme.colors.borderStrong,
   },

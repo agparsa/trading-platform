@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Easing,
   Platform,
@@ -9,36 +8,44 @@ import {
   Text,
   TextInput,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
 import { EmptyArtwork, type EmptyArt } from './empty-art';
 import { InstrumentArt } from './instrument-art';
 import { Icon, type IconName } from './icons';
-import { useLocale } from '../lib/i18n';
-import { NUMERIC_DIRECTION } from '../lib/direction';
-import { moved, theme, themedStyles, withAlpha } from '../lib/theme';
-import { useReducedMotion } from '../lib/use-reduced-motion';
 import { PnlText } from './pnl-text';
-import { splitPips } from '../lib/price';
+import { PressLight, usePress } from './press';
+import { RingLoader } from './ring';
+import { NUMERIC_DIRECTION } from '../lib/direction';
 import { groupDigits } from '../lib/format';
-import { box, boxTitle, field, fieldLabel, glow, raised, sunken } from '../lib/surfaces';
+import { splitPips } from '../lib/price';
+import { box, boxTitle, field, fieldLabel, raised, sunken } from '../lib/surfaces';
+import { theme, themedStyles, withAlpha } from '../lib/theme';
+import { useReducedMotion } from '../lib/use-reduced-motion';
 
 const NATIVE = Platform.OS !== 'web';
 
 /**
- * The pieces every screen is built from.
+ * The pieces every screen is built from (docs/uiux.md §4l).
  *
- * The web terminal's look, on a phone: white cards on the grey desk by day,
- * ink-blue panels at night, hairline edges, prices in tabular figures, buy
- * green and sell red, one blue signal. Filled controls have depth — a light
- * along the top, a glow in their own colour, a press that gives and springs
- * back, and a sheen that runs across as the thumb lands — the web's
- * `.tp-btn`. Twenty screens share it, which is when a kit earns its keep.
+ * Controls are flat and full of their own colour; what gives them life is the
+ * press — a little give, and light spreading from the thumb (`press.tsx`).
+ * Prices are in tabular figures, buy is green and sell red, and one blue
+ * signal says what can be pressed. Twenty screens share this, which is when a
+ * kit earns its keep.
  */
 
-export function Screen({ children }: { children: React.ReactNode }): React.ReactElement {
-  return <View style={styles.screen}>{children}</View>;
+export function Screen({
+  children,
+  flush = false,
+}: {
+  children: React.ReactNode;
+  /** For a list that is the sheet itself: white by day, edge to edge. */
+  flush?: boolean;
+}): React.ReactElement {
+  return <View style={[styles.screen, flush ? styles.screenFlush : null]}>{children}</View>;
 }
 
 export function Card({
@@ -88,220 +95,6 @@ export function InstrumentBadge({
 }
 
 /**
- * One side of the book as a tile: SELL at the bid, BUY at the ask, tinted in
- * the side's colour, the price in tabular figures. Pressing it opens that
- * side's ticket — it never sends an order by itself.
- */
-export function PriceTile({
-  side,
-  label,
-  price,
-  onPress,
-  accessibilityLabel,
-  compact = false,
-  armed = false,
-  busy = false,
-  precision,
-}: {
-  /** The instrument's decimals: the price is padded to them and its pips drawn large. */
-  precision?: number | undefined;
-  side: 'BUY' | 'SELL';
-  label: string;
-  price: string | null;
-  /** Kept for callers that colour by the last move; the tile now works it out. */
-  tone?: string;
-  onPress: () => void;
-  accessibilityLabel: string;
-  compact?: boolean;
-  /** One-tap is on: a press sends the order, so the tile says so. */
-  armed?: boolean;
-  /** An order from this tile is on its way; the tile waits. */
-  busy?: boolean;
-}): React.ReactElement {
-  const buy = side === 'BUY';
-  const still = useReducedMotion();
-  const previous = useRef(price);
-  const wash = useRef(new Animated.Value(0)).current;
-  const [direction, setDirection] = useState<'up' | 'down' | null>(null);
-
-  // Each new price: the digits take the colour of the move, and the tile
-  // washes in it for a moment — the figure itself is never animated, only lit.
-  useEffect(() => {
-    const move = moved(previous.current, price);
-    previous.current = price;
-    if (move === null) return;
-    setDirection(move);
-    if (still) return;
-    wash.setValue(1);
-    Animated.timing(wash, { toValue: 0, duration: 600, useNativeDriver: false }).start();
-  }, [price, still, wash]);
-
-  const flash = wash.interpolate({
-    inputRange: [0, 1],
-    outputRange: [
-      'rgba(0,0,0,0)',
-      direction === 'down' ? 'rgba(234,57,67,0.24)' : 'rgba(22,199,132,0.24)',
-    ],
-  });
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ busy, disabled: busy }}
-      disabled={busy}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.tile,
-        compact ? styles.tileCompact : null,
-        {
-          backgroundColor: buy ? theme.colors.buyTint : theme.colors.sellTint,
-          borderColor: armed
-            ? theme.colors.warning
-            : buy
-              ? 'rgba(22,199,132,0.35)'
-              : 'rgba(234,57,67,0.35)',
-          opacity: busy ? 0.55 : pressed ? 0.75 : 1,
-          transform: [{ scale: pressed ? 0.97 : 1 }],
-        },
-      ]}
-    >
-      <Animated.View
-        pointerEvents="none"
-        style={[StyleSheet.absoluteFill, { backgroundColor: flash, borderRadius: theme.radius.md }]}
-      />
-      <Text
-        style={[styles.tileLabel, { color: buy ? theme.colors.positive : theme.colors.negative }]}
-      >
-        {armed ? `⚡ ${label}` : label}
-      </Text>
-      {busy ? (
-        <ActivityIndicator color={theme.colors.text} size="small" />
-      ) : (
-        <Text
-          style={[
-            styles.tilePrice,
-            compact ? styles.tilePriceCompact : null,
-            {
-              color:
-                direction === 'up'
-                  ? theme.colors.positive
-                  : direction === 'down'
-                    ? theme.colors.negative
-                    : theme.colors.text,
-              writingDirection: NUMERIC_DIRECTION,
-            },
-          ]}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-        >
-          {price === null ? (
-            '—'
-          ) : (
-            <PipDigits price={price} precision={precision} compact={compact} />
-          )}
-        </Text>
-      )}
-    </Pressable>
-  );
-}
-
-/**
- * SELL or BUY as the web's ticket draws them: solid in the side's colour with
- * a light along the top, a glow beneath and the price set large, pips
- * largest; or, when it is the side not chosen, a wash of the colour with an
- * edge. One-tap arms it with an amber edge and a ⚡. It gives under the thumb
- * and a sheen runs across it — never before the press is a press.
- */
-export function TradeButton({
-  side,
-  label,
-  price,
-  precision,
-  onPress,
-  accessibilityLabel,
-  selected = true,
-  armed = false,
-  busy = false,
-  priceFirst = false,
-  compact = false,
-}: {
-  side: 'BUY' | 'SELL';
-  label: string;
-  price: string | null;
-  precision?: number | undefined;
-  onPress: () => void;
-  accessibilityLabel: string;
-  /** False for the side not chosen: washed instead of filled. */
-  selected?: boolean;
-  armed?: boolean;
-  busy?: boolean;
-  /** The price above the side's name, as the chart's order bar has it. */
-  priceFirst?: boolean;
-  compact?: boolean;
-}): React.ReactElement {
-  const buy = side === 'BUY';
-  const colour = buy ? theme.colors.positive : theme.colors.negative;
-  const ink = selected ? theme.colors.onSide : colour;
-  const press = usePress(selected && !busy);
-  const name = (
-    <Text style={[styles.tradeLabel, { color: ink }]} numberOfLines={1}>
-      {armed ? `⚡ ${label}` : label}
-    </Text>
-  );
-  const figure = busy ? (
-    <ActivityIndicator color={ink} size="small" />
-  ) : (
-    <Text
-      style={[
-        styles.tradePrice,
-        { color: selected ? theme.colors.onSide : theme.colors.text },
-        { writingDirection: NUMERIC_DIRECTION },
-      ]}
-      numberOfLines={1}
-      adjustsFontSizeToFit
-    >
-      {price === null ? '—' : <PipDigits price={price} precision={precision} compact={compact} />}
-    </Text>
-  );
-  return (
-    <Animated.View
-      style={[
-        styles.tradeOuter,
-        selected ? glow(colour, 0.8) : null,
-        { transform: [{ scale: press.scale }] },
-      ]}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-        accessibilityState={{ busy, disabled: busy, selected }}
-        disabled={busy}
-        onPress={onPress}
-        onPressIn={press.onPressIn}
-        onPressOut={press.onPressOut}
-        onLayout={press.onLayout}
-        style={[
-          styles.trade,
-          compact ? styles.tradeCompact : null,
-          selected ? styles.buttonFoot : null,
-          {
-            backgroundColor: selected ? colour : buy ? theme.colors.buyTint : theme.colors.sellTint,
-            borderColor: armed ? theme.colors.warning : withAlpha(colour, selected ? 0 : 0.45),
-            opacity: busy ? 0.65 : 1,
-          },
-        ]}
-      >
-        {selected ? <Gloss /> : null}
-        {selected ? <Sheen sweep={press.sweep} width={press.width} /> : null}
-        {priceFirst ? figure : name}
-        {priceFirst ? name : figure}
-      </Pressable>
-    </Animated.View>
-  );
-}
-
-/**
  * A price's digits as a trading screen draws them: the pips large, the rest
  * smaller, the fractional pip smallest. Nested in the caller's Text, so it
  * takes the caller's colour.
@@ -327,28 +120,43 @@ export function PipDigits({
   );
 }
 
-/** A small filter or choice, pill-shaped; active ones fill with the accent. */
+/** A small filter or choice, pill-shaped; the chosen one fills with the text's colour. */
 export function Chip({
   label,
-  active,
+  active = false,
   onPress,
+  icon,
+  accessibilityLabel,
+  figures = false,
+  style,
 }: {
   label: string;
-  active: boolean;
+  active?: boolean;
   onPress: () => void;
+  icon?: IconName;
+  accessibilityLabel?: string;
+  /** The label is a figure — a lot size — and is set in the figures' face. */
+  figures?: boolean;
+  style?: StyleProp<ViewStyle>;
 }): React.ReactElement {
+  const ink = active ? theme.colors.background : theme.colors.textMuted;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
+      accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
       style={({ pressed }) => [
         styles.chip,
         active ? styles.chipActive : null,
         pressed ? styles.chipPressed : null,
+        style,
       ]}
     >
-      <Text style={[styles.chipLabel, active ? styles.chipLabelActive : null]}>{label}</Text>
+      {icon === undefined ? null : <Icon name={icon} color={ink} size={15} />}
+      <Text style={[styles.chipLabel, figures ? styles.chipFigures : null, { color: ink }]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -366,10 +174,7 @@ export function SideTag({
     <View
       style={[
         styles.sideTag,
-        {
-          backgroundColor: buy ? theme.colors.buyTint : theme.colors.sellTint,
-          borderColor: withAlpha(buy ? theme.colors.positive : theme.colors.negative, 0.35),
-        },
+        { backgroundColor: buy ? theme.colors.buyTint : theme.colors.sellTint },
       ]}
     >
       <Text
@@ -378,7 +183,6 @@ export function SideTag({
           { color: buy ? theme.colors.positive : theme.colors.negative },
         ]}
       >
-        {buy ? '▲ ' : '▼ '}
         {label}
       </Text>
     </View>
@@ -397,15 +201,18 @@ export function Figure({
   value,
   signed = false,
   text = false,
+  last = false,
 }: {
   label: string;
   value: string;
   signed?: boolean;
   /** Words, a name or an address rather than a figure: the text face, not regrouped. */
   text?: boolean;
+  /** The last of its group draws no rule under itself. */
+  last?: boolean;
 }): React.ReactElement {
   return (
-    <View style={styles.figure}>
+    <View style={[styles.figure, last ? styles.figureLast : null]}>
       <Text style={styles.figureLabel}>{label}</Text>
       {signed ? (
         <PnlText value={/\d/.test(value) ? value : null} style={styles.figureValue} />
@@ -428,9 +235,9 @@ export type ButtonVariant =
  *
  * Every press in the app that is not a price or a tab is one of these, so they
  * all share a height, a corner, a weight of label and a way of answering a
- * press (a slight shrink and dim). Filled variants carry their meaning in
- * colour: primary is the accent, buy is green, sell and danger red. Secondary
- * (and its old name, quiet) is a raised neutral box; outline is an edge only.
+ * press. Filled variants carry their meaning in colour: primary is the signal,
+ * buy is green, sell and danger red. Secondary (and its old name, quiet) is a
+ * neutral box; outline is an edge only.
  */
 export function Button({
   label,
@@ -440,6 +247,7 @@ export function Button({
   icon,
   busy = false,
   disabled = false,
+  style,
 }: {
   label: string;
   onPress: () => void;
@@ -449,6 +257,7 @@ export function Button({
   icon?: IconName;
   busy?: boolean;
   disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
 }): React.ReactElement {
   const filled =
     variant === 'primary' || variant === 'buy' || variant === 'sell' || variant === 'danger';
@@ -471,19 +280,16 @@ export function Button({
         : filled
           ? theme.colors.onSide
           : theme.colors.text;
-  const press = usePress(lit);
+  const press = usePress();
 
   return (
     <Animated.View
-      style={[
-        styles.buttonOuter,
-        lit ? glow(background) : null,
-        { borderRadius: theme.radius.md, transform: [{ scale: press.scale }] },
-      ]}
+      style={[styles.buttonOuter, { transform: [{ scale: press.scale }] }, style ?? null]}
     >
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ disabled: disabled || busy, busy }}
+        accessibilityLabel={label}
         disabled={disabled || busy}
         onPress={onPress}
         onPressIn={press.onPressIn}
@@ -492,146 +298,105 @@ export function Button({
         style={[
           styles.button,
           size === 'sm' ? styles.buttonSm : null,
-          lit ? styles.buttonFoot : styles.buttonEdge,
-          variant === 'secondary' || variant === 'quiet' ? styles.buttonRaised : null,
-          variant === 'secondary' || variant === 'quiet'
-            ? null
-            : {
-                // A filled button that cannot be pressed goes neutral rather
-                // than faded: a dimmed blue or green reads as a colour, not
-                // as "off".
-                backgroundColor: disabled && filled ? theme.colors.surfaceRaised : background,
-              },
-          { opacity: busy ? 0.7 : disabled && !filled ? 0.45 : 1 },
+          variant === 'outline' ? styles.buttonEdge : null,
+          {
+            // A filled button that cannot be pressed goes neutral rather than
+            // faded: a dimmed blue or green reads as a colour, not as "off".
+            backgroundColor: disabled && filled ? theme.colors.surfaceRaised : background,
+            opacity: disabled && !filled ? 0.45 : 1,
+          },
         ]}
       >
-        {lit ? <Gloss /> : null}
-        {lit ? <Sheen sweep={press.sweep} width={press.width} /> : null}
-        {busy ? (
-          <ActivityIndicator color={ink} />
-        ) : (
-          <View style={styles.buttonInner}>
-            {icon === undefined ? null : <Icon name={icon} color={ink} size={18} />}
-            <Text
-              style={[
-                styles.buttonLabel,
-                size === 'sm' ? styles.buttonLabelSm : null,
-                { color: ink },
-              ]}
-            >
-              {label}
-            </Text>
-          </View>
-        )}
+        {lit ? <Lit /> : null}
+        <PressLight
+          press={press}
+          {...(filled ? {} : { colour: withAlpha(theme.colors.text, 0.08) })}
+        />
+        <View pointerEvents="none" style={styles.buttonInner}>
+          {busy ? (
+            <Dots colour={ink} />
+          ) : (
+            <>
+              {icon === undefined ? null : <Icon name={icon} color={ink} size={18} />}
+              <Text
+                style={[
+                  styles.buttonLabel,
+                  size === 'sm' ? styles.buttonLabelSm : null,
+                  { color: ink },
+                ]}
+                numberOfLines={1}
+              >
+                {label}
+              </Text>
+            </>
+          )}
+        </View>
       </Pressable>
     </Animated.View>
   );
 }
 
-/**
- * How a pressable answers a thumb: it gives a little as it is pressed and
- * springs back as it is let go, and — when it is a filled control — a sheen
- * runs across it once. Nothing moves for anyone who asked for less motion.
- */
-export function usePress(shine: boolean): {
-  scale: Animated.Value;
-  sweep: Animated.Value;
-  width: number;
-  onPressIn: () => void;
-  onPressOut: () => void;
-  onLayout: (event: { nativeEvent: { layout: { width: number } } }) => void;
-} {
-  const still = useReducedMotion();
-  const scale = useRef(new Animated.Value(1)).current;
-  const sweep = useRef(new Animated.Value(0)).current;
-  const [width, setWidth] = useState(0);
-  return {
-    scale,
-    sweep,
-    width,
-    onPressIn: () => {
-      if (still) return;
-      Animated.spring(scale, {
-        toValue: 0.97,
-        speed: 60,
-        bounciness: 0,
-        useNativeDriver: NATIVE,
-      }).start();
-      if (!shine) return;
-      sweep.setValue(0);
-      Animated.timing(sweep, {
-        toValue: 1,
-        duration: 720,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: NATIVE,
-      }).start();
-    },
-    onPressOut: () => {
-      if (still) return;
-      Animated.spring(scale, {
-        toValue: 1,
-        speed: 22,
-        bounciness: 9,
-        useNativeDriver: NATIVE,
-      }).start();
-    },
-    onLayout: (event) => setWidth(event.nativeEvent.layout.width),
-  };
-}
-
-/** A light along the top of a filled control, fading down: its depth. */
-export function Gloss(): React.ReactElement {
+/** Light falling across a filled control from its upper left: its only depth. */
+export function Lit(): React.ReactElement {
   return (
     <LinearGradient
       pointerEvents="none"
-      colors={['rgba(255,255,255,0.24)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0)']}
-      locations={[0, 0.45, 1]}
+      colors={['rgba(255,255,255,0.14)', 'rgba(255,255,255,0)', 'rgba(0,0,0,0.08)']}
+      locations={[0, 0.5, 1]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
       style={StyleSheet.absoluteFill}
     />
   );
 }
 
-/** The sheen a press sends across a filled control, once. */
-export function Sheen({
-  sweep,
-  width,
-}: {
-  sweep: Animated.Value;
-  width: number;
-}): React.ReactElement | null {
-  if (width <= 0) return null;
+/** How lit each dot is at each beat; the last beat is the first again. */
+const DOT_BEATS = [
+  [1, 0.35, 0.35, 1],
+  [0.35, 1, 0.35, 0.35],
+  [0.35, 0.35, 1, 0.35],
+];
+
+/** Working: three dots taking turns, in the ink of the control they sit in. */
+export function Dots({ colour }: { colour: string }): React.ReactElement {
+  const still = useReducedMotion();
+  const beat = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (still) return;
+    const loop = Animated.loop(
+      Animated.timing(beat, {
+        toValue: 3,
+        duration: 900,
+        easing: Easing.linear,
+        useNativeDriver: NATIVE,
+      }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [beat, still]);
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        styles.sheen,
-        {
-          width: width * 0.4,
-          transform: [
+    <View style={styles.dots} accessibilityElementsHidden>
+      {DOT_BEATS.map((beats, index) => (
+        <Animated.View
+          key={index}
+          style={[
+            styles.dot,
             {
-              translateX: sweep.interpolate({
-                inputRange: [0, 1],
-                outputRange: [-width * 0.6, width * 1.25],
-              }),
+              backgroundColor: colour,
+              opacity: still
+                ? 1
+                : beat.interpolate({ inputRange: [0, 1, 2, 3], outputRange: beats }),
             },
-            { skewX: '-18deg' },
-          ],
-        },
-      ]}
-    >
-      <LinearGradient
-        colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.34)', 'rgba(255,255,255,0)']}
-        start={{ x: 0, y: 0.5 }}
-        end={{ x: 1, y: 0.5 }}
-        style={StyleSheet.absoluteFill}
-      />
-    </Animated.View>
+          ]}
+        />
+      ))}
+    </View>
   );
 }
 
 /**
  * The app's one text field: a label above, the box, and an optional line
- * under it. The box takes the accent's edge while it has the focus, so the
+ * under it. The box takes the signal's edge while it has the focus, so the
  * field being typed in is never in doubt.
  */
 export function Input({
@@ -643,6 +408,7 @@ export function Input({
   hint,
   hintTone,
   footer,
+  style,
 }: {
   label: string;
   value: string;
@@ -653,10 +419,11 @@ export function Input({
   hintTone?: 'loss' | 'profit';
   /** Something under the hint: an estimate, a warning. */
   footer?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
 }): React.ReactElement {
   const [focused, setFocused] = useState(false);
   return (
-    <View style={styles.inputWrap}>
+    <View style={[styles.inputWrap, style ?? null]}>
       <Text style={styles.inputLabel}>{label}</Text>
       <TextInput
         style={[styles.input, focused ? styles.inputFocused : null]}
@@ -668,6 +435,7 @@ export function Input({
         accessibilityLabel={label}
         placeholder={placeholder ?? ''}
         placeholderTextColor={theme.colors.textFaint}
+        selectionColor={theme.colors.accent}
       />
       {hint === undefined ? null : (
         <Text
@@ -688,12 +456,69 @@ export function Input({
   );
 }
 
+/** A switch that slides: the signal's colour when it is on, amber when it arms something. */
+export function Toggle({
+  value,
+  onChange,
+  label,
+  disabled = false,
+  caution = false,
+}: {
+  value: boolean;
+  onChange: (value: boolean) => void;
+  label: string;
+  disabled?: boolean;
+  caution?: boolean;
+}): React.ReactElement {
+  const still = useReducedMotion();
+  const at = useRef(new Animated.Value(value ? 1 : 0)).current;
+  useEffect(() => {
+    if (still) {
+      at.setValue(value ? 1 : 0);
+      return;
+    }
+    Animated.spring(at, {
+      toValue: value ? 1 : 0,
+      friction: 8,
+      tension: 120,
+      useNativeDriver: NATIVE,
+    }).start();
+  }, [at, still, value]);
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value, disabled }}
+      accessibilityLabel={label}
+      disabled={disabled}
+      hitSlop={8}
+      onPress={() => onChange(!value)}
+      style={[
+        styles.toggle,
+        value ? { backgroundColor: caution ? theme.colors.warning : theme.colors.accent } : null,
+        disabled ? { opacity: 0.45 } : null,
+      ]}
+    >
+      <Animated.View
+        style={[
+          styles.toggleThumb,
+          {
+            transform: [
+              { translateX: at.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) },
+            ],
+          },
+        ]}
+      />
+    </Pressable>
+  );
+}
+
 export function Empty({
   message,
   icon,
   art,
   hint,
   action,
+  loading = false,
 }: {
   message: string;
   /** A glyph above the message, for an empty list that is a state rather than a wait. */
@@ -704,10 +529,14 @@ export function Empty({
   hint?: string;
   /** The step that would fill it. */
   action?: { label: string; onPress: () => void };
+  /** Still on its way: the mark's ring turns above the message. */
+  loading?: boolean;
 }): React.ReactElement {
   return (
     <View style={styles.empty}>
-      {art !== undefined ? (
+      {loading ? (
+        <RingLoader size={40} />
+      ) : art !== undefined ? (
         <View style={{ marginBottom: theme.spacing(1) }}>
           <EmptyArtwork art={art} />
         </View>
@@ -734,11 +563,59 @@ export function Empty({
   );
 }
 
+/**
+ * Rows on their way: the shape of a list, breathing, so the screen does not
+ * jump when it arrives. Said aloud as "Loading"; the shapes are not.
+ */
+export function SkeletonRows({
+  rows = 6,
+  label,
+}: {
+  rows?: number;
+  label: string;
+}): React.ReactElement {
+  const still = useReducedMotion();
+  const breath = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (still) return;
+    const step = (toValue: number) =>
+      Animated.timing(breath, {
+        toValue,
+        duration: 700,
+        easing: Easing.inOut(Easing.quad),
+        useNativeDriver: NATIVE,
+      });
+    const loop = Animated.loop(Animated.sequence([step(0.45), step(1)]));
+    loop.start();
+    return () => loop.stop();
+  }, [breath, still]);
+  return (
+    <Animated.View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      style={{ opacity: breath }}
+    >
+      {Array.from({ length: rows }, (_, index) => (
+        <View key={index} style={styles.bone}>
+          <View style={styles.boneDisc} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <View style={[styles.boneBar, { width: index % 2 === 0 ? '46%' : '36%' }]} />
+            <View style={[styles.boneBar, styles.boneThin, { width: '58%' }]} />
+          </View>
+          <View style={[styles.boneBar, { width: 72, height: 18 }]} />
+        </View>
+      ))}
+    </Animated.View>
+  );
+}
+
 export function ErrorNote({ message }: { message: string }): React.ReactElement {
   return (
-    <View style={styles.error}>
+    <View style={styles.error} accessibilityRole="alert">
       {/* Stated, not swallowed. A screen that silently shows nothing when a
           request fails is one a trader cannot tell from an empty account. */}
+      <Text style={styles.errorMark}>!</Text>
       <Text style={styles.errorText}>{message}</Text>
     </View>
   );
@@ -746,15 +623,18 @@ export function ErrorNote({ message }: { message: string }): React.ReactElement 
 
 /**
  * Choices side by side, one active — Positions | Orders, Sign in | Register.
+ * The block slides under the chosen one. `ink` is the same on a stage.
  */
 export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  ink = false,
 }: {
   options: ReadonlyArray<{ value: T; label: string }>;
   value: T;
   onChange: (value: T) => void;
+  ink?: boolean;
 }): React.ReactElement {
   const still = useReducedMotion();
   const index = Math.max(
@@ -776,14 +656,11 @@ export function Segmented<T extends string>({
     }).start();
   }, [at, index, still]);
 
-  // The thumb slides under the chosen label, as the web's segmented controls
-  // do: track padding 4, gaps 4, a one-point edge each side.
   const count = options.length;
-  const slot = count === 0 || width === 0 ? 0 : (width - 2 - 8 - (count - 1) * 4) / count;
-  const offsets = options.map((_, i) => i * (slot + 4));
+  const slot = count === 0 || width === 0 ? 0 : (width - 8) / count;
   return (
     <View
-      style={styles.segmented}
+      style={[styles.segmented, ink ? styles.segmentedInk : null]}
       accessibilityRole="tablist"
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
@@ -792,6 +669,7 @@ export function Segmented<T extends string>({
           pointerEvents="none"
           style={[
             styles.segmentThumb,
+            ink ? styles.segmentThumbInk : null,
             {
               width: slot,
               transform: [
@@ -801,7 +679,7 @@ export function Segmented<T extends string>({
                       ? 0
                       : at.interpolate({
                           inputRange: options.map((_, i) => i),
-                          outputRange: offsets,
+                          outputRange: options.map((_, i) => i * slot),
                         }),
                 },
               ],
@@ -817,9 +695,16 @@ export function Segmented<T extends string>({
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             onPress={() => onChange(option.value)}
-            style={[styles.segment, slot <= 0 && active ? styles.segmentActive : null]}
+            style={styles.segment}
           >
-            <Text style={[styles.segmentLabel, active ? styles.segmentLabelActive : null]}>
+            <Text
+              style={[
+                styles.segmentLabel,
+                ink ? styles.segmentLabelInk : null,
+                active ? (ink ? styles.segmentLabelInkOn : styles.segmentLabelActive) : null,
+              ]}
+              numberOfLines={1}
+            >
               {option.label}
             </Text>
           </Pressable>
@@ -829,64 +714,50 @@ export function Segmented<T extends string>({
   );
 }
 
-/**
- * The back arrow for a screen reached from More. Those screens live among the
- * tabs (so the tab bar stays), and a tab has no back button of its own.
- */
-export function BackButton(): React.ReactElement {
-  const router = useRouter();
-  const { rtl } = useLocale();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Back"
-      hitSlop={12}
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/more'))}
-      style={{ paddingHorizontal: 12, transform: [{ scaleX: rtl ? 1 : -1 }] }}
-    >
-      <Icon name="chevron" color={theme.colors.text} />
-    </Pressable>
-  );
-}
-
 const styles = themedStyles(() => ({
   segmented: {
     ...sunken(),
     flexDirection: 'row',
     padding: 4,
-    gap: 4,
-    borderRadius: theme.radius.lg,
+    backgroundColor: theme.colors.surfaceRaised,
   },
+  segmentedInk: { backgroundColor: theme.colors.inkRaised },
   segmentThumb: {
     ...raised(),
+    borderRadius: theme.radius.sm,
     position: 'absolute',
     top: 4,
     bottom: 4,
     left: 4,
   },
-
+  segmentThumbInk: { backgroundColor: theme.colors.inkText, boxShadow: undefined },
   segment: {
     flex: 1,
     minHeight: theme.control.sm,
-    borderRadius: theme.radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 4,
   },
-  segmentActive: raised(),
-
   segmentLabel: {
     fontFamily: theme.font.semibold,
     color: theme.colors.textMuted,
-    fontSize: theme.type.body,
+    fontSize: theme.type.small + 1,
   },
-  segmentLabelActive: { fontFamily: theme.font.semibold, color: theme.colors.text },
-  screen: { flex: 1, backgroundColor: theme.colors.background, padding: theme.spacing(2) },
+  segmentLabelActive: { color: theme.colors.text },
+  segmentLabelInk: { color: theme.colors.inkMuted },
+  segmentLabelInkOn: { color: theme.colors.ink },
+
+  screen: {
+    flex: 1,
+    backgroundColor: theme.colors.background,
+    paddingHorizontal: theme.spacing(2),
+  },
+  screenFlush: { backgroundColor: theme.colors.surface, paddingHorizontal: 0 },
   card: {
     ...box(),
     padding: theme.spacing(2),
     marginBottom: theme.spacing(1.5),
   },
-
   cardHead: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -894,55 +765,34 @@ const styles = themedStyles(() => ({
     marginBottom: theme.spacing(1),
   },
   cardTitle: boxTitle(),
-  buttonOuter: { marginTop: theme.spacing(1) },
-  buttonFoot: {
-    // A darker foot under the gloss: the control sits on the page, it is not
-    // printed on it.
-    borderBottomWidth: 2,
-    borderBottomColor: 'rgba(0,0,0,0.14)',
-  },
-  buttonRaised: raised(),
-  tradeOuter: { flex: 1, borderRadius: theme.radius.md },
-  trade: {
-    minHeight: 60,
-    borderRadius: theme.radius.md,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: theme.spacing(1),
-    paddingVertical: 6,
-    overflow: 'hidden',
-    gap: 1,
-  },
-  tradeCompact: { minHeight: theme.control.lg, paddingVertical: 4 },
-  tradeLabel: { fontFamily: theme.font.bold, fontSize: theme.type.caption, letterSpacing: 1.2 },
-  tradePrice: { fontFamily: theme.font.monoBold, fontSize: theme.type.title },
-  sheen: { position: 'absolute', top: -8, bottom: -8, left: 0 },
 
   figure: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: theme.spacing(1.5),
-    paddingVertical: theme.spacing(0.9),
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: theme.spacing(1.25),
+    borderBottomWidth: 1,
     borderBottomColor: theme.colors.border,
   },
+  figureLast: { borderBottomWidth: 0, paddingBottom: 0 },
   figureLabel: {
     flexShrink: 0,
     fontFamily: theme.font.regular,
     color: theme.colors.textMuted,
-    fontSize: theme.type.body,
+    fontSize: theme.type.small + 1,
   },
   figureValue: {
-    fontFamily: theme.font.mono,
+    fontFamily: theme.font.monoBold,
     color: theme.colors.text,
     fontSize: theme.type.body,
     // A long value — an email address — wraps under itself, never over its label.
     flexShrink: 1,
     textAlign: 'right',
   },
-  figureText: { fontFamily: theme.font.semibold },
+  figureText: { fontFamily: theme.font.semibold, fontSize: theme.type.small + 1 },
+
+  buttonOuter: { marginTop: theme.spacing(1) },
   button: {
     // 52pt: comfortably above the smallest target a thumb hits reliably, and
     // the one thing worth being strict about where a mistap places an order.
@@ -954,115 +804,143 @@ const styles = themedStyles(() => ({
     overflow: 'hidden',
   },
   buttonSm: { minHeight: theme.control.md, paddingHorizontal: theme.spacing(2) },
-  buttonEdge: { borderWidth: 1, borderColor: theme.colors.borderStrong },
+  buttonEdge: { borderWidth: 1.5, borderColor: theme.colors.borderStrong },
   buttonInner: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing(1) },
   buttonLabel: {
-    fontFamily: theme.font.semibold,
-    fontSize: theme.type.body,
-    letterSpacing: 0.1,
+    fontFamily: theme.font.bold,
+    fontSize: theme.type.body + 1,
+    letterSpacing: -0.1,
   },
-  buttonLabelSm: { fontSize: theme.type.small },
+  buttonLabelSm: { fontFamily: theme.font.semibold, fontSize: theme.type.small + 1 },
+  dots: { flexDirection: 'row', gap: 6, height: 20, alignItems: 'center' },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+
   inputWrap: { marginBottom: theme.spacing(1.5) },
   inputLabel: fieldLabel(),
   input: field(),
   inputFocused: {
     borderColor: theme.colors.focus,
     backgroundColor: theme.colors.surface,
-    // The web's focus ring: the edge, and a wash of the signal around it.
-    boxShadow: `0px 0px 0px 3px ${withAlpha(theme.colors.focus, 0.18)}`,
   },
   inputHint: {
-    fontFamily: theme.font.regular,
+    fontFamily: theme.font.medium,
     color: theme.colors.textMuted,
     fontSize: theme.type.label,
     marginTop: theme.spacing(0.5),
   },
-  tile: {
-    flex: 1,
-    overflow: 'hidden',
-    minHeight: theme.control.lg,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    paddingHorizontal: theme.spacing(1),
-    paddingVertical: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
+
+  toggle: {
+    width: 48,
+    height: 28,
+    borderRadius: theme.radius.pill,
+    padding: 3,
+    backgroundColor: theme.colors.borderStrong,
   },
-  tileCompact: { minHeight: theme.control.md, paddingVertical: 4, borderRadius: theme.radius.sm },
-  tileLabel: { fontFamily: theme.font.heavy, fontSize: theme.type.caption, letterSpacing: 1 },
-  tilePrice: { fontFamily: theme.font.monoBold, fontSize: theme.type.title, marginTop: 4 },
-  tilePriceCompact: { fontFamily: theme.font.monoBold, fontSize: theme.type.small, marginTop: 0 },
+  toggleThumb: {
+    width: 22,
+    height: 22,
+    borderRadius: theme.radius.pill,
+    backgroundColor: '#FFFFFF',
+    boxShadow: '0px 1px 3px rgba(12,17,34,0.28)',
+  },
+
   pipHead: { fontFamily: theme.font.monoBold, fontSize: theme.type.body },
-  pipBig: { fontFamily: theme.font.monoHeavy, fontSize: 24 },
+  pipBig: { fontFamily: theme.font.monoHeavy, fontSize: 26 },
   pipTail: { fontFamily: theme.font.monoBold, fontSize: theme.type.small },
   pipHeadCompact: { fontFamily: theme.font.monoBold, fontSize: theme.type.label },
   pipBigCompact: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.title },
   pipTailCompact: { fontFamily: theme.font.monoBold, fontSize: theme.type.caption },
+
   chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
     paddingHorizontal: theme.spacing(1.75),
     minHeight: theme.control.sm,
-    justifyContent: 'center',
     borderRadius: theme.radius.pill,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.surfaceRaised,
   },
-  chipActive: { borderColor: theme.colors.accent, backgroundColor: theme.colors.accentTint },
-  chipPressed: { transform: [{ scale: 0.96 }] },
-  chipLabel: {
-    fontFamily: theme.font.semibold,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.small,
-  },
-  chipLabelActive: { fontFamily: theme.font.bold, color: theme.colors.accent },
-  sideTag: {
-    borderRadius: theme.radius.pill,
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
+  chipActive: { backgroundColor: theme.colors.text },
+  chipPressed: { transform: [{ scale: 0.95 }] },
+  chipLabel: { fontFamily: theme.font.semibold, fontSize: theme.type.small },
+  chipFigures: { fontFamily: theme.font.monoBold, fontSize: theme.type.body },
+
+  sideTag: { borderRadius: theme.radius.xs, paddingHorizontal: 6, paddingVertical: 2 },
   sideTagLabel: { fontFamily: theme.font.monoHeavy, fontSize: theme.type.label },
+
   empty: { padding: theme.spacing(5), alignItems: 'center', gap: theme.spacing(1) },
   emptyIcon: {
     width: 64,
     height: 64,
     borderRadius: theme.radius.pill,
     backgroundColor: theme.colors.accentTint,
-    borderWidth: 1,
-    borderColor: withAlpha(theme.colors.accent, 0.25),
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: theme.spacing(0.5),
   },
-  emptyTitle: { fontFamily: theme.font.semibold, color: theme.colors.text },
+  emptyTitle: {
+    fontFamily: theme.font.bold,
+    color: theme.colors.text,
+    fontSize: theme.type.title,
+  },
   emptyHint: {
     fontFamily: theme.font.regular,
-    color: theme.colors.textFaint,
-    fontSize: theme.type.small,
+    color: theme.colors.textMuted,
+    fontSize: theme.type.small + 1,
     textAlign: 'center',
-    lineHeight: 18,
-    maxWidth: 260,
+    lineHeight: 20,
+    maxWidth: 270,
   },
   emptyText: {
-    fontFamily: theme.font.regular,
+    fontFamily: theme.font.medium,
     color: theme.colors.textMuted,
     fontSize: theme.type.body,
     textAlign: 'center',
-    lineHeight: 20,
+    lineHeight: 22,
   },
+
+  bone: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing(1.5),
+    paddingHorizontal: theme.spacing(2),
+    paddingVertical: theme.spacing(1.75),
+  },
+  boneDisc: {
+    width: 40,
+    height: 40,
+    borderRadius: theme.radius.pill,
+    backgroundColor: theme.colors.surfaceRaised,
+  },
+  boneBar: { height: 14, borderRadius: 4, backgroundColor: theme.colors.surfaceRaised },
+  boneThin: { height: 10 },
+
   error: {
+    flexDirection: 'row',
+    gap: theme.spacing(1.25),
     backgroundColor: theme.colors.sellTint,
     borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: withAlpha(theme.colors.negative, 0.4),
-    borderLeftWidth: 4,
-    borderLeftColor: theme.colors.negative,
     padding: theme.spacing(1.5),
     marginBottom: theme.spacing(1.5),
   },
+  errorMark: {
+    width: 20,
+    height: 20,
+    borderRadius: theme.radius.pill,
+    overflow: 'hidden',
+    backgroundColor: theme.colors.negative,
+    color: theme.colors.onSide,
+    fontFamily: theme.font.heavy,
+    fontSize: theme.type.small,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
   errorText: {
-    fontFamily: theme.font.regular,
+    flex: 1,
+    fontFamily: theme.font.medium,
     color: theme.colors.negative,
-    fontSize: theme.type.body,
+    fontSize: theme.type.small + 1,
+    lineHeight: 20,
   },
 }));
