@@ -181,6 +181,7 @@ model Tenant {
   updatedAt                DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
   users                    User[]
   totpRecoveryCodes        TotpRecoveryCode[]
+  externalIdentities       ExternalIdentity[]
   refreshTokens            RefreshToken[]
   accounts                 Account[]
   accountSettings          AccountSettings[]
@@ -298,6 +299,11 @@ model User {
   email         String
   /// Argon2id hash. The plaintext password never reaches the database or a log.
   passwordHash  String    @map("password_hash")
+  /// False for an account opened through Google, Apple or Facebook whose owner
+  /// has never chosen a password: the hash above is then of random bytes nobody
+  /// has seen. It decides what the person is asked to prove, never whether a
+  /// presented password is right.
+  passwordSet   Boolean   @default(true) @map("password_set")
   displayName   String    @map("display_name")
   /// A contact number the trader gave on their profile, in E.164 form
   /// (`+989121234567`). Optional and unverified: it is for support to call,
@@ -336,6 +342,7 @@ model User {
 
   accounts                Account[]
   refreshTokens           RefreshToken[]
+  externalIdentities      ExternalIdentity[]
   auditLogs               AuditLog[]
   securityEvents          SecurityEvent[]
   recoveryCodes           TotpRecoveryCode[]
@@ -395,6 +402,40 @@ model TotpRecoveryCode {
   @@index([userId, usedAt])
   @@index([tenantId])
   @@map("totp_recovery_codes")
+}
+
+/// Who vouched for somebody at sign-in, other than their own password.
+enum IdentityProvider {
+  GOOGLE
+  APPLE
+  FACEBOOK
+}
+
+/// An account somebody holds elsewhere, connected to their account here.
+///
+/// The person is found by `subject`, the provider's own identifier for them,
+/// and never by address: an address can be given up and taken by somebody else,
+/// and a provider's `sub` is documented never to be reused.
+model ExternalIdentity {
+  id         String           @id @default(uuid()) @db.Uuid
+  tenantId   String           @map("tenant_id") @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  provider   IdentityProvider
+  subject    String
+  /// The address the provider gave, so the person can tell which of their
+  /// accounts it is. Shown to them; nobody is looked up by it.
+  email      String?
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastUsedAt DateTime?        @map("last_used_at") @db.Timestamptz(6)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  /// Within a firm: the same Google account may open an account at two firms.
+  @@unique([tenantId, provider, subject])
+  @@unique([tenantId, userId, provider])
+  @@index([userId])
+  @@map("external_identities")
 }
 
 model RefreshToken {
@@ -2719,6 +2760,10 @@ enum SecurityEventKind {
   DEVICE_REVOKED_BY_STAFF
   /// Staff put a revoked device back.
   DEVICE_RESTORED_BY_STAFF
+  /// A Google, Apple or Facebook account now opens this one. WARNING: it is a
+  /// way in that survives a password change, which is what an attacker wants.
+  SIGN_IN_METHOD_ADDED
+  SIGN_IN_METHOD_REMOVED
 }
 
 enum SecuritySeverity {

@@ -110,7 +110,12 @@ export async function setPassword(
   return prisma.$transaction(async (tx) => {
     await tx.user.update({
       where: { id: user.id },
-      data: { passwordHash, passwordResetTokenHash: null, passwordResetExpiresAt: null },
+      data: {
+        passwordHash,
+        passwordSet: true,
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
+      },
     });
     const revoked = await tx.refreshToken.updateMany({
       where: { userId: user.id, revokedAt: null },

@@ -19,6 +19,22 @@ export const TradingErrorCode = {
   TWO_FACTOR_REQUIRED: 'TWO_FACTOR_REQUIRED',
   /** The presented second factor was wrong, reused, or too late. */
   TWO_FACTOR_INVALID: 'TWO_FACTOR_INVALID',
+  /**
+   * Google, Apple or Facebook did not confirm who this is: cancelled, too late,
+   * or an answer that did not check out. Nothing happened; start again.
+   */
+  EXTERNAL_SIGN_IN_FAILED: 'EXTERNAL_SIGN_IN_FAILED',
+  /**
+   * The provider's address belongs to an account here that nobody has connected
+   * to it. Sign in the usual way, then connect it from the profile.
+   */
+  EXTERNAL_ACCOUNT_EXISTS: 'EXTERNAL_ACCOUNT_EXISTS',
+  /** That provider account already opens somebody else's account here. */
+  EXTERNAL_IDENTITY_TAKEN: 'EXTERNAL_IDENTITY_TAKEN',
+  /** Removing this would leave the person no way into their own account. */
+  LAST_SIGN_IN_METHOD: 'LAST_SIGN_IN_METHOD',
+  /** Only for somebody who signed in just now; sign in again and retry. */
+  RECENT_SIGN_IN_REQUIRED: 'RECENT_SIGN_IN_REQUIRED',
 
   // --- validation ---
   VALIDATION_FAILED: 'VALIDATION_FAILED',

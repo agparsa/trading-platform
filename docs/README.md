@@ -94,6 +94,7 @@ Kept as history; several things they call missing now exist.
 - [encryption-at-rest.md](./encryption-at-rest.md) — the secret box, and the row a ciphertext is bound to
 - [sessions.md](./sessions.md) — where you are signed in, and what is deliberately not collected
 - [registration.md](./registration.md) — who may open an account, and why production refuses to boot open
+- [external-sign-in.md](./external-sign-in.md) — signing in with Google, Apple or Facebook: the route, who somebody is taken to be, and what to set up
 - [penetration-checklist.md](./penetration-checklist.md) — attacks attempted, and the two gaps it found in itself
 - [permissions.md](./permissions.md) — the capability catalogue, and why ADMIN cannot trade
 - [master-accounts.md](./master-accounts.md) — delegated access, and why an account id is never enough

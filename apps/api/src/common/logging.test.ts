@@ -10,6 +10,7 @@ import {
   SERIALISED_SECRET_PATHS,
   redactionOptions,
   secretBodyPaths,
+  serialiseRequest,
 } from './logging';
 
 /**
@@ -28,6 +29,9 @@ const SECRETS = {
   inviteCode: 'INVITE-5f9d31',
   pushToken: 'PUSH-e17c48',
   totpCode: 'TOTP-338a0c',
+  ticket: 'TICKET-19be57',
+  verifier: 'VERIFIER-a4c280',
+  returned: 'RETURNED-7d60c1',
 } as const;
 
 /** A real writable, so the destination is the shape pino is given in production. */
@@ -56,6 +60,10 @@ async function capture(redact: ReturnType<typeof redactionOptions> | null): Prom
   app.use(pinoHttp({ level: 'info', ...(redact === null ? {} : { redact }) }, collect(lines)));
   app.post('/probe', (_request, response) => {
     response.setHeader('set-cookie', `tp_rt=${SECRETS.setCookie}; HttpOnly`);
+    response.setHeader(
+      'location',
+      `https://trade.example/login/external#ticket=${SECRETS.returned}`,
+    );
     response.status(200).json({ ok: true });
   });
 
@@ -81,6 +89,8 @@ async function capture(redact: ReturnType<typeof redactionOptions> | null): Prom
         token: SECRETS.token,
         inviteCode: SECRETS.inviteCode,
         pushToken: SECRETS.pushToken,
+        ticket: SECRETS.ticket,
+        verifier: SECRETS.verifier,
       }),
     });
     // pino writes on response finish; the fetch resolves a tick earlier.
@@ -92,6 +102,51 @@ async function capture(redact: ReturnType<typeof redactionOptions> | null): Prom
     server.close();
   }
 }
+
+/** The line pino writes for one GET, with the application's `req` serialiser or without it. */
+async function lineFor(path: string, serialised: boolean): Promise<string> {
+  const lines: string[] = [];
+  const app = express();
+  app.use(
+    pinoHttp(
+      { level: 'info', ...(serialised ? { serializers: { req: serialiseRequest } } : {}) },
+      collect(lines),
+    ),
+  );
+  app.use((_request, response) => void response.status(200).end());
+  const server = app.listen(0);
+  try {
+    await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+    const { port } = server.address() as AddressInfo;
+    await fetch(`http://127.0.0.1:${port}${path}`);
+    for (let attempt = 0; attempt < 50 && lines.length === 0; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return lines.join('\n');
+  } finally {
+    server.close();
+  }
+}
+
+describe('a provider’s callback, whose address carries a code', () => {
+  const callback = `/api/v1/auth/external/google/callback?state=STATE-77&code=${SECRETS.code}`;
+
+  it('is logged without its query string', async () => {
+    const logged = await lineFor(callback, true);
+    expect(logged).toContain('/api/v1/auth/external/google/callback');
+    expect(logged).not.toContain(SECRETS.code);
+    expect(logged).not.toContain('STATE-77');
+  });
+
+  it('would be logged with it otherwise, so the serialiser is doing the work', async () => {
+    expect(await lineFor(callback, false)).toContain(SECRETS.code);
+  });
+
+  it('is the only route that loses it: everywhere else the query is what explains a request', async () => {
+    const logged = await lineFor('/api/v1/market/candles?symbol=XAUUSD', true);
+    expect(logged).toContain('symbol=XAUUSD');
+  });
+});
 
 describe('log redaction', () => {
   it('removes every credential the request carried', async () => {
@@ -112,6 +167,7 @@ describe('log redaction', () => {
     expect(logged).toContain(SECRETS.bearer);
     expect(logged).toContain(SECRETS.cookie);
     expect(logged).toContain(SECRETS.setCookie);
+    expect(logged).toContain(SECRETS.returned);
   });
 
   /**
@@ -125,9 +181,14 @@ describe('log redaction', () => {
     const unredacted = await capture(null);
     expect(unredacted).not.toContain('"body"');
     for (const value of Object.values(SECRETS)) {
-      if (value === SECRETS.bearer || value === SECRETS.cookie || value === SECRETS.setCookie) {
-        continue;
-      }
+      // The four that travel in headers, which pino does write.
+      const headers: string[] = [
+        SECRETS.bearer,
+        SECRETS.cookie,
+        SECRETS.setCookie,
+        SECRETS.returned,
+      ];
+      if (headers.includes(value)) continue;
       expect(unredacted, 'a body value was serialised').not.toContain(value);
     }
   });

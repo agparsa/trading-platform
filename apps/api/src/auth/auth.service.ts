@@ -1,7 +1,13 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DomainError, TradingErrorCode, type UserRole } from '@tp/shared-types';
+import {
+  DomainError,
+  TradingErrorCode,
+  type ExternalProvider,
+  type UserRole,
+} from '@tp/shared-types';
+import { IdentityProvider, type User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AccountsService } from '../accounts/accounts.service';
 import { AuditService } from '../common/audit/audit.service';
@@ -25,6 +31,22 @@ export interface RegisterInput {
 
 export interface AuthContext extends IssueContext {
   requestId?: string;
+}
+
+/** How somebody was recognised, for the audit trail: their password, or who vouched for them. */
+export type SignInMethod = 'password' | ExternalProvider;
+
+/** Somebody who is about to have an account here. */
+export interface NewPerson {
+  readonly email: string;
+  /** Of the password they chose; `null` for somebody who came through a provider and chose none. */
+  readonly passwordHash: string | null;
+  readonly displayName: string;
+  /** Whether the address is already known to be theirs; if not, they are sent a link. */
+  readonly emailVerified: boolean;
+  readonly inviteCode?: string | undefined;
+  /** The provider account that will open it. */
+  readonly identity?: { readonly provider: IdentityProvider; readonly subject: string };
 }
 
 /**
@@ -89,22 +111,15 @@ export class AuthService {
    * of its body avoiding.
    */
   async register(input: RegisterInput, context: AuthContext = {}): Promise<{ userId: string }> {
-    const mode = this.config.get('REGISTRATION_MODE', { infer: true });
-    if (mode === 'closed') {
-      throw new DomainError(
-        TradingErrorCode.FORBIDDEN,
-        'This platform is not open for registration.',
-      );
-    }
-    if (mode === 'invite' && (input.inviteCode ?? '').trim().length === 0) {
+    if (this.registrationNeeds(input.inviteCode) === 'inviteCode') {
       throw new DomainError(
         TradingErrorCode.VALIDATION_FAILED,
         'Registration is by invitation. Enter the code you were given.',
       );
     }
-
+    // Before the lookup, whatever it finds: a hash takes tens of milliseconds,
+    // and answering sooner for an address that exists would say that it does.
     const passwordHash = await this.passwords.hash(input.password);
-    const verificationToken = randomBytes(32).toString('base64url');
 
     const existing = await this.prisma.user.findUnique({
       where: { tenantId_email: { tenantId: requireTenantId(), email: input.email } },
@@ -117,6 +132,55 @@ export class AuthService {
       await this.sendPasswordResetHint(input.email);
       return { userId: existing.id };
     }
+
+    const user = await this.openPerson(
+      {
+        email: input.email,
+        passwordHash,
+        displayName: input.displayName,
+        emailVerified: false,
+        inviteCode: input.inviteCode,
+      },
+      context,
+    );
+    return { userId: user.id };
+  }
+
+  /**
+   * Whether a stranger may open an account here at all, before any work and
+   * before anything is looked up. See docs/registration.md.
+   */
+  registrationNeeds(inviteCode: string | undefined): 'nothing' | 'inviteCode' {
+    const mode = this.config.get('REGISTRATION_MODE', { infer: true });
+    if (mode === 'closed') {
+      throw new DomainError(
+        TradingErrorCode.FORBIDDEN,
+        'This platform is not open for registration.',
+      );
+    }
+    return mode === 'invite' && (inviteCode ?? '').trim().length === 0 ? 'inviteCode' : 'nothing';
+  }
+
+  /**
+   * Creates a person with everything a person has: the row, their first demo
+   * account with its opening ledger entry, the invitation they came with and,
+   * through a provider, the account of theirs that opens it.
+   *
+   * One transaction, and one implementation for the registration form and for
+   * the providers: the invariant that nobody exists without an account, and
+   * that an invitation is spent exactly once, is the same for both.
+   */
+  async openPerson(person: NewPerson, context: AuthContext = {}): Promise<User> {
+    const mode = this.config.get('REGISTRATION_MODE', { infer: true });
+    /**
+     * Somebody without a password gets the hash of 32 random bytes nobody has
+     * seen, so there is no second kind of row for the password check to know
+     * about: whatever is presented is simply wrong. `passwordSet` is what says
+     * that it was never theirs.
+     */
+    const passwordHash =
+      person.passwordHash ?? (await this.passwords.hash(randomBytes(32).toString('base64url')));
+    const verificationToken = person.emailVerified ? null : randomBytes(32).toString('base64url');
 
     /**
      * The invitation is claimed inside the same transaction that creates the
@@ -132,7 +196,7 @@ export class AuthService {
        * tenant's registration mode. A wrong code is refused even here — someone
        * who typed one expects it to have counted.
        */
-      const offered = (input.inviteCode ?? '').trim();
+      const offered = (person.inviteCode ?? '').trim();
       const invite =
         mode === 'invite' || offered.length > 0 ? await this.invites.claim(tx, offered) : null;
       const inviteCodeId = invite?.id ?? null;
@@ -140,18 +204,36 @@ export class AuthService {
       const created = await tx.user.create({
         data: {
           tenantId: requireTenantId(),
-          email: input.email,
+          email: person.email,
           passwordHash,
-          displayName: input.displayName,
+          passwordSet: person.passwordHash !== null,
+          displayName: person.displayName,
           ...(invite?.grantsRole ? { role: invite.grantsRole } : {}),
-          emailVerificationTokenHash: this.hashToken(verificationToken),
-          emailVerificationExpiresAt: new Date(
-            Date.now() +
-              this.config.get('EMAIL_VERIFICATION_TTL_HOURS', { infer: true }) * 3_600_000,
-          ),
+          emailVerified: person.emailVerified,
+          ...(verificationToken === null
+            ? {}
+            : {
+                emailVerificationTokenHash: this.hashToken(verificationToken),
+                emailVerificationExpiresAt: new Date(
+                  Date.now() +
+                    this.config.get('EMAIL_VERIFICATION_TTL_HOURS', { infer: true }) * 3_600_000,
+                ),
+              }),
         },
       });
       await this.accounts.openAccount(tx, created.id, { type: 'DEMO' });
+      if (person.identity !== undefined) {
+        await tx.externalIdentity.create({
+          data: {
+            tenantId: requireTenantId(),
+            userId: created.id,
+            provider: person.identity.provider,
+            subject: person.identity.subject,
+            email: person.email,
+            lastUsedAt: new Date(),
+          },
+        });
+      }
 
       if (inviteCodeId !== null) {
         await this.invites.recordRedemption(tx, inviteCodeId, created.id);
@@ -163,7 +245,9 @@ export class AuthService {
       return { user: created, inviteFingerprint: null };
     });
 
-    await this.sendVerificationLink(input.email, verificationToken);
+    if (verificationToken !== null) {
+      await this.sendVerificationLink(person.email, verificationToken);
+    }
 
     await this.audit.record({
       actorId: user.id,
@@ -176,6 +260,7 @@ export class AuthService {
         displayName: user.displayName,
         registrationMode: mode,
         role: user.role,
+        ...(person.identity === undefined ? {} : { through: person.identity.provider }),
         // The fingerprint identifies the invitation. The code itself is not
         // stored here or anywhere else.
         ...(inviteFingerprint === null ? {} : { inviteFingerprint }),
@@ -185,7 +270,7 @@ export class AuthService {
       userAgent: context.userAgent ?? null,
     });
 
-    return { userId: user.id };
+    return user;
   }
 
   /**
@@ -229,12 +314,25 @@ export class AuthService {
       throw this.invalidCredentials();
     }
 
+    return this.admit(user, 'password', context);
+  }
+
+  /**
+   * What follows once somebody has been recognised, by their password or by a
+   * provider that vouched for them. One path for both: a provider's word gets a
+   * person exactly as far as their password would, and no further.
+   */
+  async admit(
+    user: Pick<User, 'id' | 'email' | 'role' | 'isActive' | 'totpEnabledAt'>,
+    method: SignInMethod,
+    context: AuthContext = {},
+  ): Promise<LoginResult> {
     if (!user.isActive) {
       throw new DomainError(TradingErrorCode.FORBIDDEN, 'This account is disabled');
     }
 
     /**
-     * The password is right. If a second factor is on, the attempt stops here.
+     * Recognised. If a second factor is on, the attempt stops here.
      *
      * Note what does *not* happen yet: no tokens are issued, the failure counter
      * is not cleared, and `lastLoginAt` is not touched. Nobody has signed in.
@@ -249,6 +347,7 @@ export class AuthService {
         action: 'LOGIN_SECOND_FACTOR_REQUIRED',
         resourceType: 'User',
         resourceId: user.id,
+        after: { method },
         requestId: context.requestId ?? null,
         ipAddress: context.ipAddress ?? null,
         userAgent: context.userAgent ?? null,
@@ -256,7 +355,7 @@ export class AuthService {
       return { kind: 'twoFactorRequired', ...challenge };
     }
 
-    return { kind: 'authenticated', pair: await this.completeLogin(user, context) };
+    return { kind: 'authenticated', pair: await this.completeLogin(user, context, method) };
   }
 
   /**
@@ -303,13 +402,15 @@ export class AuthService {
       throw error;
     }
 
-    return this.completeLogin(user, context);
+    return this.completeLogin(user, context, null);
   }
 
   /** Everything that happens once, and only once, a sign-in has actually succeeded. */
   private async completeLogin(
     user: { id: string; email: string; role: UserRole },
     context: AuthContext,
+    /** `null` after a second factor: how it began is on the row that asked for one. */
+    method: SignInMethod | null,
   ): Promise<TokenPair> {
     await this.prisma.user.update({
       where: { id: user.id },
@@ -327,6 +428,7 @@ export class AuthService {
       action: 'LOGIN',
       resourceType: 'User',
       resourceId: user.id,
+      ...(method === null ? {} : { after: { method } }),
       requestId: context.requestId ?? null,
       ipAddress: context.ipAddress ?? null,
       userAgent: context.userAgent ?? null,
@@ -476,6 +578,7 @@ export class AuthService {
       where: { id: user.id },
       data: {
         passwordHash,
+        passwordSet: true,
         passwordResetTokenHash: null,
         passwordResetExpiresAt: null,
         failedLoginAttempts: 0,
@@ -513,6 +616,47 @@ export class AuthService {
       resourceType: 'User',
       resourceId: userId,
       after: { sessionsRevoked: revoked },
+    });
+  }
+
+  /**
+   * A password for somebody who has never had one: they opened their account
+   * through a provider. There is no old one to ask for, so the proof is a
+   * sign-in made a moment ago.
+   *
+   * Nothing else changes. Sessions are kept — nobody had a password that this
+   * takes away — and the provider still opens the account.
+   */
+  async chooseFirstPassword(
+    user: { readonly id: string; readonly sessionId: string },
+    newPassword: string,
+    context: AuthContext = {},
+  ): Promise<void> {
+    this.passwords.assertAcceptable(newPassword);
+    await this.sessions.assertRecent(user.id, user.sessionId);
+    const passwordHash = await this.passwords.hash(newPassword);
+    // Conditional on there being none: a second press, or another tab, must not
+    // replace a password somebody has just chosen without asking for it.
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: user.id, passwordSet: false },
+      data: { passwordHash, passwordSet: true },
+    });
+    if (count === 0) {
+      throw new DomainError(
+        TradingErrorCode.VALIDATION_FAILED,
+        'You already have a password. Change it instead.',
+      );
+    }
+    await this.audit.record({
+      actorId: user.id,
+      actorType: 'USER',
+      action: 'PASSWORD_CHANGED',
+      resourceType: 'User',
+      resourceId: user.id,
+      after: { first: true },
+      requestId: context.requestId ?? null,
+      ipAddress: context.ipAddress ?? null,
+      userAgent: context.userAgent ?? null,
     });
   }
 

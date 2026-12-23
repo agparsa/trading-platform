@@ -113,6 +113,8 @@ const ADDS_ENUM_VALUES: Readonly<Record<string, string>> = {
   '20260914100000_audit_report_kind': 'ReportKind: AUDIT',
   '20260914160000_orders_and_positions_report_kinds': 'ReportKind: ORDERS, POSITIONS',
   '20260926090100_order_event_unconfirmed': 'OrderEventType: UNCONFIRMED',
+  '20261223090500_sign_in_method_security_kinds':
+    'SecurityEventKind: SIGN_IN_METHOD_ADDED, SIGN_IN_METHOD_REMOVED',
 };
 
 const ADDS_ENUM_VALUE = /\bALTER\s+TYPE\b[\s\S]*?\bADD\s+VALUE\b/i;

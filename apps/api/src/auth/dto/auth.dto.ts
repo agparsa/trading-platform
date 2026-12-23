@@ -100,10 +100,19 @@ export const twoFactorLoginSchema = z
 
 export const twoFactorActivateSchema = z.object({ code: z.string().regex(/^[0-9]{6}$/) }).strict();
 
+/**
+ * `password` is left out by somebody who has none — they came through a
+ * provider — and the service then asks for a recent sign-in instead. Left out
+ * by anybody else, it is a wrong password.
+ */
 export const twoFactorDisableSchema = z
-  .object({ password: z.string().min(1).max(256), code: secondFactor })
+  .object({ password: z.string().min(1).max(256).optional(), code: secondFactor })
   .strict();
+
+/** A first password, for an account that was opened through a provider. */
+export const firstPasswordSchema = z.object({ newPassword: password }).strict();
 
 export class TwoFactorLoginDto extends createZodDto(twoFactorLoginSchema) {}
 export class TwoFactorActivateDto extends createZodDto(twoFactorActivateSchema) {}
 export class TwoFactorDisableDto extends createZodDto(twoFactorDisableSchema) {}
+export class FirstPasswordDto extends createZodDto(firstPasswordSchema) {}

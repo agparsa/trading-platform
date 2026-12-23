@@ -137,14 +137,15 @@ suite('Administration (integration)', () => {
     } as never);
     const audit = new AuditService(prismaService);
     secrets = new SecretBox(parseEncryptionKeys(KEY));
+    const sessions = new SessionsService(prismaService, audit, new SilentEmailAdapter());
     totp = new TotpService(
       prismaService,
       secrets as never,
       testPasswordService(),
       audit,
       config as never,
+      sessions,
     );
-    const sessions = new SessionsService(prismaService, audit, new SilentEmailAdapter());
 
     admin = new AdminService(
       prismaService,

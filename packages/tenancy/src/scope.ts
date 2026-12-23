@@ -48,6 +48,7 @@ export const TENANT_SCOPED_MODELS = new Set<string>([
   'User',
   'TotpRecoveryCode',
   'RefreshToken',
+  'ExternalIdentity',
   'InviteCode',
   'InviteRedemption',
   'Account',

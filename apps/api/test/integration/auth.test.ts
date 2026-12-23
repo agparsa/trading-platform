@@ -104,8 +104,8 @@ suite('Auth (integration)', () => {
     const secrets = new SecretBox(
       parseEncryptionKeys(config.get('SECRET_ENCRYPTION_KEYS') as string),
     ) as any;
-    totp = new TotpService(prismaService, secrets, passwords, audit, config as any);
     const sessions = new SessionsService(prismaService, audit, email);
+    totp = new TotpService(prismaService, secrets, passwords, audit, config as any, sessions);
     auth = new AuthService(
       prismaService,
       passwords,

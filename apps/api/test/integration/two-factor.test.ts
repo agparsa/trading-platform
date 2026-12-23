@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -79,8 +80,15 @@ suite('Two-factor authentication (integration)', () => {
     );
     const audit = new AuditService(prismaService);
     secrets = new SecretBox(parseEncryptionKeys(KEY));
-    totp = new TotpService(prismaService, secrets as never, passwords, audit, config as never);
     const sessions = new SessionsService(prismaService, audit, new SilentEmailAdapter());
+    totp = new TotpService(
+      prismaService,
+      secrets as never,
+      passwords,
+      audit,
+      config as never,
+      sessions,
+    );
     auth = new AuthService(
       prismaService,
       passwords,
@@ -161,6 +169,9 @@ suite('Two-factor authentication (integration)', () => {
     }
     throw new Error('the operation succeeded — it should have been refused');
   }
+
+  /** The person as a signed-in request names them; the session matters only to somebody without a password. */
+  const as = (id: string) => ({ id, sessionId: randomUUID() });
 
   describe('enrolment', () => {
     it('does not switch anything on until a code has been produced', async () => {
@@ -376,7 +387,7 @@ suite('Two-factor authentication (integration)', () => {
 
     it('invalidates old codes when 2FA is re-enrolled', async () => {
       const { userId, recoveryCodes, secret } = await enrolled();
-      await totp.disable(userId, PASSWORD, codeNow(secret));
+      await totp.disable(as(userId), PASSWORD, codeNow(secret));
 
       await totp.beginEnrolment(userId);
       const fresh = await secretOf(userId);
@@ -393,16 +404,16 @@ suite('Two-factor authentication (integration)', () => {
     it('needs the password and a live code', async () => {
       const { userId, secret } = await enrolled();
 
-      expect(await codeOf(() => totp.disable(userId, 'wrong-password', codeNow(secret)))).toBe(
+      expect(await codeOf(() => totp.disable(as(userId), 'wrong-password', codeNow(secret)))).toBe(
         TradingErrorCode.UNAUTHENTICATED,
       );
-      expect(await codeOf(() => totp.disable(userId, PASSWORD, '000000'))).toBe(
+      expect(await codeOf(() => totp.disable(as(userId), PASSWORD, '000000'))).toBe(
         TradingErrorCode.TWO_FACTOR_INVALID,
       );
       expect((await totp.status(userId)).enabled).toBe(true);
 
       advanceOneStep();
-      await totp.disable(userId, PASSWORD, codeNow(secret));
+      await totp.disable(as(userId), PASSWORD, codeNow(secret));
       expect(await totp.status(userId)).toMatchObject({
         enabled: false,
         pending: false,
@@ -412,7 +423,7 @@ suite('Two-factor authentication (integration)', () => {
 
     it('leaves nothing behind that could still authenticate', async () => {
       const { userId, secret } = await enrolled();
-      await totp.disable(userId, PASSWORD, codeNow(secret));
+      await totp.disable(as(userId), PASSWORD, codeNow(secret));
 
       const row = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
       expect(row.totpSecret).toBeNull();
@@ -426,7 +437,7 @@ suite('Two-factor authentication (integration)', () => {
 
     it('records both directions in the audit trail', async () => {
       const { userId, secret } = await enrolled();
-      await totp.disable(userId, PASSWORD, codeNow(secret));
+      await totp.disable(as(userId), PASSWORD, codeNow(secret));
 
       const actions = await prisma.auditLog.findMany({
         where: { actorId: userId, action: { startsWith: 'TWO_FACTOR' } },

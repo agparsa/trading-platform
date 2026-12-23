@@ -81,14 +81,15 @@ suite('Sessions and device visibility (integration)', () => {
     tokens = new TokenService(new JwtService({}), config as never, prismaService);
     const audit = new AuditService(prismaService);
     const secrets = new SecretBox(parseEncryptionKeys(generateEncryptionKey('test')));
+    sessions = new SessionsService(prismaService, audit, email);
     const totp = new TotpService(
       prismaService,
       secrets as never,
       passwords,
       audit,
       config as never,
+      sessions,
     );
-    sessions = new SessionsService(prismaService, audit, email);
     auth = new AuthService(
       prismaService,
       passwords,

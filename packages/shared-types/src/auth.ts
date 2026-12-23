@@ -40,3 +40,70 @@ export function isTwoFactorChallenge(
 ): response is TwoFactorChallengeResponse {
   return (response as { twoFactorRequired?: unknown }).twoFactorRequired === true;
 }
+
+/**
+ * Signing in with an account somebody already has elsewhere.
+ *
+ * The provider vouches for *who the person is over there*; the platform keeps
+ * its own user, its own second factor and its own session. See
+ * docs/external-sign-in.md for the whole route and why it goes the way it does.
+ */
+export const EXTERNAL_PROVIDERS = ['google', 'apple', 'facebook'] as const;
+export type ExternalProvider = (typeof EXTERNAL_PROVIDERS)[number];
+
+export function isExternalProvider(value: unknown): value is ExternalProvider {
+  return EXTERNAL_PROVIDERS.includes(value as ExternalProvider);
+}
+
+/** `GET /auth/external/providers`: what this deployment has keys for. */
+export interface ExternalProvidersResponse {
+  readonly providers: readonly ExternalProvider[];
+}
+
+/** `POST /auth/external/start`: where to send the person. */
+export interface ExternalStartResponse {
+  readonly url: string;
+}
+
+/**
+ * The provider's answer was good and there is no account here yet, and one
+ * cannot be opened without something only the person can give.
+ *
+ * The same ticket is presented again with what is asked for.
+ */
+export interface ExternalNeedsResponse {
+  readonly needs: ExternalNeed;
+  readonly provider: ExternalProvider;
+}
+
+/**
+ * `email` — the provider gave no address, and an account here has one.
+ * `inviteCode` — this platform registers by invitation.
+ */
+export type ExternalNeed = 'email' | 'inviteCode';
+
+export type ExternalSignInResponse = SignInResponse | ExternalNeedsResponse;
+
+export function isExternalNeeds(
+  response: ExternalSignInResponse,
+): response is ExternalNeedsResponse {
+  return typeof (response as { needs?: unknown }).needs === 'string';
+}
+
+/** One provider account connected to the signed-in person's. */
+export interface ConnectedSignIn {
+  readonly provider: ExternalProvider;
+  /** The address the provider gave, to recognise it by. */
+  readonly email: string | null;
+  readonly connectedAt: string;
+  readonly lastUsedAt: string | null;
+}
+
+/** `GET /auth/external`: every way into the signed-in person's account. */
+export interface SignInMethodsResponse {
+  /** False for an account opened through a provider that never chose a password. */
+  readonly passwordSet: boolean;
+  readonly connected: readonly ConnectedSignIn[];
+  /** Providers this deployment offers, connected or not. */
+  readonly available: readonly ExternalProvider[];
+}

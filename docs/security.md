@@ -56,21 +56,25 @@ nothing else. That is the guarantee, and `logging.test.ts` asserts it by sending
 a body full of credentials through a real pino stack **with the redaction turned
 off** and finding none of them.
 
-Three rules therefore have something to remove, and each is measured both ways —
+Four rules therefore have something to remove, and each is measured both ways —
 present in the log without the configuration, absent with it:
 
 ```
 req.headers.authorization
 req.headers.cookie
 res.headers["set-cookie"]
+res.headers.location
 ```
+
+The last is the way back from a sign-in provider, whose address ends in the
+ticket that collects the session.
 
 Removed rather than masked: a key left behind with `[Redacted]` still says which
 requests carried a credential.
 
 The body paths — `password`, `currentPassword`, `newPassword`, `totpCode`,
-`code`, `challengeToken`, `refreshToken`, `token`, `inviteCode`, `pushToken` —
-**remove nothing today**, and are kept because adding a body serialiser is the
+`code`, `challengeToken`, `refreshToken`, `token`, `inviteCode`, `ticket`,
+`verifier`, `pushToken` — **remove nothing today**, and are kept because adding a body serialiser is the
 first thing anybody reaches for when a validation failure has to be diagnosed in
 production. `scripts/log-redaction.test.ts` checks that list against every zod
 schema in the API: a new field whose name looks like a credential must be
@@ -80,7 +84,10 @@ as the audit log's own list.
 **A query string cannot be redacted.** `req.url` is logged whole, and logged
 again by nginx and by anything else in front of it. The WebSocket gateway reads
 its token from the handshake `auth` rather than a query parameter for that
-reason; the same test holds every HTTP route to it.
+reason; the same test holds every HTTP route to it. One address is not ours to
+choose: a sign-in provider sends people back with its one-time code in the query.
+That route is written to no access log, and the API logs it without its query
+([external-sign-in.md](./external-sign-in.md)).
 
 The worker has no redaction block and needs none: it is a headless application
 context and serves no HTTP, so there is no request to redact. A test pins that,

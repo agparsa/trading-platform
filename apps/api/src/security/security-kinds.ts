@@ -49,6 +49,21 @@ export const SECURITY_KINDS: Readonly<Record<string, SecurityKind>> = {
     severity: 'WARNING',
     subject: 'resource',
   },
+  /**
+   * WARNING for the one that adds: a provider connected to an account is a way
+   * in that survives a password change, which is what somebody who has taken
+   * the account would leave behind them.
+   */
+  SIGN_IN_METHOD_ADDED: {
+    kind: 'SIGN_IN_METHOD_ADDED',
+    severity: 'WARNING',
+    subject: 'resource',
+  },
+  SIGN_IN_METHOD_REMOVED: {
+    kind: 'SIGN_IN_METHOD_REMOVED',
+    severity: 'NOTICE',
+    subject: 'resource',
+  },
   'api_key.minted': { kind: 'API_KEY_MINTED', severity: 'NOTICE', subject: 'actor' },
   'api_key.revoked': { kind: 'API_KEY_REVOKED', severity: 'NOTICE', subject: 'actor' },
   'service_token.minted': { kind: 'SERVICE_TOKEN_MINTED', severity: 'NOTICE', subject: 'actor' },

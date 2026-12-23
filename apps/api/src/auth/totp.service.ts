@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/audit/audit.service';
 import { SecretBoxService } from '../common/crypto/crypto.module';
 import { PasswordService } from './password.service';
+import { SessionsService } from './sessions.service';
 import {
   base32Decode,
   generateRecoveryCode,
@@ -68,7 +69,9 @@ function hashRecoveryCode(code: string): string {
  *
  * **Turning it off costs as much as turning it on.** Disabling asks for the
  * password *and* a current code, because an attacker holding a stolen session
- * would otherwise simply remove the factor that was in their way.
+ * would otherwise simply remove the factor that was in their way. Somebody who
+ * came through a provider has no password; from them it asks for a session that
+ * began a moment ago, which a stolen one did not.
  */
 @Injectable()
 export class TotpService {
@@ -80,6 +83,7 @@ export class TotpService {
     private readonly passwords: PasswordService,
     private readonly audit: AuditService,
     @Inject(ConfigService) private readonly config: ConfigService<Env, true>,
+    private readonly sessions: SessionsService,
   ) {}
 
   async status(userId: string): Promise<TotpStatus> {
@@ -203,11 +207,25 @@ export class TotpService {
     return { recoveryCodes: codes };
   }
 
-  /** Turning it off needs the password and a live code. */
-  async disable(userId: string, password: string, code: string, requestId?: string): Promise<void> {
+  /**
+   * Turning it off needs a live code and the password — or, from somebody who
+   * came through a provider and has none, a sign-in made a moment ago.
+   */
+  async disable(
+    { id: userId, sessionId }: { readonly id: string; readonly sessionId: string },
+    password: string | undefined,
+    code: string,
+    requestId?: string,
+  ): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { passwordHash: true, totpSecret: true, totpEnabledAt: true, totpLastStep: true },
+      select: {
+        passwordHash: true,
+        passwordSet: true,
+        totpSecret: true,
+        totpEnabledAt: true,
+        totpLastStep: true,
+      },
     });
     if (user.totpEnabledAt === null || user.totpSecret === null) {
       throw new DomainError(
@@ -215,7 +233,9 @@ export class TotpService {
         'Two-factor authentication is not on',
       );
     }
-    if (!(await this.passwords.verify(user.passwordHash, password))) {
+    if (!user.passwordSet) {
+      await this.sessions.assertRecent(userId, sessionId);
+    } else if (!(await this.passwords.verify(user.passwordHash, password ?? ''))) {
       throw new DomainError(TradingErrorCode.UNAUTHENTICATED, 'Password is not correct');
     }
     await this.consume(userId, code);

@@ -5,6 +5,9 @@ import { AuditService } from '../common/audit/audit.service';
 import { EmailPort } from './email/email.port';
 import { coarseIp, describeDevice } from './device';
 
+/** How long after signing in somebody is still taken to be the one who did. */
+export const RECENT_SIGN_IN_MS = 15 * 60_000;
+
 export interface SessionSummary {
   /** The rotation family. One login, however many times its token has rotated. */
   id: string;
@@ -251,6 +254,30 @@ export class SessionsService {
     });
 
     return { revoked: result.count };
+  }
+
+  /**
+   * Refuses unless this very session began a moment ago.
+   *
+   * For the few things that need more than a session — which may be a laptop
+   * left open on a desk — from somebody who has no password to be asked for,
+   * because they came through a provider and never chose one. Signing in again
+   * is the proof they do have.
+   *
+   * A session began when its *family* did. The newest token says only when the
+   * page last refreshed, which is every few minutes for as long as it is open.
+   */
+  async assertRecent(userId: string, familyId: string): Promise<void> {
+    const began = await this.prisma.refreshToken.aggregate({
+      where: { userId, familyId },
+      _min: { createdAt: true },
+    });
+    const at = began._min.createdAt;
+    if (at !== null && Date.now() - at.getTime() <= RECENT_SIGN_IN_MS) return;
+    throw new DomainError(
+      TradingErrorCode.RECENT_SIGN_IN_REQUIRED,
+      'For your safety, sign in again to do this',
+    );
   }
 
   /**

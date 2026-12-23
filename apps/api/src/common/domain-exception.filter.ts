@@ -59,6 +59,14 @@ const STATUS_BY_CODE: Readonly<Partial<Record<TradingErrorCode, HttpStatus>>> = 
   // would conclude the credentials were rejected and stop asking.
   [TradingErrorCode.TWO_FACTOR_REQUIRED]: HttpStatus.UNAUTHORIZED,
   [TradingErrorCode.TWO_FACTOR_INVALID]: HttpStatus.UNAUTHORIZED,
+  // 400, not 401: a client answers a 401 by renewing its session, and there is
+  // no session here to renew.
+  [TradingErrorCode.EXTERNAL_SIGN_IN_FAILED]: HttpStatus.BAD_REQUEST,
+  [TradingErrorCode.EXTERNAL_ACCOUNT_EXISTS]: HttpStatus.CONFLICT,
+  [TradingErrorCode.EXTERNAL_IDENTITY_TAKEN]: HttpStatus.CONFLICT,
+  [TradingErrorCode.LAST_SIGN_IN_METHOD]: HttpStatus.CONFLICT,
+  // 403: who they are is not in doubt, only whether it is still them.
+  [TradingErrorCode.RECENT_SIGN_IN_REQUIRED]: HttpStatus.FORBIDDEN,
   [TradingErrorCode.SYMBOL_NOT_TRADEABLE]: HttpStatus.UNPROCESSABLE_ENTITY,
   [TradingErrorCode.ORDER_NOT_MODIFIABLE]: HttpStatus.UNPROCESSABLE_ENTITY,
 

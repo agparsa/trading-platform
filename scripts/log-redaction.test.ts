@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   NOT_SECRET_BODY_FIELDS,
+  PROVIDER_CALLBACK,
   SECRET_BODY_FIELDS,
   SECRET_NAME_PATTERN,
 } from '../apps/api/src/common/logging';
@@ -218,6 +219,21 @@ describe('the redaction list against the API it protects', () => {
    * already refuses to read its token from one; this holds the HTTP routes to
    * the same rule.
    */
+  /**
+   * The exception, which is a provider's and not ours. The scan below cannot see
+   * it — the callback takes its query as one object — so it is stated here, with
+   * what makes it acceptable: neither log keeps the address.
+   */
+  it('keeps a sign-in provider’s callback out of both logs, whose query is a code', () => {
+    const callback = '/api/v1/auth/external/apple/callback?code=x&state=y';
+    expect(PROVIDER_CALLBACK.test(callback)).toBe(true);
+    const nginx = readFileSync(join(__dirname, '..', 'docker', 'nginx', 'nginx.conf'), 'utf8');
+    const block = /location ~ (\S+auth\/external\S+) \{([^}]*)\}/.exec(nginx);
+    expect(block, 'nginx has no location of its own for the callback').not.toBeNull();
+    expect(new RegExp(block![1]!).test(callback.split('?')[0]!)).toBe(true);
+    expect(block![2]).toContain('access_log off;');
+  });
+
   it('takes no credential as a query parameter, because a query string cannot be redacted', () => {
     const offenders: string[] = [];
     for (const path of sourceFiles(API_SRC)) {

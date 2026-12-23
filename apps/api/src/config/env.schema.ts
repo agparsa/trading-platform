@@ -1,3 +1,4 @@
+import { createPrivateKey } from 'node:crypto';
 import { z } from 'zod';
 import { parseEncryptionKeys } from '@tp/crypto-core';
 
@@ -9,6 +10,23 @@ import { parseEncryptionKeys } from '@tp/crypto-core';
  * discovers it on the first login is not an acceptable failure mode.
  */
 const port = z.coerce.number().int().min(1).max(65535);
+
+/** What each sign-in provider needs before it can be offered. */
+const PROVIDER_KEYS = [
+  ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
+  ['APPLE_SERVICES_ID', 'APPLE_TEAM_ID', 'APPLE_KEY_ID', 'APPLE_PRIVATE_KEY'],
+  ['FACEBOOK_APP_ID', 'FACEBOOK_APP_SECRET'],
+] as const;
+
+/** Whether this is a key Apple's client secret can be signed with. */
+function isSigningKey(pem: string): boolean {
+  try {
+    const key = createPrivateKey(pem);
+    return key.asymmetricKeyType === 'ec' && key.asymmetricKeyDetails?.namedCurve === 'prime256v1';
+  } catch {
+    return false;
+  }
+}
 
 export const envSchema = z
   .object({
@@ -244,6 +262,43 @@ export const envSchema = z
       ),
 
     APP_PUBLIC_URL: z.string().url().default('http://localhost:3000'),
+    /**
+     * Where this API is reached from outside, when that is not the web's own
+     * address: the callback a sign-in provider sends people back to is built on
+     * it, and must match what is registered with the provider exactly. Unset,
+     * the web and the API share `APP_PUBLIC_URL`, as they do behind the
+     * platform's nginx.
+     */
+    API_PUBLIC_URL: z.string().url().optional(),
+
+    /**
+     * Signing in with Google, Apple or Facebook. Each is offered when its keys
+     * are here and does not exist when they are not. See docs/external-sign-in.md
+     * for where each value comes from and what to register with the provider.
+     */
+    GOOGLE_CLIENT_ID: z.string().optional(),
+    /** A secret: `GOOGLE_CLIENT_SECRET_FILE` where the platform can mount one. */
+    GOOGLE_CLIENT_SECRET: z.string().optional(),
+    /** The Services ID (`ir.example.signin`), not the app's bundle id. */
+    APPLE_SERVICES_ID: z.string().optional(),
+    APPLE_TEAM_ID: z.string().optional(),
+    APPLE_KEY_ID: z.string().optional(),
+    /**
+     * The contents of the `.p8` file Apple lets one download once. A secret, and
+     * many lines long: `APPLE_PRIVATE_KEY_FILE` is the natural way to give it,
+     * and on one line its line breaks may be written `\n`.
+     */
+    APPLE_PRIVATE_KEY: z
+      .string()
+      .transform((pem) => pem.replace(/\\n/g, '\n').trim())
+      .refine(isSigningKey, { message: 'is not the PEM of an Apple .p8 key (EC, P-256)' })
+      .optional(),
+    FACEBOOK_APP_ID: z
+      .string()
+      .regex(/^\d+$/, { message: 'is the number Meta calls the App ID' })
+      .optional(),
+    /** A secret: `FACEBOOK_APP_SECRET_FILE` where the platform can mount one. */
+    FACEBOOK_APP_SECRET: z.string().optional(),
     // 'log' prints verification and reset links to the server log. It is a
     // development stand-in and refuses to run under NODE_ENV=production.
     // 'smtp' sends through EMAIL_SMTP_HOST; 'none' discards, on purpose.
@@ -743,6 +798,20 @@ export const envSchema = z
             `as; "${env.EMAIL_FROM}" is not one, and most servers refuse or spam-folder it.`,
         });
       }
+    }
+    /**
+     * A provider is all of its keys or none. With half of them the button would
+     * be offered, or silently not, and whoever set the other half would find out
+     * from somebody who could not sign in.
+     */
+    for (const keys of PROVIDER_KEYS) {
+      const missing = keys.filter((key) => env[key] === undefined);
+      if (missing.length === 0 || missing.length === keys.length) continue;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [missing[0]!],
+        message: `${keys.join(', ')} go together: a sign-in provider needs every one of them.`,
+      });
     }
     if (
       env.NODE_ENV === 'production' &&

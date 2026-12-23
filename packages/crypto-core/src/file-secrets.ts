@@ -56,6 +56,13 @@ export const FILE_BACKED_SECRETS: readonly string[] = [
   'GRAFANA_ADMIN_PASSWORD',
   /** The SMTP login the API sends verification and reset mail through. */
   'EMAIL_SMTP_PASSWORD',
+  /**
+   * What proves this deployment to a sign-in provider. Apple's is a private key
+   * of several lines, which a file holds better than a variable does.
+   */
+  'GOOGLE_CLIENT_SECRET',
+  'APPLE_PRIVATE_KEY',
+  'FACEBOOK_APP_SECRET',
   /** The market-data vendor's key, when a live price source needs one. */
   'TWELVEDATA_API_KEY',
   'OANDA_API_KEY',

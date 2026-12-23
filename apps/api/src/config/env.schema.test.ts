@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { corsOrigins, envSchema, rateLimits, validateEnv } from './env.schema';
 import { isCurrentlyVerified, KycStatus } from '@tp/kyc-core';
@@ -262,5 +263,45 @@ describe('a setting left blank', () => {
   it('does not rescue a required setting', () => {
     // Blank-stripping must not turn a missing database URL into a default.
     expect(() => validateEnv({ ...base, DATABASE_URL: '' })).toThrow(/DATABASE_URL/);
+  });
+});
+
+/** A provider with half of its keys is a button that cannot work, found out by whoever presses it. */
+describe('the keys of a sign-in provider', () => {
+  const pem = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+    .privateKey.export({ type: 'pkcs8', format: 'pem' })
+    .toString();
+  const apple = {
+    APPLE_SERVICES_ID: 'ir.example.signin',
+    APPLE_TEAM_ID: 'TEAM123456',
+    APPLE_KEY_ID: 'KEY1234567',
+    APPLE_PRIVATE_KEY: pem,
+  };
+
+  it('are all there or none', () => {
+    expect(validateEnv({ ...base }).GOOGLE_CLIENT_ID).toBeUndefined();
+    expect(validateEnv({ ...base, ...apple }).APPLE_PRIVATE_KEY).toBe(pem.trim());
+    expect(() => validateEnv({ ...base, GOOGLE_CLIENT_ID: 'g' })).toThrow(/GOOGLE_CLIENT_SECRET/);
+    expect(() => validateEnv({ ...base, FACEBOOK_APP_SECRET: 'f' })).toThrow(/FACEBOOK_APP_ID/);
+    expect(() => validateEnv({ ...base, ...apple, APPLE_KEY_ID: '' })).toThrow(/APPLE_KEY_ID/);
+  });
+
+  it('may hold Apple’s key on one line, which is how a .env file holds it', () => {
+    const oneLine = pem.trim().replaceAll('\n', '\\n');
+    expect(oneLine).not.toContain('\n');
+    expect(validateEnv({ ...base, ...apple, APPLE_PRIVATE_KEY: oneLine }).APPLE_PRIVATE_KEY).toBe(
+      pem.trim(),
+    );
+  });
+
+  it('refuse at boot what could not sign, without repeating it', () => {
+    const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 })
+      .privateKey.export({ type: 'pkcs8', format: 'pem' })
+      .toString();
+    for (const wrong of ['not a key', rsa, pem.slice(0, 80)]) {
+      const refused = (): unknown => validateEnv({ ...base, ...apple, APPLE_PRIVATE_KEY: wrong });
+      expect(refused).toThrow(/APPLE_PRIVATE_KEY: is not the PEM/);
+      expect(refused).not.toThrow(new RegExp(wrong.slice(0, 12)));
+    }
   });
 });

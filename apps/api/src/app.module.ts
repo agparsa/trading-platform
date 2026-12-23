@@ -51,7 +51,7 @@ import { EventsModule } from './realtime/events.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { PlatformMetricsModule } from './metrics/platform-metrics.module';
 import { BearerAuthGuard } from './common/guards/bearer-auth.guard';
-import { redactionOptions } from './common/logging';
+import { redactionOptions, serialiseRequest } from './common/logging';
 import { trackerFor } from './common/throttler-tracker';
 import { IpRulesGuard } from './security/ip-rules.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -79,6 +79,7 @@ import { TenantMiddleware } from './tenancy/tenant.middleware';
           // remove something today and which are there for the day a body
           // serialiser is added; `logging.test.ts` measures both.
           redact: redactionOptions(),
+          serializers: { req: serialiseRequest },
         },
         // nestjs-pino's default is the bare `*`, which Express 5 no longer
         // parses; Nest rewrote it to this at every boot with a warning per

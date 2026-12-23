@@ -62,6 +62,12 @@ export const SECRET_BODY_FIELDS = [
   'token',
   /** Registration in invite mode; audited by fingerprint, never by value. */
   'inviteCode',
+  /**
+   * What a finished provider sign-in is collected with, and the secret that
+   * proves who began it. Together they are a sign-in.
+   */
+  'ticket',
+  'verifier',
   /** A bearer credential for delivering a notification to somebody's handset. */
   'pushToken',
 ] as const;
@@ -74,6 +80,8 @@ export const SECRET_BODY_FIELDS = [
  */
 export const NOT_SECRET_BODY_FIELDS: Readonly<Record<string, string>> = {
   symbolCode: 'An instrument symbol — EURUSD. Public, and printed on the screen.',
+  challenge:
+    'The SHA-256 of a secret a sign-in keeps to itself. Made to be shown: it proves nothing without the secret, which is `verifier`.',
   errorCode:
     "A push provider's own word for why it refused — UNREGISTERED, UNAVAILABLE. A filter on the delivery view, and printed on it.",
 };
@@ -86,6 +94,11 @@ export const SERIALISED_SECRET_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
   'res.headers["set-cookie"]',
+  /**
+   * The one redirect this API sends takes somebody back from a sign-in provider
+   * with the ticket that collects their session on the end of it.
+   */
+  'res.headers.location',
 ] as const;
 
 /**
@@ -118,4 +131,24 @@ export function redactionOptions(): { paths: string[]; remove: true } {
  * so rather than the log aggregator.
  */
 export const SECRET_NAME_PATTERN =
-  /secret|token|password|credential|passphrase|apikey|api_key|private|signature|challenge|otp|^code$|Code$/i;
+  /secret|token|password|credential|passphrase|apikey|api_key|private|signature|challenge|verifier|ticket|otp|^code$|Code$/i;
+
+/**
+ * The one route whose query string *is* a credential, and not by our choice.
+ *
+ * A sign-in provider sends the person back with `?code=…&state=…`: that is
+ * OAuth, and the address is one it calls. The code is spent on the same request
+ * and is worthless without this deployment's own secret, but it does not belong
+ * in a log either — so for this route the query is left out, here and in
+ * nginx, rather than redacted, which nothing can do to an address.
+ */
+export const PROVIDER_CALLBACK = /\/auth\/external\/[a-z]+\/callback(?:$|\?)/;
+
+/** pino-http's own `req`, less the query string of a provider's callback. */
+export function serialiseRequest<T extends { url?: string; query?: unknown }>(request: T): T {
+  if (request.url !== undefined && PROVIDER_CALLBACK.test(request.url)) {
+    request.url = request.url.split('?')[0]!;
+    request.query = {};
+  }
+  return request;
+}

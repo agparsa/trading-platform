@@ -99,7 +99,14 @@ suite('Brokers (integration)', () => {
       prismaService,
       passwords,
       new TokenService(new JwtService({}), config as never, prismaService),
-      new TotpService(prismaService, secrets, passwords, audit, config as never),
+      new TotpService(
+        prismaService,
+        secrets,
+        passwords,
+        audit,
+        config as never,
+        new SessionsService(prismaService, audit, new SilentEmail()),
+      ),
       new SessionsService(prismaService, audit, new SilentEmail()),
       new AccountsService(
         prismaService,

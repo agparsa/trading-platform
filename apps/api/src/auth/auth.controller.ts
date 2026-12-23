@@ -17,33 +17,27 @@ import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import {
-  API_VERSION,
-  DomainError,
-  TradingErrorCode,
-  type AuthTokenResponse,
-  type TwoFactorChallengeResponse,
-} from '@tp/shared-types';
+import { DomainError, TradingErrorCode } from '@tp/shared-types';
 import { corsOrigins, rateLimits, RATE_LIMIT_WINDOW_MS, type Env } from '../config/env.schema';
-import { parseDuration } from './token.service';
 import {
   clearRefreshCookie,
   isAllowedOrigin,
   readRefreshCookie,
-  refreshCookiePath,
   issuesBodyRefreshToken,
   setRefreshCookie,
   type CookieOptions,
 } from './refresh-cookie';
+import { contextOf, refreshCookieOptions, signInAnswer, tokenResponse } from './sign-in-answer';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser, type AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { SelfService } from '../common/decorators/self-service.decorator';
 import { clientAddress, RequestWithContext } from '../common/request-context';
-import { AuthService, type AuthContext } from './auth.service';
+import { AuthService } from './auth.service';
 import { TotpService, type TotpStatus } from './totp.service';
 import { SessionsService, type AddressSummary, type SessionSummary } from './sessions.service';
 import {
   ChangePasswordDto,
+  FirstPasswordDto,
   LoginDto,
   RefreshDto,
   RegisterDto,
@@ -55,14 +49,6 @@ import {
   VerifyEmailDto,
 } from './dto/auth.dto';
 
-function contextOf(request: RequestWithContext): AuthContext {
-  return {
-    requestId: request.requestId,
-    ipAddress: clientAddress(request),
-    userAgent: request.header('user-agent'),
-  };
-}
-
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
@@ -73,17 +59,8 @@ export class AuthController {
     @Inject(ConfigService) private readonly config: ConfigService<Env, true>,
   ) {}
 
-  /**
-   * How the refresh cookie is scoped, derived from the same configuration the
-   * router uses. Hard-coding the path here would let a change to the global
-   * prefix silently orphan every existing session's cookie.
-   */
   private cookieOptions(): CookieOptions {
-    return {
-      path: refreshCookiePath(this.config.get('API_GLOBAL_PREFIX', { infer: true }), API_VERSION),
-      secure: this.config.get('NODE_ENV', { infer: true }) === 'production',
-      maxAgeSeconds: parseDuration(this.config.get('JWT_REFRESH_TTL', { infer: true })),
-    };
+    return refreshCookieOptions(this.config);
   }
 
   /**
@@ -137,22 +114,7 @@ export class AuthController {
       ...contextOf(request),
       installationId: body.installationId ?? null,
     });
-    if (result.kind === 'twoFactorRequired') {
-      // No cookie is set and no access token is returned: nobody has signed in
-      // yet. The challenge is the only thing that crosses, and on its own it
-      // opens nothing.
-      const challenge: TwoFactorChallengeResponse = {
-        twoFactorRequired: true,
-        challengeToken: result.challengeToken,
-        expiresIn: result.expiresIn,
-      };
-      return challenge;
-    }
-    setRefreshCookie(response, result.pair.refreshToken, this.cookieOptions());
-    // The refresh token is absent from the body for a browser: returning it
-    // there would put it back within reach of any injected script. A native
-    // client, which cannot be one, gets it — see `issuesBodyRefreshToken`.
-    return tokenResponse(result.pair, issuesBodyRefreshToken(request, body));
+    return signInAnswer(result, { request, response, body, cookie: this.cookieOptions() });
   }
 
   /**
@@ -232,7 +194,7 @@ export class AuthController {
     @Body() body: TwoFactorDisableDto,
     @Req() request: RequestWithContext,
   ): Promise<void> {
-    await this.totp.disable(user.id, body.password, body.code, request.requestId);
+    await this.totp.disable(user, body.password, body.code, request.requestId);
   }
 
   /**
@@ -389,21 +351,23 @@ export class AuthController {
     await this.auth.changePassword(user.id, body.currentPassword, body.newPassword);
   }
 
+  /** For somebody who came through a provider and never had one. */
+  @SelfService()
+  @Throttle({ default: { limit: rateLimits.login, ttl: RATE_LIMIT_WINDOW_MS } })
+  @Post('password/first')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Choose a first password; needs a sign-in made in the last minutes' })
+  async chooseFirstPassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: FirstPasswordDto,
+    @Req() request: RequestWithContext,
+  ): Promise<void> {
+    await this.auth.chooseFirstPassword(user, body.newPassword, contextOf(request));
+  }
+
   @Get('me')
   @ApiOperation({ summary: 'The authenticated user' })
   me(@CurrentUser() user: AuthenticatedUser): AuthenticatedUser {
     return user;
   }
-}
-
-/** The one shape every sign-in and refresh answers with. See `AuthTokenResponse`. */
-function tokenResponse(
-  pair: { accessToken: string; refreshToken: string; expiresIn: number },
-  includeRefreshToken: boolean,
-): AuthTokenResponse {
-  return {
-    accessToken: pair.accessToken,
-    expiresIn: pair.expiresIn,
-    ...(includeRefreshToken ? { refreshToken: pair.refreshToken } : {}),
-  };
 }

@@ -40,13 +40,13 @@ reads as currency.
 <!-- measured:begin -->
 
 **4 applications** (`api`, `web`, `worker`, `mobile`) and
-**21 workspace packages**, on **74 Prisma models**
-with **64 migrations** applied, serving **262 API routes**.
+**21 workspace packages**, on **75 Prisma models**
+with **66 migrations** applied, serving **272 API routes**.
 
-Roughly **195,000 lines** of TypeScript across
-1,009 files.
+Roughly **227,000 lines** of TypeScript across
+1,175 files.
 
-Counted at `e771657` on 2026-11-20 by `pnpm measure`. The
+Counted at `77a7e55` on 2026-12-23 by `pnpm measure`. The
 structural counts above are checked against the working tree on every build;
 the line and file counts move with every commit and are as old as the date
 beside them.

@@ -37,6 +37,9 @@ resolves only the variables on its list, and only those:
 | `FCM_SERVICE_ACCOUNT_JSON`                    | worker                                           |
 | `APNS_CREDENTIALS_JSON`                       | worker                                           |
 | `EMAIL_SMTP_PASSWORD`                         | API, worker                                      |
+| `GOOGLE_CLIENT_SECRET`                        | API                                              |
+| `APPLE_PRIVATE_KEY`                           | API                                              |
+| `FACEBOOK_APP_SECRET`                         | API                                              |
 | `TWELVEDATA_API_KEY`                          | API                                              |
 | `OANDA_API_KEY`                               | API                                              |
 | `FASTFOREX_API_KEY`                           | API                                              |
