@@ -9,9 +9,12 @@ import {
 } from '@tanstack/react-query';
 import type { ApiClient } from '@tp/api-client';
 import type {
+  ExternalProvider,
+  ExternalProvidersResponse,
   MarketStatusDto,
   NotificationPreferenceDto,
   NotificationSettingsDto,
+  SignInMethodsResponse,
 } from '@tp/shared-types';
 import { barWindow, RESOLUTION_MINUTES, tradeCardWindow, type Resolution } from '@tp/chart-core';
 import { withClosed, withLevels, type CloseAnswer, type LevelsAnswer } from './confirmed-answers';
@@ -225,6 +228,8 @@ export const queryKeys = {
   withdrawalTerms: (currency: string) => ['withdrawal-terms', currency] as const,
   apiKeys: ['api-keys'] as const,
   securityEvents: ['security-events'] as const,
+  externalProviders: ['external-providers'] as const,
+  signInMethods: ['sign-in-methods'] as const,
   addresses: ['addresses'] as const,
   features: ['features'] as const,
   ledger: (accountId: string) => ['ledger', accountId] as const,
@@ -1295,6 +1300,69 @@ export function useSecurityEvents(limit = 50) {
     queryFn: () => api.get<{ events: SecurityEventRow[] }>(`/security/events?limit=${limit}`),
     enabled: accessToken !== null,
     refetchInterval: 60_000,
+  });
+}
+
+/** Which providers this deployment offers for signing in. Configuration: it changes with a deploy. */
+export function useExternalProviders() {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: queryKeys.externalProviders,
+    queryFn: () => api.get<ExternalProvidersResponse>('/auth/external/providers'),
+    staleTime: Infinity,
+    // Nobody is kept from their password by not knowing what else there is.
+    retry: false,
+  });
+}
+
+/** Every way into the signed-in person's account: a password or none, and what is connected. */
+export function useSignInMethods() {
+  const { api, accessToken } = useSession();
+  return useQuery({
+    queryKey: queryKeys.signInMethods,
+    queryFn: () => api.get<SignInMethodsResponse>('/auth/external'),
+    enabled: accessToken !== null,
+  });
+}
+
+export function useDisconnectProvider() {
+  const { api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (provider: ExternalProvider) =>
+      api.delete<SignInMethodsResponse>(`/auth/external/${provider}`, {
+        idempotencyKey: crypto.randomUUID(),
+      }),
+    onSuccess: (methods) => {
+      client.setQueryData(queryKeys.signInMethods, methods);
+      void client.invalidateQueries({ queryKey: queryKeys.securityEvents });
+    },
+  });
+}
+
+/** A first password, for an account that was opened through a provider. */
+export function useChooseFirstPassword() {
+  const { api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (newPassword: string) =>
+      api.post('/auth/password/first', { newPassword }, { idempotencyKey: crypto.randomUUID() }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.signInMethods });
+      void client.invalidateQueries({ queryKey: queryKeys.securityEvents });
+    },
+  });
+}
+
+/**
+ * Changes the password. The server ends every session with it, this one
+ * included — whoever else knew the old one is out — so the caller signs out.
+ */
+export function useChangePassword() {
+  const { api } = useSession();
+  return useMutation({
+    mutationFn: (input: { currentPassword: string; newPassword: string }) =>
+      api.post('/auth/password', input, { idempotencyKey: crypto.randomUUID() }),
   });
 }
 

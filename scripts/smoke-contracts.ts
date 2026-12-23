@@ -35,6 +35,7 @@ import {
   typedCalls,
 } from './response-contracts';
 import { type OpenApiDocument, checkRequests, sentBodies } from './request-contracts';
+import { OFFERED_PROVIDERS, digestOf, plantTicket } from './provider-ticket';
 
 const BASE = `http://127.0.0.1:${process.env.API_PORT ?? '4000'}`;
 const API = `${BASE}/api/v1`;
@@ -942,6 +943,48 @@ async function setUp(prisma: PrismaClient, answers: Answers): Promise<World> {
       },
     }),
   );
+  // Somebody who came through a provider: opened with one, connected another,
+  // and disconnected the first.
+  const { tenantId } = await prisma.user.findUniqueOrThrow({ where: { id: trader.userId } });
+  answers.record(
+    'POST /auth/external/start',
+    await request(null, 'POST', '/auth/external/start', {
+      body: { provider: 'google', client: 'web', challenge: digestOf('x') },
+    }),
+  );
+  const claims = {
+    provider: 'google',
+    subject: `contracts-${Date.now()}`,
+    email: `contracts-external-${Date.now()}@test.local`,
+    emailVerified: true,
+  } as const;
+  const came = answers.record(
+    'POST /auth/external/complete',
+    await request(null, 'POST', '/auth/external/complete', {
+      body: { ...(await plantTicket(tenantId, claims)), installationId: 'contracts-phone-0002' },
+    }),
+  ) as { accessToken: string };
+  const them = (verb: string, path: string, body?: unknown) =>
+    request(came.accessToken, verb, path, body === undefined ? {} : { body });
+  const { id: theirId } = (await them('GET', '/users/me')) as { id: string };
+  answers.record(
+    'POST /auth/external/connect/start',
+    await them('POST', '/auth/external/connect/start', {
+      provider: 'facebook',
+      client: 'web',
+      challenge: digestOf('x'),
+    }),
+  );
+  answers.record(
+    'POST /auth/external/connect',
+    await them(
+      'POST',
+      '/auth/external/connect',
+      await plantTicket(tenantId, { ...claims, provider: 'facebook' }, theirId),
+    ),
+  );
+  answers.record('GET /auth/external', await them('GET', '/auth/external'));
+  answers.record('DELETE /auth/external/*', await them('DELETE', '/auth/external/google'));
   answers.record(
     'POST /admin/users/*/role',
     await as.admin('POST', `/admin/users/${guarded.userId}/role`, {
@@ -1056,7 +1099,12 @@ async function main(): Promise<void> {
   }
   const api = spawn('node', ['apps/api/dist/main.js'], {
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, RATE_LIMIT_LOGIN_PER_MINUTE: '30', LOG_LEVEL: 'warn' },
+    env: {
+      ...process.env,
+      RATE_LIMIT_LOGIN_PER_MINUTE: '30',
+      LOG_LEVEL: 'warn',
+      ...OFFERED_PROVIDERS,
+    },
   });
   const output: string[] = [];
   api.stdout.on('data', (chunk: Buffer) => output.push(chunk.toString()));

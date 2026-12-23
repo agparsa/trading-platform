@@ -156,6 +156,13 @@ suite('API keys and service tokens', () => {
       expect(raised[0]?.body).not.toContain(parsed?.secret ?? 'x');
     });
 
+    it('says that a password is missing to somebody who never chose one', async () => {
+      const trader = await person();
+      await prisma.user.update({ where: { id: trader.id }, data: { passwordSet: false } });
+      expect((await refusal(mint(trader, {}))).message).toMatch(/Choose one first/);
+      expect(await prisma.apiKey.count()).toBe(0);
+    });
+
     it('asks for the password again, and mints nothing without it', async () => {
       const trader = await person();
       const error = await refusal(mint(trader, { password: 'not it' }));

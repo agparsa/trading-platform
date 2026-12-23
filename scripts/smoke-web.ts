@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { chromium, type Browser, type ConsoleMessage, type Page } from 'playwright';
+import { OFFERED_PROVIDERS, plantTicket } from './provider-ticket';
 
 /**
  * The ports the *build* expects, not ports of this script's choosing.
@@ -873,6 +874,7 @@ async function main(): Promise<void> {
         API_PORT,
         CORS_ORIGINS: `${WEB},http://127.0.0.1:${WEB_PORT}`,
         RATE_LIMIT_LOGIN_PER_MINUTE: '100',
+        ...OFFERED_PROVIDERS,
       },
     });
     api.stdout?.on('data', () => undefined);
@@ -1086,6 +1088,94 @@ async function main(): Promise<void> {
       );
       await lost.close();
     }
+
+    /**
+     * Coming back from Google, Apple or Facebook, in a real browser: somebody
+     * new, whose provider gave no address, ends on their dashboard; and a
+     * finished sign-in somebody else began opens nothing.
+     */
+    {
+      console.log('\n  Through a provider\n');
+      const back = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const arriving = await back.newPage();
+      await arriving.goto(`${WEB}/login`, { waitUntil: 'domcontentloaded' });
+      const offered = await arriving
+        .getByRole('button', { name: /^continue with (google|facebook)$/i })
+        .first()
+        .waitFor({ timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false);
+      ok(offered, 'the sign-in page offers the providers that have keys');
+      ok(
+        (await arriving.getByRole('button', { name: /continue with apple/i }).count()) === 0,
+        'and not the one that has none',
+      );
+
+      const { tenantId } = await prisma.user.findFirstOrThrow({
+        where: { email: people.trader.email },
+      });
+      const trip = await plantTicket(tenantId, {
+        provider: 'facebook',
+        subject: `smoke-${Date.now()}`,
+        email: null,
+        name: 'Smoke Person',
+      });
+      // As the page leaves it before going to the provider. A string, because the
+      // browser's own names are not this script's.
+      const held = (verifier: string) =>
+        JSON.stringify(JSON.stringify({ verifier, provider: 'facebook', purpose: 'sign-in' }));
+      const comeBack = (verifier: string) =>
+        arriving.evaluate(`sessionStorage.setItem('tp.external', ${held(verifier)})`);
+
+      // Without the secret this tab began it with, a ticket is a dead link.
+      await arriving.goto(`${WEB}/login/external#ticket=${trip.ticket}`);
+      const refused = await arriving
+        .getByText(/finishes a sign-in begun in the same browser tab/i)
+        .waitFor({ timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false);
+      ok(refused, 'a ticket this browser did not ask for signs nobody in');
+      ok(new URL(arriving.url()).hash === '', 'and it is gone from the address bar');
+
+      await comeBack(trip.verifier);
+      await arriving.goto(`${WEB}/verify-email`, { waitUntil: 'domcontentloaded' });
+      await arriving.goto(`${WEB}/login/external#ticket=${trip.ticket}`);
+      const address = `smoke-provider-${Date.now()}@test.local`;
+      await arriving.locator('input[type="email"]').fill(address, { timeout: 15_000 });
+      await arriving.getByRole('button', { name: /^finish$/i }).click();
+      const entered = await arriving
+        .waitForURL((url) => !url.pathname.startsWith('/login'), {
+          timeout: 30_000,
+          waitUntil: 'commit',
+        })
+        .then(() => true)
+        .catch(() => false);
+      ok(entered, 'somebody new is asked for an address and is then signed in');
+
+      await arriving.goto(`${WEB}/security`, { waitUntil: 'domcontentloaded' });
+      const methods = arriving.getByTestId('sign-in-methods');
+      const listed = await methods
+        .getByText(/^connected$/i)
+        .waitFor({ timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false);
+      ok(listed, 'the security page lists the provider that opens the account');
+      await methods.getByRole('button', { name: /^disconnect$/i }).click();
+      await methods
+        .getByRole('button', { name: /^disconnect$/i })
+        .last()
+        .click();
+      const kept = await methods
+        .getByText(/is the only way into your account/i)
+        .waitFor({ timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false);
+      ok(kept, 'and will not remove the only way in');
+      await back.close();
+    }
+    await visit(page, '/login/external', {
+      text: /finishes a sign-in begun in the same browser tab/i,
+    });
 
     // The emailed links' pages, opened bare: each says what is missing.
     await visit(page, '/verify-email', { text: /no confirmation code/i });

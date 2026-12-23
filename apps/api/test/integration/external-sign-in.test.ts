@@ -298,6 +298,10 @@ suite('Signing in with Google, Apple or Facebook (integration)', () => {
         emailVerified: false,
       });
       expect(mail.sent.map((message) => message.subject)).toEqual(['Verify your trading account']);
+      // What Facebook gave, which was nothing: not the address typed here.
+      expect((await external.methods(userId)).connected).toMatchObject([
+        { provider: 'facebook', email: null },
+      ]);
     });
 
     it('cannot take an address that has an account by typing it', async () => {

@@ -25,6 +25,7 @@ Every screen has an address now. The terminal did not change.
 | `/developer`            | the API as it describes itself: every route, authentication, idempotency, verifying a webhook                       |
 | `/settings`             | one-click trading, confirmations, default size                                                                      |
 | `/login`                | sign in, register, and ask for a password-reset link (`?mode=register`, `?mode=forgot`)                             |
+| `/login/external`       | where Google, Apple and Facebook return somebody; finishes the sign-in, or asks for what the provider could not say |
 | `/verify-email`         | where the registration email's confirmation link lands; works signed out                                            |
 | `/reset-password`       | where the password-reset email's link lands: a new password, twice                                                  |
 | `/status`               | build and deployment status                                                                                         |

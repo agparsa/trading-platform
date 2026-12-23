@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { DomainError } from '@tp/shared-types';
 import { useSession } from '@/lib/session';
 import { ActionButton, AuthFrame, FloatField, SlideTabs } from '@/components/auth-card';
+import { ProviderButtons } from '@/components/provider-buttons';
 import { useLocale, useT } from '@/lib/use-locale';
 import { explainError } from '@/lib/error-words';
 import { PASSWORD_MIN } from '@/lib/password';
@@ -284,6 +285,9 @@ export default function LoginPage() {
           </button>
         ) : null}
       </form>
+
+      {/* The same press opens an account and enters one, so it is on both tabs. */}
+      {challengeToken !== null || mode === 'forgot' ? null : <ProviderButtons onError={setError} />}
 
       <p className="mt-5 text-center text-label leading-relaxed text-terminal-muted">
         {t('login.cookieNote')}

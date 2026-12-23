@@ -793,6 +793,31 @@ input[type='checkbox']:disabled {
     min-height: 4.5rem;
     padding-block: 0.5rem;
   }
+  /*
+   * The buttons that lead to Google, Apple and Facebook. Their fill, edge and
+   * words are the ones Google publishes for its button, by night and by day, and
+   * the three share them so none looks like the one we would rather you pressed.
+   * They are values and not the theme's tokens because they are not ours.
+   */
+  .tp-provider {
+    border: 1px solid #8e918f;
+    background-color: #131314;
+    color: #e3e3e3;
+    transition:
+      background-color 150ms,
+      box-shadow 150ms;
+  }
+  .tp-provider:hover:not(:disabled) {
+    background-color: #232427;
+  }
+  :root[data-theme='light'] .tp-provider {
+    border-color: #747775;
+    background-color: #ffffff;
+    color: #1f1f1f;
+  }
+  :root[data-theme='light'] .tp-provider:hover:not(:disabled) {
+    background-color: #f2f2f2;
+  }
   /* A button that is one glyph: square, whatever the step. */
   .tp-ctl-icon {
     aspect-ratio: 1;

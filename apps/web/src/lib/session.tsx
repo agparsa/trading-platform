@@ -2,6 +2,13 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ApiClient } from '@tp/api-client';
+import {
+  isExternalNeeds,
+  isTwoFactorChallenge,
+  type AuthTokenResponse,
+  type ExternalNeed,
+  type ExternalSignInResponse,
+} from '@tp/shared-types';
 
 const API_URL = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:4000/api/v1';
 
@@ -44,6 +51,17 @@ interface TwoFactorChallenge {
 export type SignInResult =
   { kind: 'authenticated' } | { kind: 'twoFactorRequired'; challengeToken: string };
 
+/** A provider sign-in may also need something only the person can give, for a new account. */
+export type ExternalSignInResult = SignInResult | { kind: 'needs'; needs: ExternalNeed };
+
+/** What collects a finished provider sign-in; see `external-sign-in.ts`. */
+export interface ExternalCompletion {
+  readonly ticket: string;
+  readonly verifier: string;
+  readonly email?: string;
+  readonly inviteCode?: string;
+}
+
 export interface SessionUser {
   id: string;
   email: string;
@@ -67,6 +85,7 @@ interface SessionValue {
   accessToken: string | null;
   signIn: (email: string, password: string) => Promise<SignInResult>;
   completeTwoFactor: (challengeToken: string, code: string) => Promise<void>;
+  completeExternal: (input: ExternalCompletion) => Promise<ExternalSignInResult>;
   register: (
     email: string,
     password: string,
@@ -211,6 +230,22 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     [adopt, api],
   );
 
+  /** The end of a trip to Google, Apple or Facebook: the same answers as a password gets. */
+  const completeExternal = useCallback(
+    async (input: ExternalCompletion): Promise<ExternalSignInResult> => {
+      const response = await api.post<ExternalSignInResponse>('/auth/external/complete', input, {
+        idempotencyKey: crypto.randomUUID(),
+      });
+      if (isExternalNeeds(response)) return { kind: 'needs', needs: response.needs };
+      if (isTwoFactorChallenge(response)) {
+        return { kind: 'twoFactorRequired', challengeToken: response.challengeToken };
+      }
+      await adopt(response satisfies AuthTokenResponse);
+      return { kind: 'authenticated' };
+    },
+    [adopt, api],
+  );
+
   const register = useCallback(
     async (email: string, password: string, displayName: string, inviteCode = '') => {
       await api.post(
@@ -248,6 +283,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       accessToken,
       signIn,
       completeTwoFactor,
+      completeExternal,
       register,
       signOut,
     }),
@@ -260,6 +296,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       accessToken,
       signIn,
       completeTwoFactor,
+      completeExternal,
       register,
       signOut,
     ],

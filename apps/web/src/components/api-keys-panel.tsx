@@ -10,6 +10,7 @@ import {
   useMintApiKey,
   usePermissions,
   useRevokeApiKey,
+  useSignInMethods,
   type ApiKeyRow,
 } from '@/lib/queries';
 import type { MessageKey } from '@/lib/messages';
@@ -46,6 +47,9 @@ export function ApiKeysPanel() {
   const permissions = usePermissions();
   const mint = useMintApiKey();
   const revoke = useRevokeApiKey();
+  // A key outlives the session that made it, so making one asks for the
+  // password — which somebody who came through a provider may not have yet.
+  const passwordSet = useSignInMethods().data?.passwordSet ?? true;
   const [shown, setShown] = useState<{ fingerprint: string; token: string } | null>(null);
   const [name, setName] = useState('');
   const [days, setDays] = useState('90');
@@ -159,16 +163,23 @@ export function ApiKeysPanel() {
               onChange={(event) => setDays(event.target.value)}
             />
           </Field>
-          <Field label={t('apikeys.password')}>
-            <input
-              className={inputClass}
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </Field>
+          {passwordSet ? (
+            <Field label={t('apikeys.password')}>
+              <input
+                className={inputClass}
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </Field>
+          ) : null}
         </div>
+        {passwordSet ? null : (
+          <p className="text-caption leading-relaxed text-terminal-warning">
+            {t('apikeys.needsPassword')}
+          </p>
+        )}
         {mint.error === null ? null : (
           <p className="text-caption text-terminal-short">
             {mint.error instanceof DomainError ? mint.error.message : t('apikeys.createFailed')}

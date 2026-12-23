@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 import { DomainError } from '@tp/shared-types';
 import { useSession } from '@/lib/session';
 import { Button, Field, inputClass } from './primitives';
+import { useSignInMethods } from '@/lib/queries';
 import { useT } from '@/lib/use-locale';
 
 interface TwoFactorStatus {
@@ -47,6 +48,12 @@ export function SecuritySettings({
   const { api } = useSession();
   const t = useT();
   const [open, setOpen] = useState(presentation === 'page');
+  /**
+   * Somebody who came through Google, Apple or Facebook may have no password to
+   * be asked for; the server then wants a recent sign-in instead. Until it is
+   * known, the field is shown: that is what almost everybody needs.
+   */
+  const passwordSet = useSignInMethods().data?.passwordSet ?? true;
   const [status, setStatus] = useState<TwoFactorStatus | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [offer, setOffer] = useState<EnrolmentOffer | null>(null);
@@ -136,7 +143,7 @@ export function SecuritySettings({
     run(async () => {
       await api.post(
         '/auth/2fa/disable',
-        { password, code: code.trim() },
+        { ...(passwordSet ? { password } : {}), code: code.trim() },
         { idempotencyKey: crypto.randomUUID() },
       );
       setPassword('');
@@ -224,15 +231,17 @@ export function SecuritySettings({
               count: status.recoveryCodesRemaining,
             })}
           </p>
-          <Field label={t('login.password')}>
-            <input
-              className={inputClass}
-              type="password"
-              value={password}
-              autoComplete="current-password"
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </Field>
+          {passwordSet ? (
+            <Field label={t('login.password')}>
+              <input
+                className={inputClass}
+                type="password"
+                value={password}
+                autoComplete="current-password"
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </Field>
+          ) : null}
           <Field label={t('sec.code')}>
             <input
               className={inputClass}
@@ -244,7 +253,7 @@ export function SecuritySettings({
           <Button
             variant="danger"
             className="w-full"
-            disabled={busy || password.length === 0 || code.length === 0}
+            disabled={busy || (passwordSet && password.length === 0) || code.length === 0}
             onClick={() => void disable()}
           >
             {busy ? t('login.working') : t('sec.turnOff')}

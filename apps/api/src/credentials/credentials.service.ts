@@ -398,10 +398,25 @@ export class CredentialsService implements OnModuleDestroy {
   }): Promise<{ key: ApiKeyView; token: string }> {
     const holder = await this.prisma.user.findUnique({
       where: { id: input.user.id },
-      select: { id: true, email: true, role: true, passwordHash: true, isActive: true },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        passwordHash: true,
+        passwordSet: true,
+        isActive: true,
+      },
     });
     if (holder === null || !holder.isActive) {
       throw new DomainError(TradingErrorCode.FORBIDDEN, 'This account is disabled');
+    }
+    if (!holder.passwordSet) {
+      // They came through a provider. "Incorrect" would send them looking for a
+      // password they never had.
+      throw new DomainError(
+        TradingErrorCode.VALIDATION_FAILED,
+        'Making a key asks for your password, and you have not chosen one yet. Choose one first.',
+      );
     }
     if (!(await this.passwords.verify(holder.passwordHash, input.password))) {
       throw new DomainError(TradingErrorCode.UNAUTHENTICATED, 'Current password is incorrect');

@@ -274,7 +274,11 @@ export class ExternalAuthService {
           // confirmed by a link like any other.
           emailVerified: vouched,
           inviteCode: request.inviteCode,
-          identity: { provider: PROVIDER_ROW[claims.provider], subject: claims.subject },
+          identity: {
+            provider: PROVIDER_ROW[claims.provider],
+            subject: claims.subject,
+            email: claims.email,
+          },
         },
         context,
       );

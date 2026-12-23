@@ -46,7 +46,12 @@ export interface NewPerson {
   readonly emailVerified: boolean;
   readonly inviteCode?: string | undefined;
   /** The provider account that will open it. */
-  readonly identity?: { readonly provider: IdentityProvider; readonly subject: string };
+  readonly identity?: {
+    readonly provider: IdentityProvider;
+    readonly subject: string;
+    /** As the provider gave it, which need not be the address above, or be there at all. */
+    readonly email: string | null;
+  };
 }
 
 /**
@@ -229,7 +234,7 @@ export class AuthService {
             userId: created.id,
             provider: person.identity.provider,
             subject: person.identity.subject,
-            email: person.email,
+            email: person.identity.email,
             lastUsedAt: new Date(),
           },
         });
