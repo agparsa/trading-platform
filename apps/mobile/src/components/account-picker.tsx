@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text } from 'react-native';
 import { theme, themedStyles } from '../lib/theme';
 import { shouldOfferChoice } from '../lib/account-selection';
 import { useAccounts } from '../lib/accounts';
@@ -13,14 +13,29 @@ import { AccountTypeBadge } from './account-type';
  * furniture, and the screens are small. When it is shown it is not decoration:
  * every screen below it acts on whatever is selected here, so the selected chip
  * is the answer to "where is this order going".
+ *
+ * One line, scrolled sideways: wrapped, a second account took a line of its own out
+ * of the order ticket.
  */
-export function AccountPicker(): React.ReactElement | null {
+export function AccountPicker({
+  flush = false,
+}: {
+  /** Inside something that already has the page's margins. */
+  flush?: boolean;
+}): React.ReactElement | null {
   const t = useT();
   const { accounts, selected, select } = useAccounts();
   if (!shouldOfferChoice(accounts)) return null;
 
   return (
-    <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={t('more.accounts')}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.line}
+      contentContainerStyle={[styles.row, flush ? styles.flush : null]}
+      accessibilityRole="radiogroup"
+      accessibilityLabel={t('more.accounts')}
+    >
       {accounts.map((account) => {
         const active = account.id === selected?.id;
         return (
@@ -46,12 +61,20 @@ export function AccountPicker(): React.ReactElement | null {
           </Pressable>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = themedStyles(() => ({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingTop: 12 },
+  // A scroller takes whatever height it is given; this one is as tall as its chips.
+  line: { flexGrow: 0, flexShrink: 0 },
+  row: {
+    flexDirection: 'row',
+    gap: theme.spacing(1),
+    paddingHorizontal: theme.spacing(2),
+    paddingVertical: theme.spacing(1.5),
+  },
+  flush: { paddingHorizontal: 0, paddingTop: 0 },
   chip: {
     borderRadius: theme.radius.pill,
     borderWidth: 1,

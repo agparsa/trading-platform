@@ -22,7 +22,6 @@ import {
   Segmented,
   SkeletonRows,
 } from '../../components/ui';
-import { shouldOfferChoice } from '../../lib/account-selection';
 import { useAccounts } from '../../lib/accounts';
 import { curveShape, pointNear } from '../../lib/curve-shape';
 import { NUMERIC_DIRECTION } from '../../lib/direction';
@@ -68,7 +67,7 @@ const CURVE_HEIGHT = 76;
 export default function Performance(): React.ReactElement {
   const t = useT();
   const { api } = useSession();
-  const { accounts, selected: account } = useAccounts();
+  const { selected: account } = useAccounts();
   const dockSpace = useDockSpace();
   const [period, setPeriod] = useState<Period>('1M');
   const id = account?.id ?? null;
@@ -128,12 +127,7 @@ export default function Performance(): React.ReactElement {
           showsVerticalScrollIndicator={false}
           refreshControl={pull}
         >
-          {/* Its own margins are a list's; on the page it lines up with the boxes. */}
-          {shouldOfferChoice(accounts) ? (
-            <View style={styles.accounts}>
-              <AccountPicker />
-            </View>
-          ) : null}
+          <AccountPicker flush />
           {journal.failed === null && equity.failed === null ? null : (
             <ErrorNote message={t('stats.loadFailed')} />
           )}
@@ -405,7 +399,6 @@ const styles = themedStyles(() => ({
     color: theme.colors.inkMuted,
     fontSize: theme.type.small,
   },
-  accounts: { marginHorizontal: -theme.spacing(2), marginBottom: theme.spacing(1.5) },
   heads: {
     flexDirection: 'row',
     justifyContent: 'space-between',

@@ -157,6 +157,24 @@ throws rather than falling back to localhost, because a client that silently
 points at the wrong host looks like a network problem to everyone who has to
 debug it.
 
+### Handing out a version
+
+Since 22 December the app is downloaded from the platform's own site, out of a folder
+on the server that a deploy does not touch: `/opt/trading-platform-downloads/`, served
+at `/download/` by the panel's nginx. Every APK there has its version in its name, so
+a name never changes its bytes. The file beside them says which is the latest:
+
+```json
+{ "versionCode": 43, "file": "GoTrade-2.1.0.apk", "notes": "What changed, in a sentence or two." }
+```
+
+`latest.json`, written after the APK is in place. The app asks for it once a launch
+(`use-app-update.ts`), and when its `versionCode` is higher than its own says so in a
+sheet, once for that version, and on More until it is installed. It names a file and
+never an address: the address is built from the one the app already talks to, so the
+file cannot send anybody to a copy of the app from somewhere else. Versions before
+2.1.0 do not ask.
+
 ## The shape of it
 
 ```
@@ -486,6 +504,9 @@ instruments page.
 
 **Favourites.** A star in a quote's sheet, and a list of the marked ones first among
 the families. Kept on the phone (`favourites.ts`) and forgotten at sign-out.
+
+**The app says when there is a newer one** (above, "Handing out a version"). It comes
+from no store, so nothing else would.
 
 **Figures can be typed in Persian or Arabic digits**, which is what a phone set to
 those languages offers first. Every figure field turns them into plain ones as they

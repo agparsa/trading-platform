@@ -899,6 +899,13 @@ const en = {
   'common.lost':
     'No answer came back, and it may have gone through. Pressing again will not do it twice.',
 
+  // --- a newer version of the app
+  'update.ready': 'Version {version} is ready',
+  'update.over': 'You have {version}. The new one installs over it, and you stay signed in.',
+  'update.get': 'Download it',
+  'update.later': 'Later',
+  'settings.version': 'GoTrade.io {version}',
+
   // --- the server's refusals, by code
   'err.EXTERNAL_SIGN_IN_FAILED': 'The sign-in could not be completed.',
   'err.EXTERNAL_ACCOUNT_EXISTS': 'You already have an account with this email address.',
@@ -1795,6 +1802,13 @@ const fa: Messages = {
 
   // --- an answer that never came
   'common.lost': 'پاسخی نرسید و شاید انجام شده باشد. دوباره زدن، آن را دو بار انجام نمی‌دهد.',
+
+  // --- a newer version of the app
+  'update.ready': 'نسخه‌ی {version} آماده است',
+  'update.over': 'نسخه‌ی تو {version} است. نسخه‌ی تازه روی همین نصب می‌شود و وارد حسابت می‌مانی.',
+  'update.get': 'دانلود',
+  'update.later': 'بعداً',
+  'settings.version': 'GoTrade.io {version}',
 
   'err.EXTERNAL_SIGN_IN_FAILED': 'ورود کامل نشد.',
   'err.EXTERNAL_ACCOUNT_EXISTS': 'با این ایمیل از قبل حسابی داری.',

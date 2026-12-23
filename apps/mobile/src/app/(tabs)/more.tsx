@@ -8,6 +8,7 @@ import { Person } from '../../components/person';
 import { Row } from '../../components/rows';
 import { Stage } from '../../components/stage';
 import { Button, Card } from '../../components/ui';
+import { UpdateCard } from '../../components/update-notice';
 import type { Wallet } from '../../components/wallet-sheets';
 import { shouldOfferChoice } from '../../lib/account-selection';
 import { useAccounts } from '../../lib/accounts';
@@ -71,6 +72,7 @@ export default function More(): React.ReactElement {
         contentContainerStyle={[styles.content, { paddingBottom: dockSpace }]}
         showsVerticalScrollIndicator={false}
       >
+        <UpdateCard />
         <View style={styles.tiles}>
           <Tile
             icon="wallet"

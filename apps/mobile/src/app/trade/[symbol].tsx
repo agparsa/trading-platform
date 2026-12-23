@@ -407,7 +407,7 @@ export default function OrderTicket(): React.ReactElement {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <AccountPicker />
+        <AccountPicker flush />
         <Segmented
           value={kind}
           onChange={(value) => {

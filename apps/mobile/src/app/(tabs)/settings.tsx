@@ -22,6 +22,7 @@ import { theme, themedStyles } from '../../lib/theme';
 import { MESSAGES, type MessageKey, type Translate } from '../../lib/messages';
 import { OneTapSwitch } from '../../components/one-tap';
 import { useT } from '../../lib/i18n';
+import { installed } from '../../lib/use-app-update';
 
 function label(category: string, t: Translate): string {
   const key = `category.${category}`;
@@ -164,6 +165,7 @@ export default function Settings(): React.ReactElement {
         </Card>
 
         <Button label={t('common.signOut')} variant="danger" onPress={() => void signOut()} />
+        <Text style={styles.version}>{t('settings.version', { version: installed.version })}</Text>
       </ScrollView>
     </Screen>
   );
@@ -194,6 +196,13 @@ function Row({
 }
 
 const styles = themedStyles(() => ({
+  version: {
+    fontFamily: theme.font.regular,
+    color: theme.colors.textFaint,
+    fontSize: theme.type.label,
+    textAlign: 'center',
+    marginTop: theme.spacing(2),
+  },
   appearanceHint: {
     fontFamily: theme.font.regular,
     color: theme.colors.textFaint,

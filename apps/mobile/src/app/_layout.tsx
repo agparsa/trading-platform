@@ -21,6 +21,7 @@ import { TourProvider } from '../lib/tour';
 import { AppLockProvider } from '../lib/app-lock';
 import { LockScreen } from '../components/lock-screen';
 import { Tour } from '../components/tour';
+import { UpdateSheet } from '../components/update-notice';
 import { Stage } from '../components/stage';
 
 export default function RootLayout(): React.ReactElement {
@@ -64,6 +65,7 @@ export default function RootLayout(): React.ReactElement {
                               <AlertWatch />
                               <MomentOverlay />
                               <Tour />
+                              <UpdateSheet />
                               <LockScreen />
                             </React.Fragment>
                           )}
