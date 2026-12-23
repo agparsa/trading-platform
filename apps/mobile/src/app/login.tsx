@@ -9,11 +9,11 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../components/icons';
 import { ActionButton, AuthField, BrandStage, RiseSheet, Shake } from '../components/auth';
-import { passwordStrength } from '../lib/password-strength';
+import { ProviderButtons } from '../components/providers';
+import { PASSWORD_MIN, passwordStrength } from '../lib/password-strength';
 import { Button, ErrorNote, Segmented } from '../components/ui';
 import { useT } from '../lib/i18n';
 import Constants from 'expo-constants';
@@ -36,9 +36,8 @@ import { theme, themedStyles } from '../lib/theme';
  */
 export default function Login(): React.ReactElement {
   const t = useT();
-  const { api, signIn, completeTwoFactor } = useSession();
+  const { api, ended, signIn, completeTwoFactor } = useSession();
   const branding = useBranding(api);
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
 
@@ -50,7 +49,9 @@ export default function Login(): React.ReactElement {
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; good: boolean } | null>(
+    ended ? { text: t('login.ended'), good: false } : null,
+  );
   const [busy, setBusy] = useState(false);
 
   const attempt = async (run: () => Promise<void>) => {
@@ -160,10 +161,8 @@ export default function Login(): React.ReactElement {
                   busy={busy}
                   disabled={code.length < 6}
                   onPress={() => {
-                    void attempt(async () => {
-                      await completeTwoFactor(challengeToken, code);
-                      router.replace('/(tabs)/market');
-                    });
+                    // Signed in, this page is gone and the tabs are there.
+                    void attempt(() => completeTwoFactor(challengeToken, code));
                   }}
                 />
                 <Button
@@ -192,8 +191,10 @@ export default function Login(): React.ReactElement {
                 <Text style={styles.title}>{title}</Text>
                 <Text style={styles.titleSub}>{sub}</Text>
                 {notice === null ? null : (
-                  <View style={styles.notice}>
-                    <Text style={styles.noticeText}>{notice}</Text>
+                  <View style={[styles.notice, notice.good ? null : styles.noticePlain]}>
+                    <Text style={[styles.noticeText, notice.good ? null : styles.noticeTextPlain]}>
+                      {notice.text}
+                    </Text>
                   </View>
                 )}
                 <Shake signal={error}>
@@ -260,11 +261,13 @@ export default function Login(): React.ReactElement {
                       style={[
                         styles.hint,
                         styles.rule,
-                        password.length > 0 && password.length < 12 ? styles.ruleShort : null,
+                        password.length > 0 && password.length < PASSWORD_MIN
+                          ? styles.ruleShort
+                          : null,
                       ]}
                     >
                       {t('login.passwordRule')}
-                      {password.length > 0 ? `  ·  ${password.length}/12` : ''}
+                      {password.length > 0 ? `  ·  ${password.length}/${PASSWORD_MIN}` : ''}
                     </Text>
                     {field(inviteCode, setInviteCode, t('login.inviteCode'), 'ticket', {
                       autoCapitalize: 'none',
@@ -285,7 +288,7 @@ export default function Login(): React.ReactElement {
                   disabled={
                     email.trim() === '' ||
                     (mode !== 'forgot' && password === '') ||
-                    (mode === 'register' && (name.trim() === '' || password.length < 12))
+                    (mode === 'register' && (name.trim() === '' || password.length < PASSWORD_MIN))
                   }
                   onPress={() => {
                     void attempt(async () => {
@@ -296,7 +299,10 @@ export default function Login(): React.ReactElement {
                           { idempotencyKey: `reset:${email.trim()}:${Date.now()}` },
                         );
                         // The same words whether or not the address is registered.
-                        setNotice(t('login.forgotSent', { email: email.trim() }));
+                        setNotice({
+                          text: t('login.forgotSent', { email: email.trim() }),
+                          good: true,
+                        });
                         setMode('signIn');
                         return;
                       }
@@ -313,7 +319,10 @@ export default function Login(): React.ReactElement {
                           },
                           { idempotencyKey: `register:${email.trim()}:${Date.now()}` },
                         );
-                        setNotice(t('login.registered', { email: email.trim() }));
+                        setNotice({
+                          text: t('login.registered', { email: email.trim() }),
+                          good: true,
+                        });
                         setMode('signIn');
                         return;
                       }
@@ -322,12 +331,18 @@ export default function Login(): React.ReactElement {
                         // The challenge travels back on the response and is
                         // single-use; it belongs to this screen's flow.
                         setChallengeToken(result.challengeToken);
-                        return;
                       }
-                      router.replace('/(tabs)/market');
+                      // Signed in, this page is gone and the tabs are there.
                     });
                   }}
                 />
+                {mode === 'forgot' ? null : (
+                  <ProviderButtons
+                    onError={(caught) =>
+                      setError(caught === null ? null : signInErrorText(caught, t, apiHost()))
+                    }
+                  />
+                )}
                 {mode === 'forgot' ? (
                   <Pressable
                     accessibilityRole="button"
@@ -454,11 +469,13 @@ const styles = themedStyles(() => ({
     padding: theme.spacing(1.5),
     marginBottom: theme.spacing(1.5),
   },
+  noticePlain: { backgroundColor: theme.colors.warningTint },
   noticeText: {
     fontFamily: theme.font.regular,
     color: theme.colors.positive,
     fontSize: theme.type.body,
   },
+  noticeTextPlain: { color: theme.colors.warning },
   footer: { alignItems: 'center', marginTop: theme.spacing(3), marginBottom: theme.spacing(2) },
   version: {
     fontFamily: theme.font.mono,

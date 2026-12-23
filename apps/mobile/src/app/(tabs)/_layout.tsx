@@ -31,14 +31,15 @@ const HIDDEN: ReadonlyArray<{ name: string; title: MessageKey }> = [
   { name: 'orders', title: 'screen.orders' },
   { name: 'notifications', title: 'screen.notifications' },
   { name: 'profile', title: 'screen.profile' },
+  { name: 'security', title: 'screen.security' },
   { name: 'settings', title: 'screen.settings' },
 ];
 
-/** The account shows its equity on its stage; the profile, who it belongs to. */
-const OWN_STAGE = new Set(['index', 'profile']);
+/** Each shows its own figure on its stage: the equity, whose it is, how safe it is. */
+const OWN_STAGE = new Set(['index', 'profile', 'security']);
 
 /** Lists are the sheet itself; these are boxes on the page. */
-const ON_PAGE = new Set(['more', 'index', 'profile', 'settings']);
+const ON_PAGE = new Set(['more', 'index', 'profile', 'security', 'settings']);
 const sheetOf = (name: string | undefined) =>
   name !== undefined && ON_PAGE.has(name) ? 'background' : 'surface';
 

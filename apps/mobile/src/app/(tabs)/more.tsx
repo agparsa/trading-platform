@@ -99,15 +99,14 @@ export default function More(): React.ReactElement {
         <View style={styles.group}>
           {row('account', 'screen.account', '/(tabs)')}
           {row('bell', 'screen.notifications', '/(tabs)/notifications')}
-          {row('shield', 'screen.profile', '/(tabs)/profile')}
+          {row('user', 'screen.profile', '/(tabs)/profile')}
+          {row('shield', 'screen.security', '/(tabs)/security')}
           {row('gear', 'screen.settings', '/(tabs)/settings', true)}
         </View>
 
         <Pressable
           accessibilityRole="button"
-          onPress={() => {
-            void signOut().then(() => router.replace('/login'));
-          }}
+          onPress={() => void signOut()}
           style={({ pressed }) => [
             styles.group,
             styles.row,

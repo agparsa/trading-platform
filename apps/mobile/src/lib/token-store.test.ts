@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   REFRESH_MARGIN_MS,
+  SessionOver,
   TokenStore,
+  saysSessionIsOver,
   toTokens,
   type SecureStorePort,
   type Tokens,
@@ -93,21 +95,62 @@ describe('holding the session', () => {
     expect(results.every((result) => result?.accessToken === 'access-2')).toBe(true);
   });
 
-  it('signs out when the refresh is refused', async () => {
+  it('signs out when the server says the session is over, and says so once', async () => {
     const storage = new MemoryStore();
+    const over = vi.fn();
     const store = new TokenStore(
       storage,
       async () => {
-        throw new Error('revoked');
+        throw new SessionOver();
       },
       () => NOW,
+      over,
     );
     await store.save(tokens(NOW - 1));
 
-    expect(await store.current()).toBeNull();
+    expect(await Promise.all([store.current(), store.current()])).toEqual([null, null]);
     // Cleared, not merely reported. Leaving the tokens in place means the app
     // retries forever against a session that is over.
     expect(storage.values.size).toBe(0);
+    expect(over).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the session when there was no answer, and renews it at the next chance', async () => {
+    const storage = new MemoryStore();
+    const over = vi.fn();
+    let signal = false;
+    const store = new TokenStore(
+      storage,
+      async () => {
+        if (!signal) throw new TypeError('Network request failed');
+        return tokens(NOW + 900_000, '2');
+      },
+      () => NOW,
+      over,
+    );
+    await store.save(tokens(NOW - 1));
+
+    // Out of date and not renewed: nothing to send, and nothing lost.
+    expect(await store.current()).toBeNull();
+    expect((await store.load())?.refreshToken).toBe('refresh-1');
+    expect(storage.values.size).toBe(3);
+    expect(over).not.toHaveBeenCalled();
+
+    signal = true;
+    expect((await store.current())?.accessToken).toBe('access-2');
+  });
+
+  it('uses what is left of a token it could not renew', async () => {
+    const store = new TokenStore(
+      new MemoryStore(),
+      async () => {
+        throw new TypeError('Network request failed');
+      },
+      () => NOW,
+    );
+    // Inside the margin that asks for a new one, and still good for ten seconds.
+    await store.save(tokens(NOW + 10_000));
+    expect((await store.current())?.accessToken).toBe('access-1');
   });
 
   it('treats a corrupt expiry as expired rather than as forever', async () => {
@@ -137,6 +180,52 @@ describe('holding the session', () => {
     expect(await store.current()).toBeNull();
   });
 
+  it('does not bring back a session signed out of while it was being renewed', async () => {
+    const storage = new MemoryStore();
+    let answer: (value: Tokens) => void = () => undefined;
+    const store = new TokenStore(
+      storage,
+      () =>
+        new Promise<Tokens>((resolve) => {
+          answer = resolve;
+        }),
+      () => NOW,
+    );
+    await store.save(tokens(NOW - 1));
+    const renewing = store.current();
+    await vi.waitFor(() => expect(answer.length).toBe(1));
+
+    await store.clear();
+    answer(tokens(NOW + 900_000, '2'));
+    expect(await renewing).toBeNull();
+    expect(storage.values.size).toBe(0);
+  });
+
+  it('does not end the next person’s session with an answer about the last one’s', async () => {
+    const storage = new MemoryStore();
+    const over = vi.fn();
+    let refuse: () => void = () => undefined;
+    const store = new TokenStore(
+      storage,
+      () =>
+        new Promise<Tokens>((_resolve, reject) => {
+          refuse = () => reject(new SessionOver());
+        }),
+      () => NOW,
+      over,
+    );
+    await store.save(tokens(NOW - 1));
+    const renewing = store.current();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    await store.save(tokens(NOW + 900_000, 'next'));
+    refuse();
+    // The session held now is the one answered with.
+    expect((await renewing)?.accessToken).toBe('access-next');
+    expect(over).not.toHaveBeenCalled();
+    expect(storage.values.get('tp.refresh')).toBe('refresh-next');
+  });
+
   it('can refresh again after an earlier refresh finished', async () => {
     let issued = 1;
     const refresh = vi.fn(async () => tokens(NOW + 1_000, String(++issued)));
@@ -149,6 +238,24 @@ describe('holding the session', () => {
     // The in-flight guard must clear itself, or the session freezes on the
     // first token it ever refreshed.
     expect((await store.current())?.accessToken).toBe('access-3');
+  });
+});
+
+describe('whether a refused refresh ends the session', () => {
+  it('is what the platform says in its own envelope', () => {
+    for (const code of ['UNAUTHENTICATED', 'TOKEN_EXPIRED', 'FORBIDDEN']) {
+      expect(saysSessionIsOver({ ok: false, error: { code, message: 'x' } }), code).toBe(true);
+    }
+  });
+
+  it('is not a server that is busy, down, or somebody else’s page', () => {
+    for (const code of ['RATE_LIMITED', 'INTERNAL_ERROR', 'SERVICE_UNAVAILABLE']) {
+      expect(saysSessionIsOver({ ok: false, error: { code, message: 'x' } }), code).toBe(false);
+    }
+    // A content network's own 403 is a page, not an envelope.
+    for (const other of [null, undefined, '<html>', {}, { error: 'forbidden' }, { error: null }]) {
+      expect(saysSessionIsOver(other)).toBe(false);
+    }
   });
 });
 

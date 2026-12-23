@@ -59,5 +59,35 @@ export function createApi(tokens: TokenStore): ApiClient {
   });
 }
 
-export const tokenStore = (refresh: (refreshToken: string) => Promise<Tokens>): TokenStore =>
-  new TokenStore(secureStore, refresh);
+export const tokenStore = (
+  refresh: (refreshToken: string) => Promise<Tokens>,
+  onOver: () => void,
+): TokenStore => new TokenStore(secureStore, refresh, undefined, onOver);
+
+/** Longer than the server ever takes, and short of a phone holding every screen up. */
+const ASK_MS = 15_000;
+
+/**
+ * One request outside the client, for the two that are about the session
+ * itself: renewing it and ending it. The client renews a session that has run
+ * out, and asking it to do either would have it call itself.
+ */
+export async function ask(
+  path: string,
+  body: unknown,
+): Promise<{ readonly ok: boolean; readonly status: number; readonly answer: unknown }> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), ASK_MS);
+  try {
+    const response = await fetch(`${apiRoot(apiBaseUrl())}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: abort.signal,
+    });
+    const answer: unknown = await response.json().catch(() => null);
+    return { ok: response.ok, status: response.status, answer };
+  } finally {
+    clearTimeout(timer);
+  }
+}

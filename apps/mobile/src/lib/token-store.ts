@@ -1,4 +1,4 @@
-import type { AuthTokenResponse } from '@tp/shared-types';
+import { TradingErrorCode, type AuthTokenResponse } from '@tp/shared-types';
 
 /**
  * The access and refresh tokens, and the rule for renewing them.
@@ -43,6 +43,35 @@ const EXPIRY_KEY = 'tp.access.expiry';
  */
 export const REFRESH_MARGIN_MS = 30_000;
 
+/**
+ * The server answered a refresh, and its answer is that the session is over:
+ * revoked, expired, or ended from another device. Whatever else a refresh fails
+ * with is no answer, and ends nothing.
+ */
+export class SessionOver extends Error {
+  constructor() {
+    super('This session is over');
+    this.name = 'SessionOver';
+  }
+}
+
+const OVER: ReadonlySet<string> = new Set([
+  TradingErrorCode.UNAUTHENTICATED,
+  TradingErrorCode.TOKEN_EXPIRED,
+  // The account was switched off.
+  TradingErrorCode.FORBIDDEN,
+]);
+
+/**
+ * Whether a refused refresh is the platform saying the session is over. By its
+ * own envelope and never by the status alone: a content network in front of it
+ * answers 403 with a page of its own, and that is not the platform speaking.
+ */
+export function saysSessionIsOver(answer: unknown): boolean {
+  const code = (answer as { error?: { code?: unknown } } | null | undefined)?.error?.code;
+  return typeof code === 'string' && OVER.has(code);
+}
+
 export class TokenStore {
   private cached: Tokens | null = null;
   private refreshing: Promise<Tokens | null> | null = null;
@@ -51,6 +80,8 @@ export class TokenStore {
     private readonly storage: SecureStorePort,
     private readonly refresh: (refreshToken: string) => Promise<Tokens>,
     private readonly now: () => number = () => Date.now(),
+    /** The session ended without anybody here ending it. */
+    private readonly onOver: () => void = () => undefined,
   ) {}
 
   async load(): Promise<Tokens | null> {
@@ -119,6 +150,9 @@ export class TokenStore {
    * since refresh tokens rotate, four of them would present a token the server
    * has already invalidated, which reads as replay and logs the trader out.
    * This is the single most important line in the file.
+   *
+   * `null` is "none right now", which with no signal says nothing about whether
+   * somebody is signed in: `load` does, and `onOver` says when that changes.
    */
   async current(): Promise<Tokens | null> {
     const tokens = await this.load();
@@ -129,21 +163,41 @@ export class TokenStore {
     this.refreshing ??= this.doRefresh(tokens.refreshToken).finally(() => {
       this.refreshing = null;
     });
-    return this.refreshing;
+    const renewed = await this.refreshing;
+    if (renewed !== null) return renewed;
+    // Not renewed, and not over: what is held may have a few seconds left in it.
+    return this.cached !== null && this.cached.accessTokenExpiresAt > this.now()
+      ? this.cached
+      : null;
   }
 
   private async doRefresh(refreshToken: string): Promise<Tokens | null> {
     try {
       const renewed = await this.refresh(refreshToken);
+      // Signed out, or somebody else signed in, while it was on its way.
+      if (!this.holds(refreshToken)) return null;
       await this.save(renewed);
       return renewed;
-    } catch {
-      // A refresh that fails means the session is over — revoked, expired, or
-      // signed out elsewhere. Clearing is what makes the app show the login
-      // screen instead of retrying forever against a token that will never work.
+    } catch (error) {
+      /**
+       * Only an answer ends a session.
+       *
+       * Any failure used to: a phone that came out of its owner's pocket in a
+       * lift, a quarter of an hour after it was last used, asked for a new token,
+       * got no answer, and threw away a session that was perfectly good.
+       */
+      if (!(error instanceof SessionOver) || !this.holds(refreshToken)) return null;
+      // Cleared, so that the app asks for a sign-in instead of retrying for ever
+      // against a token that will never work again.
       await this.clear();
+      this.onOver();
       return null;
     }
+  }
+
+  /** Whether that is still the session held here. */
+  private holds(refreshToken: string): boolean {
+    return this.cached?.refreshToken === refreshToken;
   }
 }
 

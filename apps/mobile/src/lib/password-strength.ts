@@ -1,3 +1,6 @@
+/** The server's rule for a new password; it is what decides. */
+export const PASSWORD_MIN = 12;
+
 /**
  * How strong a new password looks, 0–4, for the bar under the field.
  *
@@ -8,7 +11,7 @@
  */
 export function passwordStrength(password: string): 0 | 1 | 2 | 3 | 4 {
   if (password.length === 0) return 0;
-  if (password.length < 12) return 1;
+  if (password.length < PASSWORD_MIN) return 1;
   const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((kind) =>
     kind.test(password),
   ).length;

@@ -13,17 +13,20 @@ import * as Application from 'expo-application';
 import * as Localization from 'expo-localization';
 import type { ApiClient } from '@tp/api-client';
 import {
+  isExternalNeeds,
   isTwoFactorChallenge,
   type NotificationCategory,
   type AuthTokenResponse,
+  type ExternalNeed,
+  type ExternalSignInResponse,
   type NotificationSettingsDto,
   type SignInResponse,
 } from '@tp/shared-types';
-import { apiBaseUrl, createApi, toTokens, tokenStore } from './api';
+import { ask, createApi, toTokens, tokenStore } from './api';
+import { Farewell } from './farewell';
 import { rememberedAccount } from './remembered-account';
 import { secureStore } from './secure-store';
-import { apiRoot } from './api-root';
-import type { TokenStore } from './token-store';
+import { SessionOver, saysSessionIsOver, type TokenStore } from './token-store';
 import {
   configureChannels,
   installForegroundHandler,
@@ -33,15 +36,33 @@ import {
 import { TradingEventHandler, toTradingEvent } from './trading-events';
 import { ExpoSoundPlayer, silentPlayer, type SoundPlayerPort } from './sound-player';
 
+/** What presenting a provider's ticket led to; see docs/external-sign-in.md. */
+export type ExternalOutcome =
+  | { readonly kind: 'in' }
+  | { readonly kind: 'needs'; readonly needs: ExternalNeed }
+  | { readonly kind: 'twoFactorRequired'; readonly challengeToken: string };
+
 interface SessionValue {
   readonly api: ApiClient;
   readonly signedIn: boolean;
   readonly loading: boolean;
+  /**
+   * Signed out without anybody here signing out: ended from another device, by
+   * a new password, or by time. The sign-in page says so once.
+   */
+  readonly ended: boolean;
   signIn(
     email: string,
     password: string,
   ): Promise<{ twoFactorRequired: true; challengeToken: string } | { twoFactorRequired: false }>;
   completeTwoFactor(challengeToken: string, code: string): Promise<void>;
+  /** The last step of signing in with Google, Apple or Facebook. */
+  completeExternal(input: {
+    ticket: string;
+    verifier: string;
+    email?: string;
+    inviteCode?: string;
+  }): Promise<ExternalOutcome>;
   signOut(): Promise<void>;
   /**
    * A token good for right now, refreshing first if it is close to expiry.
@@ -78,35 +99,55 @@ const SessionContext = createContext<SessionValue | null>(null);
 export function SessionProvider({ children }: { children: React.ReactNode }): React.ReactElement {
   const [signedIn, setSignedIn] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [ended, setEnded] = useState(false);
   const [preferences, setPreferences] = useState<NotificationSettingsDto | null>(null);
 
   const soundsRef = useRef<SoundPlayerPort>(silentPlayer);
   const eventsRef = useRef<TradingEventHandler>(new TradingEventHandler(silentPlayer));
   const appActiveRef = useRef(AppState.currentState === 'active');
 
+  /** Whoever was here has gone: nothing of theirs is left for the next person. */
+  const leave = useCallback(async () => {
+    setPreferences(null);
+    setSignedIn(false);
+    // A memory of the last person's fills would swallow the next one's sounds.
+    eventsRef.current.reset();
+    await rememberedAccount(secureStore).forget();
+  }, []);
+
   const tokens = useMemo<TokenStore>(
     () =>
-      tokenStore(async (refreshToken) => {
-        // Deliberately a bare fetch and not `api`: using the client here would
-        // recurse through its own onTokenExpired hook the moment a refresh
-        // itself returned 401.
-        const response = await fetch(`${apiRoot(apiBaseUrl())}/auth/refresh`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ refreshToken }),
-        });
-        if (!response.ok) throw new Error(`refresh failed: ${response.status}`);
-        const payload = (await response.json()) as { data: AuthTokenResponse };
-        return toTokens(payload.data);
+      tokenStore(
+        async (refreshToken) => {
+          const { ok, status, answer } = await ask('/auth/refresh', { refreshToken });
+          if (ok) return toTokens((answer as { data: AuthTokenResponse }).data);
+          throw saysSessionIsOver(answer)
+            ? new SessionOver()
+            : new Error(`refresh failed: ${status}`);
+        },
+        () => {
+          setEnded(true);
+          void leave();
+        },
+      ),
+    [leave],
+  );
+
+  const farewell = useMemo(
+    () =>
+      new Farewell(secureStore, async (refreshToken) => {
+        const { status } = await ask('/auth/logout', { refreshToken });
+        // Refused is as good as done: there is no such session to end.
+        if (status >= 500 || status === 429) throw new Error(`sign-out failed: ${status}`);
       }),
     [],
   );
 
   const api = useMemo(() => createApi(tokens), [tokens]);
 
-  /** Registers this installation and uploads the push token, if permitted. */
   /** Whether this phone has a push token; if not, frames carry the sounds. */
   const pushActiveRef = useRef(false);
+  /** Registers this installation and uploads the push token, if permitted. */
   const registerDevice = useCallback(async () => {
     const installationId = await installationIdentifier();
     const pushToken = await requestPushToken();
@@ -149,6 +190,18 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
   useEffect(() => {
     let cancelled = false;
 
+    // What is held, not what can be renewed: a phone opened with no signal is
+    // still its owner's, and shows what it can until there is one. Before the
+    // sounds are loaded, which is no reason to keep somebody at a blank screen.
+    // A keychain that cannot be read is nobody signed in, not a wait without end.
+    const holding = tokens.load().catch(() => null);
+    void holding.then((held) => {
+      if (cancelled) return;
+      setSignedIn(held !== null);
+      setLoading(false);
+    });
+    void farewell.settle();
+
     void (async () => {
       installForegroundHandler();
       await configureChannels();
@@ -161,11 +214,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
       }
       eventsRef.current = new TradingEventHandler(soundsRef.current);
 
-      const current = await tokens.current();
-      if (cancelled) return;
-      setSignedIn(current !== null);
-      setLoading(false);
-      if (current !== null) {
+      if ((await holding) !== null && !cancelled) {
         await registerDevice();
         await refreshPreferences();
       }
@@ -203,7 +252,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
       responded.remove();
       soundsRef.current.dispose();
     };
-  }, [tokens, registerDevice, refreshPreferences]);
+  }, [tokens, farewell, registerDevice, refreshPreferences]);
+
+  /** The session is this phone's from here on. */
+  const enter = useCallback(
+    async (answer: AuthTokenResponse) => {
+      await tokens.save(toTokens(answer));
+      setEnded(false);
+      setSignedIn(true);
+      // Not waited for. Asking for leave to send notices puts up a question of
+      // the phone's own, and nobody is kept at the door until they answer it.
+      void registerDevice().then(refreshPreferences);
+    },
+    [tokens, registerDevice, refreshPreferences],
+  );
 
   const signIn = useCallback(
     async (email: string, password: string) => {
@@ -231,13 +293,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
         return { twoFactorRequired: true as const, challengeToken: result.challengeToken };
       }
 
-      await tokens.save(toTokens(result));
-      setSignedIn(true);
-      await registerDevice();
-      await refreshPreferences();
+      await enter(result);
       return { twoFactorRequired: false as const };
     },
-    [api, tokens, registerDevice, refreshPreferences],
+    [api, enter],
   );
 
   const completeTwoFactor = useCallback(
@@ -254,12 +313,31 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
         { challengeToken, code: code.trim(), installationId },
         { idempotencyKey: `2fa:${challengeToken.slice(0, 16)}:${Date.now()}` },
       );
-      await tokens.save(toTokens(result));
-      setSignedIn(true);
-      await registerDevice();
-      await refreshPreferences();
+      await enter(result);
     },
-    [api, tokens, registerDevice, refreshPreferences],
+    [api, enter],
+  );
+
+  const completeExternal = useCallback(
+    async (input: {
+      ticket: string;
+      verifier: string;
+      email?: string;
+      inviteCode?: string;
+    }): Promise<ExternalOutcome> => {
+      const result = await api.post<ExternalSignInResponse>(
+        '/auth/external/complete',
+        { ...input, installationId: await installationIdentifier() },
+        { idempotencyKey: `external:${input.ticket.slice(0, 16)}:${Date.now()}` },
+      );
+      if (isExternalNeeds(result)) return { kind: 'needs', needs: result.needs };
+      if (isTwoFactorChallenge(result)) {
+        return { kind: 'twoFactorRequired', challengeToken: result.challengeToken };
+      }
+      await enter(result);
+      return { kind: 'in' };
+    },
+    [api, enter],
   );
 
   const accessToken = useCallback(async () => {
@@ -268,15 +346,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
   }, [tokens]);
 
   const signOut = useCallback(async () => {
+    const held = await tokens.load();
+    // The server is told on its own time: a phone with no signal signs out too.
+    if (held !== null) void farewell.say(held.refreshToken);
     await tokens.clear();
-    // Nor the last person's chosen account.
-    await rememberedAccount(secureStore).forget();
-    // The next person on this phone must not inherit a memory of the last
-    // one's fills.
-    eventsRef.current.reset();
-    setPreferences(null);
-    setSignedIn(false);
-  }, [tokens]);
+    setEnded(false);
+    await leave();
+  }, [tokens, farewell, leave]);
 
   const tradeSound = useCallback((eventId: string, category: NotificationCategory) => {
     if (pushActiveRef.current) return;
@@ -291,8 +367,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
       api,
       signedIn,
       loading,
+      ended,
       signIn,
       completeTwoFactor,
+      completeExternal,
       signOut,
       accessToken,
       preferences,
@@ -303,8 +381,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
       api,
       signedIn,
       loading,
+      ended,
       signIn,
       completeTwoFactor,
+      completeExternal,
       signOut,
       accessToken,
       preferences,

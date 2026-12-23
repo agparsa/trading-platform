@@ -2,7 +2,7 @@ import React from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { SessionProvider } from '../lib/session';
+import { SessionProvider, useSession } from '../lib/session';
 import { AccountsProvider } from '../lib/accounts';
 import { FeaturesProvider } from '../lib/features';
 import { LiveProvider } from '../lib/live';
@@ -17,6 +17,8 @@ import { FONT_FILES } from '../lib/fonts';
 import { theme } from '../lib/theme';
 import { AppearanceProvider, RememberRoute } from '../lib/appearance';
 import { TourProvider } from '../lib/tour';
+import { AppLockProvider } from '../lib/app-lock';
+import { LockScreen } from '../components/lock-screen';
 import { Tour } from '../components/tour';
 import { Stage } from '../components/stage';
 
@@ -33,49 +35,61 @@ export default function RootLayout(): React.ReactElement {
           included, speaks the chosen language and lays out in its direction. */}
       <LocaleProvider>
         <SessionProvider>
-          {/* Inside the session, because the flags are the signed-in firm's. */}
-          <FeaturesProvider>
-            {/* Above the navigator: the ticket lives outside the tabs, and it
+          <AppLockProvider>
+            {/* Inside the session, because the flags are the signed-in firm's. */}
+            <FeaturesProvider>
+              {/* Above the navigator: the ticket lives outside the tabs, and it
                 must act on the same account the tabs are showing. */}
-            <AccountsProvider>
-              {/* One socket for every screen: the tabs and the ticket read it. */}
-              <LiveProvider>
-                {/* The open positions, once: the Trade tab, the chart and every
+              <AccountsProvider>
+                {/* One socket for every screen: the tabs and the ticket read it. */}
+                <LiveProvider>
+                  {/* The open positions, once: the Trade tab, the chart and every
                     button that opens or closes one share this list. */}
-                <OpenBookProvider>
-                  {/* Under the socket and the account: a one-tap order goes to
+                  <OpenBookProvider>
+                    {/* Under the socket and the account: a one-tap order goes to
                       the account on screen, and sounds like any other fill. */}
-                  <OneTapProvider>
-                    {/* Re-rendered whole when the scheme changes; see
+                    <OneTapProvider>
+                      {/* Re-rendered whole when the scheme changes; see
                         AppearanceProvider. */}
-                    <TourProvider>
-                      <AppearanceProvider>
-                        {(scheme) => (
-                          <React.Fragment key={scheme}>
-                            {/* The head of every screen is ink, day and night. */}
-                            <StatusBar style="light" />
-                            <AppStack />
-                            <RememberRoute />
-                            <OneTapNotice />
-                            <MomentOverlay />
-                            <Tour />
-                          </React.Fragment>
-                        )}
-                      </AppearanceProvider>
-                    </TourProvider>
-                  </OneTapProvider>
-                </OpenBookProvider>
-              </LiveProvider>
-            </AccountsProvider>
-          </FeaturesProvider>
+                      <TourProvider>
+                        <AppearanceProvider>
+                          {(scheme) => (
+                            <React.Fragment key={scheme}>
+                              {/* The head of every screen is ink, day and night. */}
+                              <StatusBar style="light" />
+                              <AppStack />
+                              <RememberRoute />
+                              <OneTapNotice />
+                              <MomentOverlay />
+                              <Tour />
+                              <LockScreen />
+                            </React.Fragment>
+                          )}
+                        </AppearanceProvider>
+                      </TourProvider>
+                    </OneTapProvider>
+                  </OpenBookProvider>
+                </LiveProvider>
+              </AccountsProvider>
+            </FeaturesProvider>
+          </AppLockProvider>
         </SessionProvider>
       </LocaleProvider>
     </SafeAreaProvider>
   );
 }
 
+/**
+ * Which screens there are, by whether somebody is signed in.
+ *
+ * Signing out used to be each screen's to follow up with a trip to the sign-in
+ * page, and one of the two that offered it did not: it left a profile that could
+ * load nothing, with nowhere to go. And a session ended from another device left
+ * every screen like that. The screens are not there any more; the way in is.
+ */
 function AppStack(): React.ReactElement {
   const t = useT();
+  const { signedIn } = useSession();
   return (
     <Stack
       screenOptions={{
@@ -84,12 +98,18 @@ function AppStack(): React.ReactElement {
       }}
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="login" options={{ headerShown: false, title: t('screen.signIn') }} />
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      {/* The chart names itself once it knows the symbol; the ticket draws its
-          own stage, with the price it would trade at. */}
-      <Stack.Screen name="chart/[symbol]" options={{ title: '' }} />
-      <Stack.Screen name="trade/[symbol]" options={{ headerShown: false }} />
+      {/* Where a provider leaves somebody: on the way in, or connecting one more. */}
+      <Stack.Screen name="auth/external" options={{ headerShown: false, animation: 'fade' }} />
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="login" options={{ headerShown: false, title: t('screen.signIn') }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        {/* The chart names itself once it knows the symbol; the ticket draws its
+            own stage, with the price it would trade at. */}
+        <Stack.Screen name="chart/[symbol]" options={{ title: '' }} />
+        <Stack.Screen name="trade/[symbol]" options={{ headerShown: false }} />
+      </Stack.Protected>
     </Stack>
   );
 }

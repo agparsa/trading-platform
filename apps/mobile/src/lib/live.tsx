@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import type { PnlUpdatePayload } from '@tp/shared-types';
 import { RealtimeClient, type ConnectionStatus, type Frame } from './realtime';
 import { SeenEvents } from './seen-events';
@@ -35,6 +36,9 @@ export interface LiveAccountFigures {
   floatingPnl: string;
   updatedAt: number;
 }
+
+/** Behind another app for longer than this, a connection is made afresh on the way back. */
+const AWAY_MS = 20_000;
 
 interface QuotesValue {
   readonly quotes: Readonly<Record<string, LiveQuote>>;
@@ -116,80 +120,76 @@ export function LiveProvider({ children }: { children: React.ReactNode }): React
       setPnl({});
       return;
     }
-    let cancelled = false;
 
-    void (async () => {
-      /**
-       * The access token, read through the client's own refresh path.
-       *
-       * A socket opened with an expired token is refused, and the failure looks
-       * like a network problem. Going through `accessToken` means the token is
-       * renewed once, by the same deduplicating store the REST calls use.
-       */
-      const token = await accessToken();
-      if (cancelled || token === null) {
-        setStatus('idle');
+    // The token is read each time it connects, through the client's own refresh
+    // path: renewed once, by the same deduplicating store the REST calls use.
+    const client = new RealtimeClient(apiBaseUrl(), new SeenEvents(200), accessToken);
+    clientRef.current = client;
+    client.watchCandles(candleRef.current?.watch ?? null);
+    client.connect({
+      onStatus: setStatus,
+      // Whatever happened while disconnected was never delivered: every list
+      // is stale, and the valuations will arrive with the next tick.
+      onResnapshot: () => setVersions((current) => bump(current, LIVE_TOPICS)),
+      onFrame: (frame: Frame) => {
+        switch (frame.event) {
+          case 'quotes.updated': {
+            // Conflated: one frame carries every instrument that moved.
+            const moved = (frame.data as LiveQuote[]).filter((q) => typeof q?.symbol === 'string');
+            if (moved.length === 0) return;
+            setQuotes((current) => {
+              const next = { ...current };
+              for (const quote of moved) next[quote.symbol] = quote;
+              return next;
+            });
+            return;
+          }
+          case 'candle.update': {
+            candleRef.current?.listener(frame.data);
+            return;
+          }
+          case 'account.updated': {
+            const figures = frame.data as LiveAccountFigures;
+            setAccounts((current) => ({ ...current, [figures.accountId]: figures }));
+            return;
+          }
+          case 'pnl.updated': {
+            if (frame.accountId === null) return;
+            const accountId = frame.accountId;
+            setPnl((current) => ({
+              ...current,
+              [accountId]: frame.data as PnlUpdatePayload[],
+            }));
+            return;
+          }
+          default: {
+            const sound = frameSound(frame.event, frame.data);
+            if (sound !== null) soundRef.current(sound.eventId, sound.category);
+            // And its moment — an opening, a target, a stop — from the same
+            // frame, so the motion is never ahead of the server.
+            const moment = tradeMoment(frame.event, frame.data, Date.now());
+            if (moment !== null) pushMoment(moment);
+            setVersions((current) => bump(current, topicsOf(frame.event)));
+          }
+        }
+      },
+    });
+
+    // What was open when the app went behind another may be long gone, whatever
+    // it says. Moments away — a notice pulled down, a call declined — are not.
+    let leftAt: number | null = null;
+    const watched = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') {
+        leftAt ??= Date.now();
         return;
       }
-
-      const client = new RealtimeClient(apiBaseUrl(), new SeenEvents(200));
-      clientRef.current = client;
-      client.watchCandles(candleRef.current?.watch ?? null);
-      client.connect(token, {
-        onStatus: setStatus,
-        // Whatever happened while disconnected was never delivered: every list
-        // is stale, and the valuations will arrive with the next tick.
-        onResnapshot: () => setVersions((current) => bump(current, LIVE_TOPICS)),
-        onFrame: (frame: Frame) => {
-          switch (frame.event) {
-            case 'quotes.updated': {
-              // Conflated: one frame carries every instrument that moved.
-              const moved = (frame.data as LiveQuote[]).filter(
-                (q) => typeof q?.symbol === 'string',
-              );
-              if (moved.length === 0) return;
-              setQuotes((current) => {
-                const next = { ...current };
-                for (const quote of moved) next[quote.symbol] = quote;
-                return next;
-              });
-              return;
-            }
-            case 'candle.update': {
-              candleRef.current?.listener(frame.data);
-              return;
-            }
-            case 'account.updated': {
-              const figures = frame.data as LiveAccountFigures;
-              setAccounts((current) => ({ ...current, [figures.accountId]: figures }));
-              return;
-            }
-            case 'pnl.updated': {
-              if (frame.accountId === null) return;
-              const accountId = frame.accountId;
-              setPnl((current) => ({
-                ...current,
-                [accountId]: frame.data as PnlUpdatePayload[],
-              }));
-              return;
-            }
-            default: {
-              const sound = frameSound(frame.event, frame.data);
-              if (sound !== null) soundRef.current(sound.eventId, sound.category);
-              // And its moment — an opening, a target, a stop — from the same
-              // frame, so the motion is never ahead of the server.
-              const moment = tradeMoment(frame.event, frame.data, Date.now());
-              if (moment !== null) pushMoment(moment);
-              setVersions((current) => bump(current, topicsOf(frame.event)));
-            }
-          }
-        },
-      });
-    })();
+      if (leftAt !== null && Date.now() - leftAt >= AWAY_MS) client.wake();
+      leftAt = null;
+    });
 
     return () => {
-      cancelled = true;
-      clientRef.current?.disconnect();
+      watched.remove();
+      client.disconnect();
       clientRef.current = null;
     };
   }, [accessToken, signedIn]);

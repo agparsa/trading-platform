@@ -34,8 +34,8 @@ describe("the phone's REST root", () => {
     const api = read('apps/mobile/src/lib/api.ts');
     expect(api).toMatch(/baseUrl:\s*apiRoot\(apiBaseUrl\(\)\)/);
     expect(api).not.toMatch(/baseUrl:\s*apiBaseUrl\(\)\s*,/);
-    expect(read('apps/mobile/src/lib/session.tsx')).toMatch(
-      /apiRoot\(apiBaseUrl\(\)\)\}\/auth\/refresh/,
-    );
+    // And the two requests made outside that client, which go through `ask`.
+    expect(api).toMatch(/fetch\(`\$\{apiRoot\(apiBaseUrl\(\)\)\}\$\{path\}`/);
+    expect(read('apps/mobile/src/lib/session.tsx')).not.toMatch(/\bfetch\(/);
   });
 });

@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { allRoutes } from './api-inventory';
-import { COMPUTED_PATHS, clientCalls } from './response-contracts';
+import { COMPUTED_PATHS, ROOT, clientCalls } from './response-contracts';
 
 /**
  * Every path a client asks the API for, against the routes the API serves.
@@ -54,6 +55,14 @@ describe('every path a client calls is a route the API serves', () => {
       .filter(({ call }) => !served.has(call))
       .map(({ call, file }) => `${call}  (${file})`);
     expect([...new Set(missing)]).toEqual([]);
+  });
+
+  /** Renewing a session and ending it: the phone asks both outside its client (`ask` in lib/api.ts). */
+  it('serves the two the phone asks for by itself', () => {
+    const session = readFileSync(`${ROOT}/apps/mobile/src/lib/session.tsx`, 'utf8');
+    const asked = [...session.matchAll(/\bask\('([^']+)'/g)].map((match) => `POST ${match[1]}`);
+    expect(asked.sort()).toEqual(['POST /auth/logout', 'POST /auth/refresh']);
+    expect(asked.filter((call) => !served.has(call))).toEqual([]);
   });
 
   it('lists no computed call that the code no longer makes', () => {

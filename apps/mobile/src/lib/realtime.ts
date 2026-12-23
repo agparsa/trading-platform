@@ -53,18 +53,43 @@ const CHANNELS: readonly Channel[] = [
   WsChannel.PNL,
 ];
 
+/** The server's words for "I no longer know who this is", which a fresh token answers. */
+const NOBODY: ReadonlySet<unknown> = new Set(['TOKEN_EXPIRED', 'UNAUTHENTICATED']);
+
+/** Asking to be known again more often than this is two machines shouting at each other. */
+export const AGAIN_MS = 10_000;
+
+/**
+ * ## Who this connection is, for as long as it is open
+ *
+ * A token is good for a quarter of an hour and a trader looks at a screen for
+ * longer than that. The server does not hang up when it runs out: it stops
+ * sending what is private, says so, and goes on sending prices. This client did
+ * not listen, and connected once with one token — so a quarter of an hour after
+ * the app was opened the equity, the profit and the positions stood still while
+ * the prices moved and the light said live.
+ *
+ * So the token is asked for each time a connection is made, and being told that
+ * it ran out is a reason to make one.
+ */
 export class RealtimeClient {
   private socket: Socket | null = null;
   private lastSeq: number | null = null;
   /** The chart's candles, re-asked for on every (re)connect. */
   private candles: CandleWatch | null = null;
+  /** Whether the connection being made carried a token. */
+  private known = false;
+  private askedAt = Number.NEGATIVE_INFINITY;
+  private asking: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly url: string,
     private readonly seen: SeenEvents,
+    /** A token good for right now, renewed first if it has to be; `null` when there is none. */
+    private readonly token: () => Promise<string | null>,
   ) {}
 
-  connect(token: string, handlers: RealtimeHandlers): void {
+  connect(handlers: RealtimeHandlers): void {
     this.disconnect();
     handlers.onStatus('connecting');
 
@@ -78,7 +103,14 @@ export class RealtimeClient {
       // prices at all; a live app on polling beats a dead one on WebSocket.
       transports: ['websocket', 'polling'],
       tryAllTransports: true,
-      auth: { token },
+      auth: (answer) => {
+        void this.token()
+          .catch(() => null)
+          .then((token) => {
+            this.known = token !== null;
+            answer(token === null ? {} : { token });
+          });
+      },
       reconnectionDelay: 500,
       reconnectionDelayMax: 5_000,
     });
@@ -91,10 +123,18 @@ export class RealtimeClient {
       for (const channel of CHANNELS) socket.emit('subscribe', { channel });
       this.sendCandleWatch();
       handlers.onResnapshot();
+      // Connected with nothing to say who by: prices only, until there is.
+      if (!this.known) this.becomeKnown();
     });
 
-    socket.on('disconnect', () => handlers.onStatus('reconnecting'));
+    socket.on('disconnect', (reason) => {
+      // Hanging up to come back as somebody is not a connection lost.
+      if (reason !== 'io client disconnect') handlers.onStatus('reconnecting');
+    });
     socket.on('connect_error', () => handlers.onStatus('reconnecting'));
+    socket.on('error', (refusal: { code?: unknown } | undefined) => {
+      if (NOBODY.has(refusal?.code)) this.becomeKnown();
+    });
 
     socket.on('frame', (frame: Frame) => {
       // Noted first, and deliberately: `seq` counts frames sent, duplicates
@@ -112,6 +152,29 @@ export class RealtimeClient {
 
       handlers.onFrame(frame);
     });
+  }
+
+  /**
+   * The app is in front again after a while behind another.
+   *
+   * The phone stops a backgrounded app's timers and drops its connections
+   * without telling it, so what looks open may be long gone, and would be found
+   * out only when a heartbeat is missed — most of a minute of prices standing
+   * still. Coming back is a good enough reason to connect afresh.
+   */
+  wake(): void {
+    this.askedAt = Date.now();
+    this.socket?.disconnect().connect();
+  }
+
+  /** Connects again with whatever token there is now: at once, but not over and over. */
+  private becomeKnown(): void {
+    if (this.asking !== null) return;
+    const wait = Math.max(0, this.askedAt + AGAIN_MS - Date.now());
+    this.asking = setTimeout(() => {
+      this.asking = null;
+      this.wake();
+    }, wait);
   }
 
   /** Follows the chart or watchlist. Replaces rather than accumulating. */
@@ -143,6 +206,8 @@ export class RealtimeClient {
   }
 
   disconnect(): void {
+    if (this.asking !== null) clearTimeout(this.asking);
+    this.asking = null;
     this.socket?.close();
     this.socket = null;
     this.lastSeq = null;

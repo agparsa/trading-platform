@@ -151,6 +151,8 @@ export function BottomSheet({
 const styles = themedStyles(() => ({
   scrim: { backgroundColor: theme.colors.scrim },
   sheet: {
+    // No taller than what the keyboard leaves, whatever is on it.
+    flexShrink: 1,
     backgroundColor: theme.colors.surface,
     borderTopLeftRadius: theme.radius.xl,
     borderTopRightRadius: theme.radius.xl,

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { PushOutcome } from '@tp/push-core';
@@ -106,7 +107,22 @@ suite('Push delivery (integration)', () => {
       },
     });
     deviceId = device.id;
+    await signInOn(INSTALLATION);
   });
+
+  /** A session on that phone, as signing in there leaves one. */
+  const signInOn = (installationId: string, ended: { revokedAt?: Date; expiresAt?: Date } = {}) =>
+    prisma.refreshToken.create({
+      data: {
+        tenantId: DEFAULT_TENANT_ID,
+        userId,
+        tokenHash: randomUUID(),
+        familyId: randomUUID(),
+        installationId,
+        expiresAt: new Date(Date.now() + 86_400_000),
+        ...ended,
+      },
+    });
 
   it('pushes once for a new notification', async () => {
     const result = await notifications.deliver(job());
@@ -254,10 +270,33 @@ suite('Push delivery (integration)', () => {
         pushTokenFingerprint: '2222',
       },
     });
+    await signInOn(second);
 
     await notifications.deliver(job());
 
     expect(provider.sent).toHaveLength(2);
     expect(await prisma.pushDelivery.count()).toBe(2);
+  });
+
+  /**
+   * The phone outlives the session on it. Signed out of, handed on, signed in
+   * to by somebody else — it still held a working token for the first person,
+   * and went on showing their fills.
+   */
+  it.each([
+    ['signed out of', { revokedAt: new Date() }],
+    ['whose session ran out', { expiresAt: new Date(Date.now() - 1_000) }],
+  ])('sends nothing to a phone %s', async (_how, ended) => {
+    await prisma.refreshToken.updateMany({ where: { userId }, data: ended });
+
+    await notifications.deliver(job({ kind: 'risk.margin_call', severity: 'WARNING' }));
+
+    expect(provider.sent).toHaveLength(0);
+    // Written down all the same: it is waiting for them wherever they sign in.
+    expect(await prisma.notification.count({ where: { userId } })).toBe(1);
+    // Nobody rejected the token; signing in again is all it takes.
+    await signInOn(INSTALLATION);
+    await notifications.deliver(job());
+    expect(provider.sent).toHaveLength(1);
   });
 });

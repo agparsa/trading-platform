@@ -42,7 +42,51 @@ export type IconName =
   | 'sliders'
   | 'sort'
   | 'scissors'
-  | 'down';
+  | 'down'
+  | 'phone'
+  | 'fingerprint'
+  | 'star'
+  | 'deposit'
+  | 'withdraw'
+  | 'transfer'
+  | 'calendar'
+  | 'curve'
+  | 'info'
+  | 'pencil'
+  | 'clock'
+  | 'coins';
+
+/** The ones that are strokes and nothing else: each path as it is drawn. */
+const OUTLINES: Readonly<Partial<Record<IconName, readonly string[]>>> = {
+  phone: ['M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'M10.5 18h3'],
+  fingerprint: [
+    'M12 11v2.5c0 2.6-.6 4.8-1.8 6.8',
+    'M8.6 18.4c.6-1.5.9-3.1.9-4.9V11a2.5 2.5 0 0 1 5 0v2.5c0 2.4-.4 4.6-1.2 6.6',
+    'M6.2 15.8c.2-.8.3-1.5.3-2.3V11a5.5 5.5 0 0 1 8.7-4.5M17.2 9.2c.2.6.3 1.2.3 1.8v2.5c0 1.5-.1 2.9-.4 4.3',
+    'M4 12.5V11a8 8 0 0 1 3.2-6.4M9.6 3.4A8 8 0 0 1 20 11v2.5',
+  ],
+  star: ['M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z'],
+  deposit: ['M12 4v10M8 10.5l4 4 4-4', 'M4.5 15v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15'],
+  withdraw: ['M12 14.5V4.5M8 8l4-4 4 4', 'M4.5 15v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15'],
+  transfer: ['M4 8.5h14M14.5 5l3.5 3.5L14.5 12', 'M20 15.5H6M9.5 12L6 15.5 9.5 19'],
+  calendar: [
+    'M5.5 5.5h13a1.5 1.5 0 0 1 1.5 1.5v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5z',
+    'M4 10h16M8.5 3.5v4M15.5 3.5v4',
+  ],
+  curve: ['M4 4v16h16', 'M7.5 15.5l3.5-4 3 2.5 5-6.5'],
+  info: ['M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z', 'M12 11v5M12 7.8h.01'],
+  pencil: [
+    'M4.5 19.5l1-4L16 5a1.8 1.8 0 0 1 2.6 0l.4.4a1.8 1.8 0 0 1 0 2.6L8.5 18.5z',
+    'M14.5 6.5l3 3',
+  ],
+  clock: ['M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z', 'M12 7.5V12h3.5'],
+  coins: [
+    'M9 5.5c3 0 5 .9 5 2s-2 2-5 2-5-.9-5-2 2-2 5-2z',
+    'M4 7.5v4c0 1.1 2 2 5 2M14 7.5v2',
+    'M15 11c3 0 5 .9 5 2s-2 2-5 2-5-.9-5-2 2-2 5-2z',
+    'M10 13v4c0 1.1 2 2 5 2s5-.9 5-2v-4',
+  ],
+};
 
 export function Icon({
   name,
@@ -62,7 +106,13 @@ export function Icon({
   };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden>
-      {name === 'mail' ? (
+      {OUTLINES[name] !== undefined ? (
+        <>
+          {OUTLINES[name].map((d) => (
+            <Path key={d} d={d} {...common} />
+          ))}
+        </>
+      ) : name === 'mail' ? (
         <>
           <Rect x="3" y="5.5" width="18" height="13" rx="2.5" {...common} />
           <Path d="M4 7.5l8 6 8-6" {...common} />

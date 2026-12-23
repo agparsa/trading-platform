@@ -49,9 +49,10 @@ export class PushService {
     at?: Date;
   }): Promise<PushSummary> {
     const category = categoryForKind(input.kind);
-    const decision = await this.decide(input.userId, category, input.at ?? new Date());
+    const at = input.at ?? new Date();
+    const decision = await this.decide(input.userId, category, at);
 
-    const devices = await this.prisma.device.findMany({
+    const known = await this.prisma.device.findMany({
       where: {
         userId: input.userId,
         isActive: true,
@@ -60,6 +61,7 @@ export class PushService {
       },
       select: { id: true, platform: true, installationId: true, pushToken: true },
     });
+    const devices = await this.signedInOn(input.userId, known, at);
 
     if (!decision.push) {
       // Recorded rather than dropped: "we chose not to" and "we tried and
@@ -156,6 +158,35 @@ export class PushService {
     }
 
     return summary;
+  }
+
+  /**
+   * Of a person's phones, those they are signed in on.
+   *
+   * A device row outlives the session: signing out, ending the session from
+   * another device, or changing the password leaves it with a working token,
+   * and the phone would go on showing this person's fills to whoever holds it
+   * now. Asked of the sessions themselves, so that every way one can end is
+   * covered, and one added next year is too.
+   */
+  private async signedInOn<T extends { readonly installationId: string }>(
+    userId: string,
+    devices: readonly T[],
+    at: Date,
+  ): Promise<readonly T[]> {
+    if (devices.length === 0) return devices;
+    const sessions = await this.prisma.refreshToken.findMany({
+      where: {
+        userId,
+        installationId: { in: devices.map((device) => device.installationId) },
+        revokedAt: null,
+        expiresAt: { gt: at },
+      },
+      distinct: ['installationId'],
+      select: { installationId: true },
+    });
+    const live = new Set(sessions.map((session) => session.installationId));
+    return devices.filter((device) => live.has(device.installationId));
   }
 
   /** What the user's settings say about this category: push, email, sound. */

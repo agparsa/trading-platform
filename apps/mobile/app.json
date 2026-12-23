@@ -30,6 +30,12 @@
       "expo-secure-store",
       "expo-localization",
       [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Open the app with your face instead of leaving it open to whoever holds the phone."
+        }
+      ],
+      [
         "expo-notifications",
         {
           "sounds": [

@@ -1,15 +1,19 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, Text, View } from 'react-native';
-import { useSession } from '../../lib/session';
-import { Button, Card, ErrorNote, Figure, Screen, SkeletonRows } from '../../components/ui';
+import React, { useCallback, useState } from 'react';
+import { Linking, ScrollView, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { AuthField } from '../../components/auth';
+import { BottomSheet } from '../../components/bottom-sheet';
 import { useDockSpace } from '../../components/dock';
-import { Icon } from '../../components/icons';
 import { Person } from '../../components/person';
+import { Row, SheetBody } from '../../components/rows';
 import { Stage } from '../../components/stage';
-import { theme, themedStyles } from '../../lib/theme';
-import { refusalText } from '../../lib/messages';
-import { useT } from '../../lib/i18n';
+import { Button, Card, Chip, ErrorNote, Figure, Screen, SkeletonRows } from '../../components/ui';
+import { useBranding } from '../../lib/branding';
 import { shortDay, shortMoment } from '../../lib/format';
+import { useT } from '../../lib/i18n';
+import { refusalText } from '../../lib/messages';
+import { useSession } from '../../lib/session';
+import { usePull, useRead } from '../../lib/use-read';
 
 interface Profile {
   id: string;
@@ -21,321 +25,188 @@ interface Profile {
   lastLoginAt: string | null;
 }
 
-interface TotpStatus {
-  enabled: boolean;
-  enabledAt: string | null;
-  pending: boolean;
-  recoveryCodesRemaining: number;
-}
-
-/** A rotation family — one sign-in, however often its token has rotated. */
-interface SessionSummary {
-  id: string;
-  device: string;
-  ipAddress: string | null;
-  signedInAt: string;
-  lastSeenAt: string;
-  expiresAt: string;
-  current: boolean;
-}
-
-interface DeviceSummary {
-  id: string;
-  platform: string;
-  model: string | null;
-  appVersion: string | null;
-  hasPushToken: boolean;
-  pushTokenFingerprint: string | null;
-  pushTokenRejectedAt: string | null;
-  isActive: boolean;
-  lastSeenAt: string;
-}
-
 /**
- * Who you are, and what has access to your account.
- *
- * ## Why sessions and devices are on the same screen
- *
- * Because they answer one question — *is one of these not me?* — and a person
- * trying to answer it should not have to know that a sign-in and a push
- * registration are different records. Both are revocable from here, and
- * revoking either is immediate.
- *
- * The card used to be titled "Devices receiving notifications" and its button
- * said "Remove", which was the truth at the time and a trap: revoking a device
- * stopped its notifications and left it signed in. Somebody seeing a handset
- * they did not recognise and tapping the button would have believed they had
- * shut it out. Revoking a device now ends the sessions that device holds, so
- * the card is titled for access and the button says what it does.
+ * Who you are here: your name, your address and whether it is confirmed, and
+ * whom to write to. Who can get into the account is its own screen.
  */
-
 export default function ProfileScreen(): React.ReactElement {
   const t = useT();
+  const router = useRouter();
   const { api, signOut } = useSession();
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [totp, setTotp] = useState<TotpStatus | null>(null);
-  const [resend, setResend] = useState<'idle' | 'busy' | 'sent'>('idle');
-  const [sessions, setSessions] = useState<SessionSummary[]>([]);
-  const [devices, setDevices] = useState<DeviceSummary[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
+  const branding = useBranding(api);
   const dockSpace = useDockSpace();
+  const read = useRead<Profile>(useCallback(() => api.get<Profile>('/users/me'), [api]));
+  const pull = usePull(read.reload);
+  const [resend, setResend] = useState<'idle' | 'busy' | 'sent'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const me = read.data;
 
-  const load = useCallback(async () => {
-    try {
-      const [me, twoFactor, sessionList, deviceList] = await Promise.all([
-        api.get<Profile>('/users/me'),
-        api.get<TotpStatus>('/auth/2fa'),
-        api.get<SessionSummary[]>('/auth/sessions'),
-        api.get<DeviceSummary[]>('/devices'),
-      ]);
-      setProfile(me);
-      setTotp(twoFactor);
-      setSessions(sessionList);
-      setDevices(deviceList);
-      setError(null);
-    } catch {
-      setError(t('profile.loadFailed'));
-    }
-  }, [api]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const revokeSession = async (session: SessionSummary) => {
-    setBusy(session.id);
+  const sendLink = () => {
+    setResend('busy');
     setError(null);
-    try {
-      await api.delete(`/auth/sessions/${session.id}`, {
-        idempotencyKey: `revoke-session:${session.id}`,
+    api
+      .post(
+        '/auth/verify-email/resend',
+        {},
+        { idempotencyKey: `resend-verification:${Date.now()}` },
+      )
+      .then(() => setResend('sent'))
+      .catch((caught: unknown) => {
+        setResend('idle');
+        setError(refusalText(caught, 'common.retry', t));
       });
-      await load();
-    } catch (caught) {
-      setError(refusalText(caught, 'profile.endFailed', t));
-    } finally {
-      setBusy(null);
-    }
   };
-
-  const revokeDevice = async (device: DeviceSummary) => {
-    setBusy(device.id);
-    setError(null);
-    try {
-      await api.delete(`/devices/${device.id}`, { idempotencyKey: `revoke-device:${device.id}` });
-      await load();
-    } catch (caught) {
-      setError(refusalText(caught, 'profile.revokeFailed', t));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  if (profile === null) {
-    return (
-      <View style={{ flex: 1 }}>
-        <Stage title={t('screen.profile')} back right={null}>
-          <Person name={undefined} line={undefined} share={0} />
-        </Stage>
-        <Screen>
-          {error === null ? (
-            <SkeletonRows label={t('common.loading')} />
-          ) : (
-            <ErrorNote message={error} />
-          )}
-        </Screen>
-      </View>
-    );
-  }
-
-  /** What protects the account, and whether each is on: read from the same records as below. */
-  const protections = [
-    { label: t('profile.checkEmail'), done: profile.emailVerified },
-    { label: t('profile.checkTwoFactor'), done: totp?.enabled === true },
-  ];
-  const on = protections.filter((one) => one.done).length;
 
   return (
     <View style={{ flex: 1 }}>
       <Stage title={t('screen.profile')} back right={null}>
-        <Person
-          name={profile.displayName}
-          line={profile.email}
-          note={t('profile.protections', { on, total: protections.length })}
-          share={on / protections.length}
-        />
+        <Person name={me?.displayName} line={me?.email} />
       </Stage>
       <Screen>
         <ScrollView
           contentContainerStyle={{ paddingBottom: dockSpace }}
           showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                setRefreshing(true);
-                void load().finally(() => setRefreshing(false));
-              }}
-            />
-          }
+          refreshControl={pull}
         >
           {error === null ? null : <ErrorNote message={error} />}
-
-          {/* What protects the account, each said plainly as done or not. Read from the same records the cards below show. */}
-          <Card title={t('profile.security')}>
-            {protections.map((one) => (
-              <Check key={one.label} done={one.done} label={one.label} />
-            ))}
-          </Card>
-
-          <Card title={t('profile.you')}>
-            <Figure label={t('profile.name')} value={profile.displayName} text />
-            <Figure label={t('profile.email')} value={profile.email} text />
-            <Figure
-              label={t('profile.verified')}
-              value={profile.emailVerified ? t('common.yes') : t('common.no')}
-              text
-            />
-            {profile.emailVerified ? null : (
-              <View style={styles.pending}>
-                <Text style={styles.pendingText}>{t('profile.emailPending')}</Text>
-                {resend === 'sent' ? (
-                  <Text style={styles.sentText}>{t('profile.resent')}</Text>
-                ) : (
+          {read.failed === null ? null : <ErrorNote message={t('profile.loadFailed')} />}
+          {me === null ? (
+            read.failed === null ? (
+              <SkeletonRows label={t('common.loading')} />
+            ) : null
+          ) : (
+            <>
+              <Card title={t('profile.you')}>
+                <Row
+                  icon="user"
+                  title={me.displayName}
+                  detail={t('profile.name')}
+                  action={<Chip label={t('profile.edit')} onPress={() => setEditing(true)} />}
+                />
+                <Row
+                  icon="mail"
+                  tone={me.emailVerified ? 'good' : 'caution'}
+                  title={me.email}
+                  detail={
+                    resend === 'sent'
+                      ? t('profile.resent')
+                      : t(me.emailVerified ? 'profile.checkEmail' : 'profile.emailPending')
+                  }
+                  detailTone={me.emailVerified || resend === 'sent' ? 'good' : 'caution'}
+                  last
+                />
+                {me.emailVerified || resend === 'sent' ? null : (
                   <Button
                     label={t('profile.resend')}
-                    variant="quiet"
+                    variant="secondary"
+                    size="sm"
                     busy={resend === 'busy'}
-                    onPress={() => {
-                      setResend('busy');
-                      api
-                        .post(
-                          '/auth/verify-email/resend',
-                          {},
-                          {
-                            idempotencyKey: `resend-verification:${Date.now()}`,
-                          },
-                        )
-                        .then(() => setResend('sent'))
-                        .catch((caught: unknown) => {
-                          setResend('idle');
-                          setError(caught instanceof Error ? caught.message : String(caught));
-                        });
-                    }}
+                    onPress={sendLink}
                   />
                 )}
-              </View>
-            )}
-            <Figure label={t('profile.role')} value={roleWords(profile.role)} text />
-            <Figure
-              label={t('profile.lastSignIn')}
-              value={profile.lastLoginAt === null ? '—' : shortMoment(profile.lastLoginAt)}
-              text
-            />
-            <Figure
-              label={t('profile.memberSinceLabel')}
-              value={shortDay(profile.createdAt)}
-              text
-              last
-            />
-          </Card>
+              </Card>
 
-          <Card title={t('profile.twoFactor')}>
-            <Figure
-              label={t('profile.status')}
-              value={totp?.enabled === true ? t('common.on') : t('common.off')}
-              text
-            />
-            {totp?.pending === true ? (
-              <Text style={styles.warning}>{t('profile.pending')}</Text>
-            ) : null}
-            {totp?.enabled === true ? (
-              <Figure label={t('profile.codesLeft')} value={String(totp.recoveryCodesRemaining)} />
-            ) : null}
-            {totp?.enabled === true && totp.recoveryCodesRemaining === 0 ? (
-              <Text style={styles.warning}>{t('profile.noCodes')}</Text>
-            ) : null}
-            {/*
-            Enrolment is deliberately not offered here. It shows a shared secret
-            once and never again, and a screen that can display a secret is a
-            screen that can be shoulder-surfed. It belongs on the web terminal,
-            where it can be printed.
-          */}
-            <Text style={styles.note}>{t('profile.setUpOnWeb')}</Text>
-          </Card>
+              <Card title={t('account.details')}>
+                <Figure label={t('profile.role')} value={roleWords(me.role)} text />
+                <Figure
+                  label={t('profile.lastSignIn')}
+                  value={me.lastLoginAt === null ? '—' : shortMoment(me.lastLoginAt)}
+                  text
+                />
+                <Figure
+                  label={t('profile.memberSinceLabel')}
+                  value={shortDay(me.createdAt)}
+                  text
+                  last
+                />
+              </Card>
 
-          <Card title={t('profile.sessions')}>
-            {sessions.length === 0 ? (
-              <Text style={styles.note}>{t('profile.noSessions')}</Text>
-            ) : (
-              sessions.map((session) => (
-                <View key={session.id} style={styles.entry}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.entryTitle}>
-                      {session.device}
-                      {session.current ? ` · ${t('profile.thisDevice')}` : ''}
-                    </Text>
-                    <Text style={styles.entryDetail}>
-                      {session.ipAddress ?? t('profile.unknownAddress')} ·{' '}
-                      {t('profile.lastSeen', { when: shortMoment(session.lastSeenAt) })}
-                    </Text>
-                  </View>
-                  {session.current ? null : (
-                    <Button
-                      label={t('profile.end')}
-                      variant="quiet"
-                      size="sm"
-                      busy={busy === session.id}
-                      onPress={() => void revokeSession(session)}
-                    />
-                  )}
-                </View>
-              ))
-            )}
-          </Card>
+              <Card>
+                <Row
+                  icon="shield"
+                  title={t('screen.security')}
+                  detail={t('security.about')}
+                  onPress={() => router.push('/(tabs)/security')}
+                  first
+                  last={!branding?.supportEmail}
+                />
+                {branding?.supportEmail ? (
+                  <Row
+                    icon="mail"
+                    title={t('profile.help')}
+                    detail={branding.supportEmail}
+                    onPress={() => {
+                      void Linking.openURL(`mailto:${branding.supportEmail}`).catch(
+                        () => undefined,
+                      );
+                    }}
+                    last
+                  />
+                ) : null}
+              </Card>
 
-          <Card title={t('profile.devices')}>
-            {devices.length === 0 ? (
-              <Text style={styles.note}>{t('profile.noDevices')}</Text>
-            ) : (
-              devices.map((device) => (
-                <View key={device.id} style={styles.entry}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.entryTitle}>
-                      {device.model ?? device.platform}
-                      {device.isActive ? '' : ` · ${t('profile.removed')}`}
-                    </Text>
-                    <Text style={styles.entryDetail}>
-                      {device.hasPushToken
-                        ? t('profile.pushOn', {
-                            fingerprint: device.pushTokenFingerprint ?? '????',
-                          })
-                        : t('profile.pushOff')}
-                      {device.pushTokenRejectedAt === null
-                        ? ''
-                        : ` · ${t('profile.tokenRejected')}`}
-                      {device.appVersion === null ? '' : ` · v${device.appVersion}`}
-                    </Text>
-                  </View>
-                  {device.isActive ? (
-                    <Button
-                      label={t('profile.revoke')}
-                      variant="quiet"
-                      size="sm"
-                      busy={busy === device.id}
-                      onPress={() => void revokeDevice(device)}
-                    />
-                  ) : null}
-                </View>
-              ))
-            )}
-          </Card>
-
-          <Button label={t('common.signOut')} variant="danger" onPress={() => void signOut()} />
+              <Button label={t('common.signOut')} variant="danger" onPress={() => void signOut()} />
+            </>
+          )}
         </ScrollView>
       </Screen>
+      <BottomSheet visible={editing} onClose={() => setEditing(false)}>
+        {me === null ? null : (
+          <NameForm
+            name={me.displayName}
+            onSaved={(next) => {
+              read.put(next);
+              setEditing(false);
+            }}
+          />
+        )}
+      </BottomSheet>
     </View>
+  );
+}
+
+function NameForm({
+  name,
+  onSaved,
+}: {
+  name: string;
+  onSaved: (next: Profile) => void;
+}): React.ReactElement {
+  const t = useT();
+  const { api } = useSession();
+  const [typed, setTyped] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const next = typed.trim();
+  return (
+    <SheetBody title={t('profile.editName')} error={error}>
+      <AuthField
+        label={t('profile.name')}
+        icon="user"
+        value={typed}
+        onChange={setTyped}
+        inputProps={{ autoFocus: true, autoComplete: 'name', maxLength: 120 }}
+      />
+      <Button
+        label={t('profile.saveName')}
+        busy={busy}
+        disabled={next === '' || next === name}
+        onPress={() => {
+          setBusy(true);
+          setError(null);
+          api
+            .patch<Profile>(
+              '/users/me',
+              { displayName: next },
+              { idempotencyKey: `name:${Date.now()}` },
+            )
+            .then(onSaved)
+            .catch((caught: unknown) => setError(refusalText(caught, 'profile.nameFailed', t)))
+            .finally(() => setBusy(false));
+        }}
+      />
+    </SheetBody>
   );
 }
 
@@ -344,98 +215,3 @@ function roleWords(role: string): string {
   const words = role.toLowerCase().replace(/_/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
-
-function Check({ done, label }: { done: boolean; label: string }): React.ReactElement {
-  const t = useT();
-  return (
-    <View style={styles.check}>
-      <View
-        style={[
-          styles.checkDot,
-          { backgroundColor: done ? theme.colors.buyTint : theme.colors.warningTint },
-        ]}
-      >
-        <Icon
-          name={done ? 'check' : 'minus'}
-          color={done ? theme.colors.positive : theme.colors.warning}
-          size={15}
-        />
-      </View>
-      <Text style={styles.checkLabel}>{label}</Text>
-      <Text
-        style={[styles.checkState, { color: done ? theme.colors.positive : theme.colors.warning }]}
-      >
-        {done ? t('profile.done') : t('profile.notYet')}
-      </Text>
-    </View>
-  );
-}
-
-const styles = themedStyles(() => ({
-  check: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing(1.25),
-    paddingVertical: theme.spacing(0.9),
-  },
-  checkDot: {
-    width: 24,
-    height: 24,
-    borderRadius: theme.radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkLabel: {
-    flex: 1,
-    fontFamily: theme.font.medium,
-    color: theme.colors.text,
-    fontSize: theme.type.body,
-  },
-  checkState: { fontFamily: theme.font.semibold, fontSize: theme.type.small },
-  pending: {
-    marginTop: theme.spacing(1),
-    padding: theme.spacing(1.5),
-    borderRadius: theme.radius.sm,
-    backgroundColor: theme.colors.warningTint,
-  },
-  pendingText: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.warning,
-    fontSize: theme.type.small,
-    marginBottom: theme.spacing(1),
-  },
-  sentText: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.positive,
-    fontSize: theme.type.small,
-  },
-  entry: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: theme.spacing(0.75),
-    gap: theme.spacing(1),
-  },
-  entryTitle: {
-    fontFamily: theme.font.semibold,
-    color: theme.colors.text,
-    fontSize: theme.type.body,
-  },
-  entryDetail: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.label,
-  },
-  warning: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.warning,
-    fontSize: theme.type.small,
-    marginTop: theme.spacing(0.5),
-  },
-  note: {
-    fontFamily: theme.font.regular,
-    color: theme.colors.textMuted,
-    fontSize: theme.type.small,
-    marginTop: theme.spacing(0.5),
-  },
-}));
