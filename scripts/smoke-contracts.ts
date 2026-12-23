@@ -519,6 +519,9 @@ async function setUp(prisma: PrismaClient, answers: Answers): Promise<World> {
   );
   const wallets = (await as.trader('GET', '/wallet')) as { wallets: Array<{ id: string }> };
   ids['wallet'] = first<{ id: string }>(wallets.wallets, 'wallet').id;
+  // Practice money does not leave a demo account, and registration opens no
+  // other kind: for this one transfer the account is a live one.
+  await prisma.account.update({ where: { id: accountId }, data: { type: 'LIVE' } });
   answers.record(
     'POST /wallet/transfer',
     await as.trader('POST', '/wallet/transfer', {
@@ -527,6 +530,7 @@ async function setUp(prisma: PrismaClient, answers: Answers): Promise<World> {
       amount: '10.00',
     }),
   );
+  await prisma.account.update({ where: { id: accountId }, data: { type: 'DEMO' } });
 
   // --- Identity: two documents, a submission, a reviewer's whole path. Off
   // unless the firm asks, so the administrator asks.

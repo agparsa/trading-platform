@@ -314,7 +314,14 @@ export async function seedSymbols(prisma: PrismaClient): Promise<void> {
 /** Creates a user and one funded account directly, bypassing the HTTP layer. */
 export async function createAccount(
   prisma: PrismaClient,
-  options: { balance?: string; currency?: string; email?: string; tenantId?: string } = {},
+  options: {
+    balance?: string;
+    currency?: string;
+    email?: string;
+    tenantId?: string;
+    /** DEMO, as registration opens them, unless the test is about real money. */
+    type?: 'DEMO' | 'LIVE';
+  } = {},
 ): Promise<{ userId: string; accountId: string; currency: string }> {
   const tenantId = options.tenantId ?? DEFAULT_TENANT_ID;
   const currency = options.currency ?? 'USD';
@@ -334,7 +341,7 @@ export async function createAccount(
     data: {
       userId: user.id,
       number: `TP-${numbers[0]?.value.toString() ?? '0'}`,
-      type: 'DEMO',
+      type: options.type ?? 'DEMO',
       currency,
       balance: '0',
       tenantId,

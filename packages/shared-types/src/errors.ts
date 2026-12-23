@@ -71,6 +71,11 @@ export const TradingErrorCode = {
    * find out. The two situations need two answers.
    */
   TRADING_HALTED: 'TRADING_HALTED',
+  /**
+   * The account is a demo one, and what was asked for is only done with real
+   * money: practice money does not leave a demo account, and none goes in.
+   */
+  DEMO_ACCOUNT: 'DEMO_ACCOUNT',
   SYMBOL_NOT_TRADEABLE: 'SYMBOL_NOT_TRADEABLE',
 
   // --- concurrency / delivery ---

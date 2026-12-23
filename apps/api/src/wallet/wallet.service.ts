@@ -308,6 +308,20 @@ export class WalletService {
       });
     }
 
+    /**
+     * A demo account opens with money nobody paid in. Let out into a wallet it
+     * would be a balance like any other, one request away from being paid to a
+     * bank. And a deposit moved the other way could never come back. So neither
+     * direction is taken: practice money stays where it is for practice.
+     */
+    if (account.type === 'DEMO') {
+      throw new DomainError(
+        TradingErrorCode.DEMO_ACCOUNT,
+        'This is a demo account. Its money is for practice and stays in it.',
+        { accountId: input.accountId },
+      );
+    }
+
     const amount = Money.of(input.amount, account.currency);
     if (!amount.isPositive()) {
       throw new DomainError(

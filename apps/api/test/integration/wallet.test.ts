@@ -50,7 +50,7 @@ suite('wallets', () => {
     await resetDatabase(prisma);
     await seedTradingSymbols(prisma);
     stack = await buildTradingStack(prisma);
-    const created = await createAccount(prisma, { balance: '1000' });
+    const created = await createAccount(prisma, { balance: '1000', type: 'LIVE' });
     userId = created.userId;
     accountId = created.accountId;
     wallets = new WalletService(
@@ -255,6 +255,50 @@ suite('wallets', () => {
           direction: 'to-account',
           amount: '10',
           idempotencyKey: 'not-mine',
+          actorId: userId,
+        }),
+      ).rejects.toMatchObject({ code: TradingErrorCode.RESOURCE_NOT_FOUND });
+    });
+
+    /**
+     * Every account registration opens is a demo one, with a balance nobody
+     * paid in. Until 23 December it could be moved into a wallet, where it was
+     * money like any other and one request away from being paid to a bank.
+     */
+    it('keeps a demo account’s practice money in the demo account, and real money out of it', async () => {
+      await prisma.account.update({ where: { id: accountId }, data: { type: 'DEMO' } });
+      await fund('500');
+      const before = await totalMoney();
+
+      for (const direction of ['to-wallet', 'to-account'] as const) {
+        await expect(
+          wallets.transfer({
+            userId,
+            accountId,
+            direction,
+            amount: '10',
+            idempotencyKey: `demo-${direction}`,
+            actorId: userId,
+          }),
+        ).rejects.toMatchObject({ code: TradingErrorCode.DEMO_ACCOUNT });
+      }
+
+      expect(await totalMoney()).toBe(before);
+      expect((await wallets.list(userId)).map((one) => one.balance)).toEqual(['500.00']);
+      expect(await prisma.balanceLedger.count({ where: { referenceType: 'WalletTransfer' } })).toBe(
+        0,
+      );
+    });
+
+    it('does not tell somebody else’s demo account from one that is not there', async () => {
+      const other = await createAccount(prisma, { balance: '100', email: 'demo@test.local' });
+      await expect(
+        wallets.transfer({
+          userId,
+          accountId: other.accountId,
+          direction: 'to-wallet',
+          amount: '10',
+          idempotencyKey: 'not-mine-demo',
           actorId: userId,
         }),
       ).rejects.toMatchObject({ code: TradingErrorCode.RESOURCE_NOT_FOUND });

@@ -282,7 +282,7 @@ a stale binary is the worst failure mode there is.
   requires it to be listed with the enum it words, and fails if a value is
   unworded or a key is not a value.
 
-- `pnpm pentest` — 63 attacks attempted against the compiled binary; an attack
+- `pnpm pentest` — 64 attacks attempted against the compiled binary; an attack
   that succeeds fails the run.
 
   **It is tested by breaking what it defends.** Four defences were removed the

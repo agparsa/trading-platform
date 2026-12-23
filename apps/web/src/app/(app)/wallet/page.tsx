@@ -133,7 +133,7 @@ export default function WalletPage() {
                 <TransferForm
                   wallet={wallet}
                   accounts={(accounts.data ?? []).filter(
-                    (account) => account.currency === wallet.currency,
+                    (account) => account.type === 'LIVE' && account.currency === wallet.currency,
                   )}
                   busy={transfer.isPending}
                   error={transfer.error}

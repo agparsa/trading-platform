@@ -19,7 +19,7 @@ who knows what the system is supposed to refuse.
 
 ## What is attempted
 
-Sixty-three attacks, grouped by what the attacker is trying to be. The number is
+Sixty-four attacks, grouped by what the attacker is trying to be. The number is
 held equal to the script's own `attack:` labels by
 `scripts/pentest-checklist.test.ts`, so adding a probe without saying so here
 fails the gate.
@@ -93,6 +93,8 @@ fails the gate.
 
 **Making the money move**
 
+- Cash in the practice money of your own demo account: move it into a wallet, a
+  withdrawal away from a bank.
 - Credit your own wallet with the administrative endpoint.
 - Confirm your own deposit and credit yourself.
 - Credit a payment by posting a webhook nobody signed.

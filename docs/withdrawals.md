@@ -3,6 +3,10 @@
 Money leaving the platform. The point where phases 4, 5 and 6 meet: a wallet to
 take it from, a record of how it arrived, and a verified person to pay it to.
 
+What can be asked for is what is in the wallet, and practice money cannot get
+there: a transfer out of a demo account is refused
+([wallet.md](./wallet.md#practice-money-stays-where-it-is)).
+
 ## The hold is the design
 
 **The wallet is debited when the withdrawal is asked for.** Not at approval,

@@ -62,6 +62,24 @@ through a stop leaves a debit balance and pretending otherwise would hide it —
 but nothing about a wallet is leveraged, so a negative balance there is always an
 arithmetic mistake or a double spend, never a market event.
 
+## Practice money stays where it is
+
+Every account that registration opens is a demo one, and it opens with money
+nobody paid in. Until 23 December nothing asked what kind of account a transfer
+was from: that money could be moved into the wallet, where it was a balance like
+any other, and asked for as a withdrawal. Whether it was then paid depended on
+the person reviewing the request noticing where it came from. No wallet in
+production had ever been used, so nothing had to be undone.
+
+`WalletService.transfer` now refuses a demo account in both directions, with
+`DEMO_ACCOUNT` (422). Out, because it is not money; in, because real money moved
+into a demo account could not come back. Ownership is checked first, so somebody
+else's demo account is still simply not found. `pnpm pentest` tries it as an
+attack, and both clients offer only live accounts to move money with.
+
+No screen opens a live account today. Registration opens demo ones, and a live
+one is made by whoever runs the platform.
+
 ## Money in, money out
 
 There is no payment provider. This is not pretending to be one.
@@ -120,7 +138,7 @@ reason it documents; the wallet slots in behind it.
 
 ## How this was verified
 
-Twenty-three integration tests against a real database, and the implementation
+Twenty-five integration tests against a real database, and the implementation
 was broken six ways to check they notice:
 
 | Break                                                 | Caught by |

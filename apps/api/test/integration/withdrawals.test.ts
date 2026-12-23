@@ -5,7 +5,7 @@ import { toDecimal } from '@tp/financial-core';
 import { WithdrawalStatus } from '@tp/withdrawals-core';
 import { KycDocumentKind } from '@tp/kyc-core';
 import { SecretBox, generateEncryptionKey, parseEncryptionKeys } from '@tp/crypto-core';
-import { DomainError, Feature, TradingErrorCode } from '@tp/shared-types';
+import { Feature, TradingErrorCode } from '@tp/shared-types';
 import {
   WithdrawalsService,
   destinationSealContext,
@@ -161,7 +161,7 @@ suite('withdrawals', () => {
     secrets = new SecretBox(parseEncryptionKeys(KEY));
     raised = [];
 
-    const person = await createAccount(prisma, { balance: '0' });
+    const person = await createAccount(prisma, { balance: '0', type: 'LIVE' });
     userId = person.userId;
     const finance = await createAccount(prisma, { balance: '0' });
     financeId = finance.userId;
@@ -470,7 +470,7 @@ suite('withdrawals', () => {
           idempotencyKey: 'xfer',
           actorId: userId,
         }),
-      ).rejects.toBeInstanceOf(DomainError);
+      ).rejects.toMatchObject({ code: TradingErrorCode.INSUFFICIENT_MARGIN });
     });
   });
 
