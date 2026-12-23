@@ -208,15 +208,21 @@ async function main(): Promise<void> {
       await page.getByLabel('Cancel').locator('visible=true').last().click();
       await page.waitForTimeout(400);
     }
+    // Every way on from More: its tiles, then its rows.
     for (const [index, label] of [
       'Account',
       'Notifications',
-      'Profile & security',
+      'Wallet',
+      'Performance',
+      'Price alerts',
+      'Order history',
+      'Profile',
+      'Security',
       'Settings',
     ].entries()) {
       await page.getByText('More', { exact: true }).last().click();
       await page.waitForTimeout(500);
-      await page.getByText(label, { exact: true }).first().click();
+      await page.getByText(label, { exact: true }).locator('visible=true').first().click();
       await shot(`03-more-${index}-${label.toLowerCase().replace(/[^a-z]+/g, '-')}`);
       if (label === 'Account') {
         // The rest of the account: details, limits, recent balance activity.
@@ -229,7 +235,12 @@ async function main(): Promise<void> {
     // Registration, as a new trader sees it.
     await page.getByText('More', { exact: true }).last().click();
     await page.waitForTimeout(500);
-    await page.getByText('Sign out', { exact: true }).first().click();
+    // At the end of the page, clear of the dock over it.
+    await page.mouse.move(200, 500);
+    await page.mouse.wheel(0, 3000);
+    await page.waitForTimeout(500);
+    // More's own; the one on Settings, just left, is behind it.
+    await page.getByText('Sign out', { exact: true }).locator('visible=true').first().click();
     await page.waitForTimeout(1_500);
     await page.getByText('Create account', { exact: true }).first().click();
     await page.locator('input').nth(2).fill('short');
