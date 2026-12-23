@@ -91,7 +91,7 @@ deliberately broken and the named test confirmed to fail before being restored:
 | Guard                              | Broken by                                | Result                           |
 | ---------------------------------- | ---------------------------------------- | -------------------------------- |
 | Ledger row lock                    | removing `FOR UPDATE`                    | 10 deposits produced 1200        |
-| Close claim (`OPEN → CLOSING`)     | removing the state guard                 | duplicate trade rows             |
+| Close condition (row as read)      | removing the state guard                 | duplicate trade rows             |
 | WebSocket account filter           | removing one `if`                        | Bob received Alice's frames      |
 | Candle/quote filter separation     | sharing one symbol set                   | watchlist stopped updating       |
 | Candle subscription replacement    | accumulating instead of replacing        | four streams for one chart       |

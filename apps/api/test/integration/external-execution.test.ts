@@ -180,8 +180,9 @@ suite('External execution (integration)', () => {
       stack.orders,
       stack.positions,
       stack.accountState,
-      undefined as never,
+      stack.idempotency,
       stack.metrics as never,
+      undefined as never,
     );
     const shown = await controller.events({ id: userId } as never, order.id);
     expect(shown.length).toBeGreaterThan(1);

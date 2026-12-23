@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import {
   computeAccountState,
   grossPnl,
@@ -61,7 +61,7 @@ export interface RealizedPnl {
 }
 
 /** An open position as the valuation needs it: strings, however it was read. */
-interface ValuedPosition {
+export interface ValuedPosition {
   readonly id: string;
   readonly symbol: string;
   readonly side: 'BUY' | 'SELL';
@@ -72,6 +72,32 @@ interface ValuedPosition {
   readonly commission: string;
   readonly swap: string;
 }
+
+/**
+ * The account's open positions as `ValuedPosition[]`, for a statement that
+ * reads the account as `a`. One definition for the read made under the lock
+ * and the one made before it, so the two cannot value different positions.
+ * Every figure is text: a `numeric` in JSON arrives as a double.
+ */
+export const OPEN_POSITIONS = Prisma.sql`
+             COALESCE((
+               SELECT json_agg(json_build_object(
+                        'id', p.id,
+                        'symbol', s.code,
+                        'side', p.side,
+                        'volume', p.volume::text,
+                        'entryPrice', p.entry_price::text,
+                        'currentPrice', p.current_price::text,
+                        'margin', p.margin::text,
+                        'commission', p.commission::text,
+                        'swap', p.swap::text
+                      ) ORDER BY p.opened_at, p.id)
+                 FROM positions p
+                 JOIN symbols s ON s.id = p.symbol_id
+                WHERE p.account_id = a.id
+                  AND p.tenant_id = a.tenant_id
+                  AND p.status IN ('OPEN', 'CLOSING')
+             ), '[]'::json)`;
 
 export interface AccountValuation {
   accountId: string;
@@ -158,24 +184,7 @@ export class AccountStateService {
       SELECT a.balance::text AS balance,
              a.currency,
              a.leverage::text AS leverage,
-             COALESCE((
-               SELECT json_agg(json_build_object(
-                        'id', p.id,
-                        'symbol', s.code,
-                        'side', p.side,
-                        'volume', p.volume::text,
-                        'entryPrice', p.entry_price::text,
-                        'currentPrice', p.current_price::text,
-                        'margin', p.margin::text,
-                        'commission', p.commission::text,
-                        'swap', p.swap::text
-                      ) ORDER BY p.opened_at, p.id)
-                 FROM positions p
-                 JOIN symbols s ON s.id = p.symbol_id
-                WHERE p.account_id = a.id
-                  AND p.tenant_id = a.tenant_id
-                  AND p.status IN ('OPEN', 'CLOSING')
-             ), '[]'::json) AS positions
+             ${OPEN_POSITIONS} AS positions
         FROM accounts a
        WHERE a.id = ${accountId}::uuid
          AND a.tenant_id = ${tenantId}::uuid
@@ -193,7 +202,7 @@ export class AccountStateService {
   }
 
   /** The arithmetic of a valuation, from rows however they were read. */
-  private async valuationOf(
+  async valuationOf(
     accountId: string,
     input: {
       account: { balance: string; currency: string; leverage: string };

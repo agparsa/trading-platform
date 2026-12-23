@@ -44,8 +44,9 @@ suite("An account's order log, read by its owner (integration)", () => {
       stack.orders,
       stack.positions,
       stack.accountState,
-      undefined as never,
+      stack.idempotency,
       stack.metrics as never,
+      undefined as never,
     );
   });
 

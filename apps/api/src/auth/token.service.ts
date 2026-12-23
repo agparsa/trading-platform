@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createSecretKey, randomBytes, randomUUID, type KeyObject } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -42,6 +42,27 @@ export class TokenService {
     private readonly prisma: PrismaService,
   ) {}
 
+  /**
+   * A signing secret as a key, made once.
+   *
+   * Handed a string, the JWT library first tries to read it as a public key,
+   * catches the failure, and only then makes a secret key of it — on every
+   * token it checks, which is every request. The secrets are configuration and
+   * do not change while the process runs; the map holds one entry for each.
+   */
+  private readonly keys = new Map<string, KeyObject>();
+  private key(name: 'JWT_ACCESS_SECRET' | 'JWT_REFRESH_SECRET'): Buffer {
+    const secret = this.config.get(name, { infer: true });
+    let key = this.keys.get(secret);
+    if (key === undefined) {
+      key = createSecretKey(Buffer.from(secret, 'utf8'));
+      this.keys.set(secret, key);
+    }
+    // `@nestjs/jwt` types the option as a string or a buffer and passes it
+    // straight to `jsonwebtoken`, which takes a `KeyObject`.
+    return key as unknown as Buffer;
+  }
+
   private hashToken(token: string): string {
     return createHash('sha256').update(token).digest('hex');
   }
@@ -63,7 +84,7 @@ export class TokenService {
       typ: 'access',
     };
     const accessToken = await this.jwt.signAsync(accessClaims, {
-      secret: this.config.get('JWT_ACCESS_SECRET', { infer: true }),
+      secret: this.key('JWT_ACCESS_SECRET'),
       expiresIn: this.config.get('JWT_ACCESS_TTL', { infer: true }),
     });
 
@@ -78,7 +99,7 @@ export class TokenService {
       typ: 'refresh',
     };
     const refreshJwt = await this.jwt.signAsync(refreshClaims, {
-      secret: this.config.get('JWT_REFRESH_SECRET', { infer: true }),
+      secret: this.key('JWT_REFRESH_SECRET'),
       expiresIn: this.config.get('JWT_REFRESH_TTL', { infer: true }),
     });
     const refreshToken = `${refreshJwt}.${secret}`;
@@ -116,7 +137,7 @@ export class TokenService {
   ): Promise<{ challengeToken: string; expiresIn: number }> {
     const claims: TwoFactorChallengeClaims = { sub: userId, typ: '2fa' };
     const challengeToken = await this.jwt.signAsync(claims, {
-      secret: this.config.get('JWT_ACCESS_SECRET', { infer: true }),
+      secret: this.key('JWT_ACCESS_SECRET'),
       expiresIn: this.config.get('TWO_FACTOR_CHALLENGE_TTL', { infer: true }),
     });
     return {
@@ -129,7 +150,7 @@ export class TokenService {
     let claims: TwoFactorChallengeClaims;
     try {
       claims = await this.jwt.verifyAsync<TwoFactorChallengeClaims>(token, {
-        secret: this.config.get('JWT_ACCESS_SECRET', { infer: true }),
+        secret: this.key('JWT_ACCESS_SECRET'),
       });
     } catch (error) {
       const expired = error instanceof Error && error.name === 'TokenExpiredError';
@@ -152,7 +173,7 @@ export class TokenService {
     let claims: AccessTokenClaims;
     try {
       claims = await this.jwt.verifyAsync<AccessTokenClaims>(token, {
-        secret: this.config.get('JWT_ACCESS_SECRET', { infer: true }),
+        secret: this.key('JWT_ACCESS_SECRET'),
       });
     } catch (error) {
       const expired = error instanceof Error && error.name === 'TokenExpiredError';
@@ -182,7 +203,7 @@ export class TokenService {
     let claims: RefreshTokenClaims;
     try {
       claims = await this.jwt.verifyAsync<RefreshTokenClaims>(jwtPart, {
-        secret: this.config.get('JWT_REFRESH_SECRET', { infer: true }),
+        secret: this.key('JWT_REFRESH_SECRET'),
       });
     } catch {
       throw new DomainError(TradingErrorCode.UNAUTHENTICATED, 'Invalid refresh token');

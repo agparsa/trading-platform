@@ -21,6 +21,10 @@ export interface EffectiveLimits {
   readonly from: LimitProvenance;
 }
 
+/** Why the platform's row is read from outside the caller's tenant, as the scope records it. */
+const PLATFORM_READ =
+  'every firm is bound by the platform ceiling, which lives in the platform tenant';
+
 /** The four caps the hierarchy governs. Stop-out levels are not among them — see below. */
 const CAPPED = [
   'maxPositionVolume',
@@ -109,37 +113,48 @@ export class RiskLimitsService {
         },
       }),
     ]);
+    return tighten({
+      platform: fromRow(platform),
+      broker: fromRow(above.find((row) => row.level === 'BROKER')),
+      desk: fromRow(above.find((row) => row.level === 'DESK')),
+      account: input.accountLimits,
+    });
+  }
 
-    const layers: { layer: RiskLimitLayer; set: Partial<AccountRiskLimits> }[] = [
-      { layer: 'PLATFORM', set: fromRow(platform) },
-      { layer: 'BROKER', set: fromRow(above.find((row) => row.level === 'BROKER')) },
-      { layer: 'DESK', set: fromRow(above.find((row) => row.level === 'DESK')) },
-      { layer: 'ACCOUNT', set: input.accountLimits },
-    ];
-
-    const limits: Record<string, unknown> = { ...input.accountLimits };
-    const from: Record<string, RiskLimitLayer | null> = {};
-
-    for (const field of CAPPED) {
-      let tightest: string | number | undefined;
-      let source: RiskLimitLayer | null = null;
-      for (const { layer, set } of layers) {
-        const value = set[field];
-        if (value === undefined) continue;
-        if (tightest === undefined || isTighter(field, value, tightest)) {
-          tightest = value;
-          source = layer;
-        }
-      }
-      if (tightest === undefined) delete limits[field];
-      else limits[field] = tightest;
-      from[field] = source;
-    }
-
-    return {
-      limits: limits as AccountRiskLimits,
-      from: from as unknown as LimitProvenance,
-    };
+  /**
+   * The platform's ceiling on its own, for a caller that has read every other
+   * layer already — the trading path, which reads the firm's and the account's
+   * in one statement on the firm's connection. This one row lives in the
+   * platform's tenant, where that statement cannot see it.
+   */
+  async platform(): Promise<Partial<AccountRiskLimits>> {
+    const rows = await withoutTenantScope(
+      PLATFORM_READ,
+      () =>
+        this.prisma.$queryRaw<
+          Array<{
+            max_position_volume: Prisma.Decimal | null;
+            max_open_positions: number | null;
+            max_gross_notional: Prisma.Decimal | null;
+            max_symbol_net_volume: Prisma.Decimal | null;
+          }>
+        >`
+        SELECT l.max_position_volume, l.max_open_positions, l.max_gross_notional,
+               l.max_symbol_net_volume
+          FROM risk_limit_sets l
+          JOIN tenants t ON t.id = l.tenant_id
+         WHERE t.kind = 'PLATFORM' AND l.level = 'PLATFORM' AND l.master_account_id IS NULL
+         LIMIT 1`,
+    );
+    const row = rows[0];
+    return row === undefined
+      ? {}
+      : fromRow({
+          maxPositionVolume: row.max_position_volume,
+          maxOpenPositions: row.max_open_positions,
+          maxGrossNotional: row.max_gross_notional,
+          maxSymbolNetVolume: row.max_symbol_net_volume,
+        });
   }
 
   /**
@@ -152,26 +167,65 @@ export class RiskLimitsService {
   private async platformSet(
     client: Prisma.TransactionClient | PrismaService,
   ): Promise<RiskLimitSet | undefined> {
-    return withoutTenantScope(
-      'every firm is bound by the platform ceiling, which lives in the platform tenant',
-      async () => {
-        // The platform tenant's id never changes once it exists, so it is
-        // looked up once per process rather than on every order.
-        if (this.platformTenantId === null) {
-          const platform = await client.tenant.findFirst({
-            where: { kind: 'PLATFORM' },
-            select: { id: true },
-          });
-          if (platform === null) return undefined;
-          this.platformTenantId = platform.id;
-        }
-        const row = await client.riskLimitSet.findFirst({
-          where: { level: 'PLATFORM', tenantId: this.platformTenantId, masterAccountId: null },
+    return withoutTenantScope(PLATFORM_READ, async () => {
+      // The platform tenant's id never changes once it exists, so it is
+      // looked up once per process rather than on every order.
+      if (this.platformTenantId === null) {
+        const platform = await client.tenant.findFirst({
+          where: { kind: 'PLATFORM' },
+          select: { id: true },
         });
-        return row ?? undefined;
-      },
-    );
+        if (platform === null) return undefined;
+        this.platformTenantId = platform.id;
+      }
+      const row = await client.riskLimitSet.findFirst({
+        where: { level: 'PLATFORM', tenantId: this.platformTenantId, masterAccountId: null },
+      });
+      return row ?? undefined;
+    });
   }
+}
+
+/** Every layer's own limits, the silent ones as empty objects. */
+export interface LimitLayers {
+  readonly platform: Partial<AccountRiskLimits>;
+  readonly broker: Partial<AccountRiskLimits>;
+  readonly desk: Partial<AccountRiskLimits>;
+  readonly account: AccountRiskLimits;
+}
+
+/** The tightest value of each cap across the layers, and which layer set it. */
+export function tighten(input: LimitLayers): EffectiveLimits {
+  const layers: { layer: RiskLimitLayer; set: Partial<AccountRiskLimits> }[] = [
+    { layer: 'PLATFORM', set: input.platform },
+    { layer: 'BROKER', set: input.broker },
+    { layer: 'DESK', set: input.desk },
+    { layer: 'ACCOUNT', set: input.account },
+  ];
+
+  const limits: Record<string, unknown> = { ...input.account };
+  const from: Record<string, RiskLimitLayer | null> = {};
+
+  for (const field of CAPPED) {
+    let tightest: string | number | undefined;
+    let source: RiskLimitLayer | null = null;
+    for (const { layer, set } of layers) {
+      const value = set[field];
+      if (value === undefined) continue;
+      if (tightest === undefined || isTighter(field, value, tightest)) {
+        tightest = value;
+        source = layer;
+      }
+    }
+    if (tightest === undefined) delete limits[field];
+    else limits[field] = tightest;
+    from[field] = source;
+  }
+
+  return {
+    limits: limits as AccountRiskLimits,
+    from: from as unknown as LimitProvenance,
+  };
 }
 
 /**
@@ -220,8 +274,16 @@ export function isTighter(
   }
 }
 
+/** The four caps as stored, by the model query or by a raw statement reading them as text. */
+export interface LimitRow {
+  readonly maxPositionVolume: { toString(): string } | null;
+  readonly maxOpenPositions: number | null;
+  readonly maxGrossNotional: { toString(): string } | null;
+  readonly maxSymbolNetVolume: { toString(): string } | null;
+}
+
 /** A stored row as the limit shape, with nulls dropped rather than turned into values. */
-export function fromRow(row: RiskLimitSet | undefined): Partial<AccountRiskLimits> {
+export function fromRow(row: LimitRow | undefined): Partial<AccountRiskLimits> {
   if (row === undefined) return {};
   return {
     ...(row.maxPositionVolume === null

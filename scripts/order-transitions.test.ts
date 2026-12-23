@@ -35,6 +35,11 @@ import {
  * to each call of that function in the file, and belongs to the caller: a
  * helper that records an event records it for whoever called it.
  *
+ * The fills and the closes are not here. Each is one SQL statement
+ * (`opening-fill.ts`, `close-fill.ts`) that moves the row and writes its trail
+ * together, which this reader cannot see into; the integration tests of those
+ * statements read the trail back row by row instead.
+ *
  * Positions have the same shape and had the same gap, one worse: their state
  * machine was exported and called by nothing, and allowed an OPEN → CLOSED
  * that nothing took. Both machines are read the same way; each is named below
@@ -425,8 +430,8 @@ describe.each(MACHINES)('$name status writes', (machine) => {
     const owners = new Set(found.writes.map((w) => w.owner.split(':').pop()));
     const expected =
       machine.name === 'order'
-        ? ['fillPending', 'cancelPending', 'modifyPending', 'expirePending']
-        : ['performClose', 'releaseAbandonedClose'];
+        ? ['rejectTriggered', 'cancelPending', 'modifyPending', 'expirePending']
+        : ['releaseAbandonedClose'];
     for (const owner of expected) expect(owners.has(owner), owner).toBe(true);
     if (machine.name === 'order') {
       // The venue path's statuses come through a parameter and a helper.

@@ -165,7 +165,9 @@ async function stageTotals(): Promise<Map<string, { sum: number; count: number }
       entry[found[1] as 'sum' | 'count'] += Number(found[3]);
       totals.set(found[2]!, entry);
     }
-    return totals.size === 0 ? null : totals;
+    // Empty is an answer: a process that has not taken an order yet has no
+    // samples, and that is what the run is measured from.
+    return totals;
   } catch {
     return null;
   }

@@ -9,6 +9,7 @@ import { RiskContextBuilder } from './risk-context.builder';
 import { RiskLimitsService } from './risk-limits.service';
 import { TriggerEngineService } from './trigger-engine.service';
 import { TradingController } from './trading.controller';
+import { TradingReads } from './trading-reads';
 import { TradingThrottle } from './trading-throttle.service';
 import { OutboxModule } from '../outbox/outbox.module';
 import { BrokerConnectionsModule } from '../broker-connections/broker-connections.module';
@@ -33,6 +34,7 @@ import { PerformanceService } from './performance.service';
     TriggerEngineService,
     SnapshotService,
     TradingThrottle,
+    TradingReads,
     ExternalExecutionService,
     VenueRecoveryService,
   ],

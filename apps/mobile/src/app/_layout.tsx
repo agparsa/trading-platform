@@ -6,6 +6,7 @@ import { SessionProvider } from '../lib/session';
 import { AccountsProvider } from '../lib/accounts';
 import { FeaturesProvider } from '../lib/features';
 import { LiveProvider } from '../lib/live';
+import { OpenBookProvider } from '../lib/open-book';
 import { OneTapProvider } from '../lib/one-tap';
 import { OneTapNotice } from '../components/one-tap';
 import { MomentOverlay } from '../components/moment-overlay';
@@ -39,27 +40,31 @@ export default function RootLayout(): React.ReactElement {
             <AccountsProvider>
               {/* One socket for every screen: the tabs and the ticket read it. */}
               <LiveProvider>
-                {/* Under the socket and the account: a one-tap order goes to
-                    the account on screen, and sounds like any other fill. */}
-                <OneTapProvider>
-                  {/* Re-rendered whole when the scheme changes; see
-                      AppearanceProvider. */}
-                  <TourProvider>
-                    <AppearanceProvider>
-                      {(scheme) => (
-                        <React.Fragment key={scheme}>
-                          {/* The head of every screen is ink, day and night. */}
-                          <StatusBar style="light" />
-                          <AppStack />
-                          <RememberRoute />
-                          <OneTapNotice />
-                          <MomentOverlay />
-                          <Tour />
-                        </React.Fragment>
-                      )}
-                    </AppearanceProvider>
-                  </TourProvider>
-                </OneTapProvider>
+                {/* The open positions, once: the Trade tab, the chart and every
+                    button that opens or closes one share this list. */}
+                <OpenBookProvider>
+                  {/* Under the socket and the account: a one-tap order goes to
+                      the account on screen, and sounds like any other fill. */}
+                  <OneTapProvider>
+                    {/* Re-rendered whole when the scheme changes; see
+                        AppearanceProvider. */}
+                    <TourProvider>
+                      <AppearanceProvider>
+                        {(scheme) => (
+                          <React.Fragment key={scheme}>
+                            {/* The head of every screen is ink, day and night. */}
+                            <StatusBar style="light" />
+                            <AppStack />
+                            <RememberRoute />
+                            <OneTapNotice />
+                            <MomentOverlay />
+                            <Tour />
+                          </React.Fragment>
+                        )}
+                      </AppearanceProvider>
+                    </TourProvider>
+                  </OneTapProvider>
+                </OpenBookProvider>
               </LiveProvider>
             </AccountsProvider>
           </FeaturesProvider>

@@ -3,6 +3,22 @@ import type { Account, Prisma } from '@prisma/client';
 import { DomainError, isLinkableCapability, Permission, TradingErrorCode } from '@tp/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 
+/** What deciding access needs to know about an account: whose it is. */
+export interface GrantedAccount {
+  readonly id: string;
+  readonly userId: string;
+}
+
+/**
+ * The stored delegation a caller may come through: an ACTIVE link from an
+ * ACTIVE master account the caller operates. `null` when there is none.
+ */
+export interface DelegatedLink {
+  readonly id: string;
+  readonly capabilities: readonly string[];
+  readonly masterAccountId: string;
+}
+
 /** How a caller reached an account. Recorded so an action can be explained later. */
 export const AccountAccessRoute = {
   /** The caller owns it. */
@@ -19,7 +35,7 @@ export type AccountAccessRoute = (typeof AccountAccessRoute)[keyof typeof Accoun
  * account and be allowed different things on it, and the difference has to
  * travel with the answer rather than be re-derived by whoever asked.
  */
-export interface AccountGrant {
+export interface AccountGrant<A extends GrantedAccount = Account> {
   /**
    * The account row, handed back rather than re-fetched.
    *
@@ -28,7 +44,7 @@ export interface AccountGrant {
    * arrangement: a caller that queries the account itself "just for the
    * leverage" is a caller that could equally have skipped the resolver.
    */
-  readonly account: Account;
+  readonly account: A;
   readonly via: AccountAccessRoute;
   /**
    * The link that granted this, when the caller is not the owner.
@@ -119,10 +135,7 @@ export class AccountAccessService {
   ): Promise<AccountGrant> {
     const account = await client.account.findUnique({ where: { id: accountId } });
     if (account === null) throw this.notFound(accountId);
-
-    if (account.userId === userId) {
-      return this.grant(account, AccountAccessRoute.OWNER, null, OWNER_CAPABILITIES, needs, null);
-    }
+    if (account.userId === userId) return this.decide(account, null, userId, needs);
 
     /**
      * The delegated path. Note what is *not* in this query: the account id is
@@ -143,7 +156,29 @@ export class AccountAccessService {
       },
       select: { id: true, capabilities: true, masterAccountId: true },
     });
-    if (link === null) throw this.notFound(accountId);
+    return this.decide(account, link, userId, needs);
+  }
+
+  /**
+   * The decision itself, from rows however they were read.
+   *
+   * `resolve` reads them one query at a time. The trading path reads the
+   * account, the caller's link and everything else an order needs in a single
+   * statement (`trading-reads.ts`), and still asks *here*: one place decides who
+   * may touch an account, whoever fetched the facts. The link passed in must
+   * be the one `resolve` describes — ACTIVE, on this account, from an ACTIVE
+   * master account this caller operates — or `null`.
+   */
+  decide<A extends GrantedAccount>(
+    account: A,
+    link: DelegatedLink | null,
+    userId: string,
+    needs: Permission,
+  ): AccountGrant<A> {
+    if (account.userId === userId) {
+      return this.grant(account, AccountAccessRoute.OWNER, null, OWNER_CAPABILITIES, needs, null);
+    }
+    if (link === null) throw this.notFound(account.id);
 
     /**
      * Filtered against the ceiling on the way out, not only on the way in.
@@ -161,14 +196,14 @@ export class AccountAccessService {
     );
   }
 
-  private grant(
-    account: Account,
+  private grant<A extends GrantedAccount>(
+    account: A,
     via: AccountAccessRoute,
     linkId: string | null,
     granted: readonly Permission[],
     needs: Permission,
     masterAccountId: string | null,
-  ): AccountGrant {
+  ): AccountGrant<A> {
     const capabilities: ReadonlySet<Permission> = new Set(granted);
     if (!capabilities.has(needs)) {
       /**
@@ -192,7 +227,7 @@ export class AccountAccessService {
    * accidentally distinguish "no such account" from "not yours" by wording its
    * own error slightly differently. That distinction is the whole leak.
    */
-  private notFound(accountId: string): DomainError {
+  notFound(accountId: string): DomainError {
     return new DomainError(TradingErrorCode.RESOURCE_NOT_FOUND, 'Account not found', { accountId });
   }
 }

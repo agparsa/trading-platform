@@ -1000,43 +1000,82 @@ suite('Trading core (integration)', () => {
       expect(await prisma.trade.count({ where: { accountId } })).toBe(0);
     });
 
-    it('makes a close still running when the sweep lands settle nothing', async () => {
-      const { userId, accountId } = await openAccount();
-      const opened = await buyOneLot(userId, accountId);
-      // The sweep reopens the position after this close has claimed it and
-      // before it settles; a second close then takes and settles it.
+    /** Something else reaches the position while this close is being priced. */
+    const whilePricing = (interfere: () => Promise<unknown>) => {
       const rate = stack.conversion.rate.bind(stack.conversion);
-      const spy = vi.spyOn(stack.conversion, 'rate').mockImplementationOnce(async (...args) => {
-        const claimed = await prisma.position.findUniqueOrThrow({
-          where: { id: opened.positionId! },
-        });
-        expect(
-          await stack.positions.releaseAbandonedClose(opened.positionId!, claimed.version),
-        ).toBe(true);
-        await stack.positions.close(userId, opened.positionId!, null);
+      return vi.spyOn(stack.conversion, 'rate').mockImplementationOnce(async (...args) => {
+        await interfere();
         return rate(...args);
       });
+    };
+    const resultsPosted = (accountId: string) =>
+      prisma.balanceLedger.count({
+        where: { accountId, type: { in: ['TRADE_PROFIT', 'TRADE_LOSS'] } },
+      });
+
+    it('makes a close settle nothing when another closed the position while it was being priced', async () => {
+      const { userId, accountId } = await openAccount();
+      const opened = await buyOneLot(userId, accountId);
+      const spy = whilePricing(() => stack.positions.close(userId, opened.positionId!, null));
       try {
         await expect(stack.positions.close(userId, opened.positionId!, null)).rejects.toMatchObject(
-          {
-            code: 'CONCURRENT_MODIFICATION',
-          },
+          { code: 'POSITION_ALREADY_CLOSING' },
         );
       } finally {
         spy.mockRestore();
       }
 
-      // One close, one trade, one set of postings: the late one booked nothing.
+      // One close, one trade, one set of postings: the late one booked nothing,
+      // and left no trace of a failure in the trail of a close that succeeded.
       expect(await prisma.trade.count({ where: { accountId } })).toBe(1);
-      const position = await prisma.position.findUniqueOrThrow({
-        where: { id: opened.positionId! },
+      expect(await resultsPosted(accountId)).toBe(1);
+      const trail = await prisma.positionEvent.findMany({
+        where: { positionId: opened.positionId! },
+        orderBy: { createdAt: 'asc' },
       });
-      expect(position.status).toBe('CLOSED');
-      expect(
-        await prisma.balanceLedger.count({
-          where: { accountId, type: { in: ['TRADE_PROFIT', 'TRADE_LOSS'] } },
+      expect(trail.map((row) => row.type)).toEqual(['OPENED', 'CLOSE_REQUESTED', 'CLOSED']);
+    });
+
+    it('works a close out again when part of the position went while it was being priced', async () => {
+      const { userId, accountId } = await openAccount();
+      const opened = await buyOneLot(userId, accountId);
+      await stack.publishQuote('XAUUSD', '4600.00', '4600.14');
+      const spy = whilePricing(() => stack.positions.close(userId, opened.positionId!, '0.40'));
+      let closed;
+      try {
+        closed = await stack.positions.close(userId, opened.positionId!, null);
+      } finally {
+        spy.mockRestore();
+      }
+
+      // "Close it" meant what was left of it by then, at what that was worth.
+      expect(closed).toMatchObject({ closedVolume: '0.6', fullyClosed: true, grossPnl: '976.80' });
+      const trades = await prisma.trade.findMany({ where: { accountId } });
+      expect(trades.map((trade) => trade.volume.toString()).sort()).toEqual(['0.4', '0.6']);
+      expect(closed.balanceAfter).toBe('101628.00');
+      const replay = await prisma.$transaction((tx) => ledger.replayBalance(tx, accountId));
+      expect(replay.matches).toBe(true);
+    });
+
+    it('closes a position whose own trailing stop moved while it was being priced', async () => {
+      const { userId, accountId } = await openAccount();
+      const opened = await buyOneLot(userId, accountId);
+      // What the ratchet writes: the stop and the version, and nothing a close
+      // is computed from.
+      const spy = whilePricing(() =>
+        prisma.position.update({
+          where: { id: opened.positionId! },
+          data: { stopLoss: '4570', version: { increment: 1 } },
         }),
-      ).toBe(1);
+      );
+      try {
+        await expect(
+          stack.positions.close(userId, opened.positionId!, null),
+        ).resolves.toMatchObject({ fullyClosed: true });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await resultsPosted(accountId)).toBe(1);
     });
   });
 

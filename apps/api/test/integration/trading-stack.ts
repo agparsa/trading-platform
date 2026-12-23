@@ -24,6 +24,8 @@ import { MetricsService } from '../../src/metrics/metrics.service';
 import type { PrismaService } from '../../src/prisma/prisma.service';
 import type { RedisService } from '../../src/redis/redis.service';
 import { TradingThrottle } from '../../src/trading/trading-throttle.service';
+import { TradingReads } from '../../src/trading/trading-reads';
+import { IdempotencyService } from '../../src/common/idempotency/idempotency.service';
 import { OutboxService } from '../../src/outbox/outbox.service';
 import { ExternalExecutionService } from '../../src/trading/external-execution.service';
 import { BrokerConnectionsService } from '../../src/broker-connections/broker-connections.service';
@@ -82,6 +84,10 @@ export interface TradingStack {
   /** Commission schedules, which the engine consults on every leg. */
   fees: FeesService;
   accountState: AccountStateService;
+  /** The one read a trading command makes, for tests that hold it to the services it replaced. */
+  reads: TradingReads;
+  riskContext: RiskContextBuilder;
+  idempotency: IdempotencyService;
   ledger: LedgerService;
   /** The registry these services record into, for tests about what they record. */
   metrics: MetricsService;
@@ -130,6 +136,7 @@ export async function buildTradingStack(
   const config = new ConfigService<Record<string, unknown>, true>({
     QUOTE_MAX_AGE_MS: 5_000,
     IDEMPOTENCY_KEY_TTL_SECONDS: 86_400,
+    IDEMPOTENCY_TAKEOVER_AFTER_MS: 60_000,
     DEFAULT_ACCOUNT_CURRENCY: 'USD',
     DEFAULT_ACCOUNT_LEVERAGE: 100,
     DEMO_ACCOUNT_INITIAL_BALANCE: '100000',
@@ -196,6 +203,8 @@ export async function buildTradingStack(
 
   const features = new FeaturesService(prismaService, audit);
   const fees = new FeesService(prismaService, audit);
+  const reads = new TradingReads(prismaService, riskLimits);
+  const idempotency = new IdempotencyService(prismaService, config as never);
   const orders = new OrdersService(
     prismaService,
     access,
@@ -214,6 +223,8 @@ export async function buildTradingStack(
     config as never,
     features,
     fees,
+    reads,
+    idempotency,
   );
   const positions = new PositionsService(
     prismaService,
@@ -229,7 +240,8 @@ export async function buildTradingStack(
     accountState,
     throttle,
     features,
-    fees,
+    reads,
+    idempotency,
   );
 
   /**
@@ -314,6 +326,9 @@ export async function buildTradingStack(
     features,
     fees,
     accountState,
+    reads,
+    riskContext,
+    idempotency,
     ledger,
     metrics,
     triggers,

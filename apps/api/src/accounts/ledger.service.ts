@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import type { LedgerEntryType, Prisma } from '@prisma/client';
+import { Prisma, type LedgerEntryType } from '@prisma/client';
 import { Money, toDecimal } from '@tp/financial-core';
 import { DomainError, TradingErrorCode } from '@tp/shared-types';
 import { requireTenantId } from '@tp/tenancy';
@@ -24,6 +25,24 @@ export interface LedgerPosting {
 export interface LedgerResult {
   readonly entryId: string;
   readonly balanceAfter: Money;
+}
+
+/** One entry of a posting made inside a larger statement; see `LedgerService.statement`. */
+export type StatementEntry = Omit<LedgerPosting, 'accountId' | 'compensatesId'>;
+
+export interface StatementPosting {
+  readonly accountId: string;
+  readonly tenantId: string;
+  readonly currency: string;
+  /** In the order they happened; `balance_after` runs down the list. May be empty. */
+  readonly entries: readonly StatementEntry[];
+  /**
+   * Post only if the account is still at this version. Nothing is written
+   * otherwise, by this or by anything in the statement that reads from `moved`.
+   */
+  readonly expectedVersion?: number;
+  /** A CTE with an `account_id`, whose row means the reason for this posting holds. */
+  readonly after?: Prisma.Sql;
 }
 
 /**
@@ -171,6 +190,95 @@ export class LedgerService {
     });
 
     return { entryId: entry.id, balanceAfter: after };
+  }
+
+  /**
+   * The same posting, as two CTEs of a statement that does more than post.
+   *
+   * `moved` changes the balance and yields one row — or none, when the guard
+   * does not hold — and everything else in the statement selects from it, so
+   * the fill, its events and its ledger lines exist exactly when the money
+   * moved. `posted` writes the entries.
+   *
+   * What `post` does in four round trips, with the same rules:
+   *
+   *  - **Round once, then apply what was rounded.** The amounts are rounded
+   *    here; the database adds those, exactly, in `numeric`.
+   *  - **`balance_after` is the running balance.** The statement knows the
+   *    final one, so each line is that less what the lines after it still do.
+   *  - **The currency must match**, or nothing is written at all.
+   *
+   * There is no idempotency read. An entry's key is unique within the firm
+   * at the database, so posting one twice undoes the whole statement — the
+   * fill with it — rather than returning the first entry; the callers build
+   * their keys from ids they have just minted.
+   *
+   * `moved.at` is the moment the row was this statement's to change, which is
+   * after any wait for it. `now()` is the moment the statement *began*: of two
+   * that met at one account, the one that waited would be dated before the one
+   * it waited for, and the account's history would list a running balance that
+   * jumps back and forth.
+   *
+   * The version always moves, even for an empty posting: it is what the next
+   * order's optimistic check reads, and "a position was opened" changes what
+   * the account may do next whether or not it cost anything.
+   */
+  statement(posting: StatementPosting): { moved: Prisma.Sql; posted: Prisma.Sql | null } {
+    const { accountId, tenantId, currency, entries, expectedVersion, after } = posting;
+    const amounts = entries.map((entry) => {
+      if (entry.amount.currency !== currency) {
+        throw new DomainError(
+          TradingErrorCode.VALIDATION_FAILED,
+          `Cannot post a ${entry.amount.currency} entry to a ${currency} account`,
+          { entryCurrency: entry.amount.currency, accountCurrency: currency },
+        );
+      }
+      return entry.amount.round();
+    });
+    const net = Money.sum(amounts, currency);
+
+    const moved = Prisma.sql`
+      moved AS (
+        UPDATE accounts a
+           SET balance = a.balance + ${net.toString()}::numeric,
+               version = a.version + 1,
+               updated_at = now()
+          ${after === undefined ? Prisma.empty : Prisma.sql`FROM ${after} reason`}
+         WHERE a.id = ${accountId}::uuid
+           AND a.tenant_id = ${tenantId}::uuid
+           AND a.currency = ${currency}
+           ${after === undefined ? Prisma.empty : Prisma.sql`AND a.id = reason.account_id`}
+           ${expectedVersion === undefined ? Prisma.empty : Prisma.sql`AND a.version = ${expectedVersion}`}
+        RETURNING a.id, a.balance, a.currency, clock_timestamp() AS at
+      )`;
+    if (entries.length === 0) return { moved, posted: null };
+
+    let stillToCome = net;
+    const lines = entries.map((entry, nth) => {
+      stillToCome = stillToCome.minus(amounts[nth]!);
+      return Prisma.sql`(
+        ${randomUUID()}::uuid, ${entry.type}::"LedgerEntryType", ${amounts[nth]!.toString()}::numeric,
+        ${stillToCome.toString()}::numeric, ${entry.referenceType ?? null}::text,
+        ${entry.referenceId ?? null}::uuid, ${entry.idempotencyKey ?? null}::text,
+        ${entry.description ?? null}::text, ${nth}::int)`;
+    });
+    const posted = Prisma.sql`
+      posted AS (
+        INSERT INTO balance_ledger (
+          id, tenant_id, account_id, type, amount, balance_after, currency, reference_type,
+          reference_id, idempotency_key, description, created_at
+        )
+        SELECT line.id, ${tenantId}::uuid, moved.id, line.type, line.amount,
+               moved.balance - line.still_to_come, moved.currency, line.reference_type,
+               line.reference_id, line.idempotency_key, line.description,
+               -- A microsecond apart, so a statement lists them in the order they happened.
+               moved.at + line.nth * interval '1 microsecond'
+          FROM moved
+         CROSS JOIN (VALUES ${Prisma.join(lines)})
+           AS line (id, type, amount, still_to_come, reference_type, reference_id,
+                    idempotency_key, description, nth)
+      )`;
+    return { moved, posted };
   }
 
   /**

@@ -17,9 +17,9 @@ import { describe, expect, it } from 'vitest';
  * for a rule to be fixed in one and not the other; this makes the set of them
  * a decision somebody writes down.
  *
- * Found from the source: every Prisma write to a ledger table, and every
- * write to an account or wallet whose data sets `balance`. Raw SQL that
- * updates either balance fails too.
+ * Found from the source: every Prisma write to a ledger table, every write to
+ * an account or wallet whose data sets `balance`, and every raw statement that
+ * does either.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIRS = ['apps/api/src', 'apps/worker/src', 'apps/api-ws/src', 'apps/api-ingest/src'];
@@ -37,6 +37,8 @@ const WRITERS: Readonly<Record<string, readonly string[]>> = {
   ],
   walletTransaction: ['apps/api/src/wallet/wallet.service.ts'],
   'wallet.balance': ['apps/api/src/wallet/wallet.service.ts'],
+  // `LedgerService.statement`: the posting a fill or a close carries inside its one statement.
+  'raw SQL': ['apps/api/src/accounts/ledger.service.ts'],
 };
 
 const WRITES = new Set([
@@ -86,7 +88,13 @@ function writers(): Map<string, Set<string>> {
     for (const file of sources(resolve(ROOT, dir))) {
       const path = relative(ROOT, file);
       const text = readFileSync(file, 'utf8');
-      if (/UPDATE\s+"?(accounts|wallets)"?\s+SET\s+"?balance/i.test(text)) add('raw SQL', path);
+      // With or without an alias, wherever in the SET list the balance stands.
+      if (
+        /UPDATE\s+"?(accounts|wallets)"?(\s+\w+)?\s+SET\b[^;`]*?\bbalance"?\s*=/i.test(text) ||
+        /INSERT\s+INTO\s+"?(balance_ledger|wallet_transactions)"?/i.test(text)
+      ) {
+        add('raw SQL', path);
+      }
       const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
       const visit = (node: ts.Node): void => {
         if (

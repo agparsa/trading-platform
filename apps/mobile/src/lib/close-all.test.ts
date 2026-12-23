@@ -8,6 +8,8 @@ import {
   toggleSelected,
 } from './close-all';
 
+const closed = (positionId: string) => ({ positionId, fullyClosed: true, remainingVolume: '0' });
+
 describe('close all, on the phone', () => {
   it('carries one key per confirmation, and a new one for a new question', () => {
     const first = closeAllKey('acc-1', 1000, 'n1');
@@ -29,7 +31,7 @@ describe('close all, on the phone', () => {
     expect(
       closeAllReport({
         asked: 2,
-        closed: [{ positionId: 'a' }, { positionId: 'b' }],
+        closed: [closed('a'), closed('b')],
         refused: [],
       }),
     ).toEqual({ tone: 'done', message: 'Closed 2 of 2.', stillOpen: [] });
@@ -44,7 +46,7 @@ describe('close all, on the phone', () => {
   it('names the one still open, with the server’s reason', () => {
     const report = closeAllReport({
       asked: 3,
-      closed: [{ positionId: 'a' }, { positionId: 'b' }],
+      closed: [closed('a'), closed('b')],
       refused: [{ positionId: 'c', code: 'STALE_QUOTE', message: 'No fresh quote for EURUSD.' }],
     });
     expect(report.tone).toBe('partial');
@@ -55,7 +57,7 @@ describe('close all, on the phone', () => {
   it('lists several still open rather than hiding them behind a count', () => {
     const report = closeAllReport({
       asked: 3,
-      closed: [{ positionId: 'a' }],
+      closed: [closed('a')],
       refused: [
         { positionId: 'b', code: 'MARKET_CLOSED', message: 'XAUUSD is outside its session' },
         { positionId: 'c', code: 'STALE_QUOTE', message: 'No fresh quote' },

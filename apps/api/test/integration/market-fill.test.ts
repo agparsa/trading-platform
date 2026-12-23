@@ -15,7 +15,7 @@ const BID = '4583.58';
 const ASK = '4583.72';
 
 /**
- * The market fill is written in one statement (`market-fill.ts`). This holds
+ * The market fill is written in one statement (`opening-fill.ts`). This holds
  * every row it writes to what the step-by-step path wrote: same rows, same
  * links between them, same figures, same outbox — nothing dropped by the
  * shortcut.

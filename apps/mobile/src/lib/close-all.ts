@@ -1,3 +1,4 @@
+import type { CloseAnswer } from './confirmed-book';
 import { english, type Translate } from './messages';
 /**
  * "Close all" on the phone: the same server command the terminal sends
@@ -12,7 +13,7 @@ import { english, type Translate } from './messages';
 
 export interface CloseAllOutcome {
   readonly asked: number;
-  readonly closed: ReadonlyArray<{ readonly positionId: string }>;
+  readonly closed: readonly CloseAnswer[];
   readonly refused: ReadonlyArray<{
     readonly positionId: string;
     readonly code: string;

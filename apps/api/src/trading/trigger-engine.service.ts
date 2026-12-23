@@ -18,7 +18,13 @@ import {
   nextTrailingStop,
   shouldTriggerPendingOverRange,
 } from '@tp/trading-core';
-import { CloseReason, isDomainError, OrderStatus, TradingErrorCode } from '@tp/shared-types';
+import {
+  CloseReason,
+  isDomainError,
+  OrderStatus,
+  TradingErrorCode,
+  type OrderSide,
+} from '@tp/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { SymbolsService } from '../symbols/symbols.service';
 import { TickBus } from '../market/tick-bus';
@@ -30,6 +36,32 @@ import { ABANDONED_CLOSE_AFTER_MS, PositionsService } from './positions.service'
 import { INTERRUPTED_FILL_AFTER_MS, OrdersService } from './orders.service';
 import type { Env } from '../config/env.schema';
 import { requireTenantId, withTenant, withoutTenantScope, type TenantContext } from '@tp/tenancy';
+
+/** An open position with something a price can set off. Every figure is text. */
+interface GuardedPosition {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly side: OrderSide;
+  readonly version: number;
+  readonly stopLoss: string | null;
+  readonly takeProfit: string | null;
+  readonly trailingStopDistance: string | null;
+  readonly highWaterPrice: string | null;
+}
+
+/** An order waiting for the market. */
+interface RestingOrder {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly side: OrderSide;
+  readonly type: 'LIMIT' | 'STOP' | 'STOP_LIMIT';
+  readonly version: number;
+  readonly price: string | null;
+  readonly stopPrice: string | null;
+  /** A STOP_LIMIT whose stop has been reached, and which now rests as a limit. */
+  readonly activated: boolean;
+  readonly expiresAt: string | null;
+}
 
 /**
  * Closes positions from price movement.
@@ -237,20 +269,25 @@ export class TriggerEngineService implements OnApplicationBootstrap, OnApplicati
    * routinely happen with no tenant, which is precisely the property the guard
    * exists to prevent.
    */
-  private async findAcrossTenants<T>(
+  private async findAcrossTenants<T extends { readonly tenantId: string }>(
     what: string,
     find: () => Promise<T[]>,
   ): Promise<Array<{ row: T; tenant: TenantContext }>> {
-    const rows = await withoutTenantScope(
-      `a price moves for every tenant holding the instrument (${what})`,
-      find,
+    return this.inTheirTenants(
+      await withoutTenantScope(
+        `a price moves for every tenant holding the instrument (${what})`,
+        find,
+      ),
     );
+  }
 
+  /** Each row with the tenant whose work it is. */
+  private async inTheirTenants<T extends { readonly tenantId: string }>(
+    rows: readonly T[],
+  ): Promise<Array<{ row: T; tenant: TenantContext }>> {
     const grouped: Array<{ row: T; tenant: TenantContext }> = [];
     for (const row of rows) {
-      const tenantId = (row as { tenantId?: unknown }).tenantId;
-      if (typeof tenantId !== 'string') continue;
-      const tenant = await this.tenants.byId(tenantId);
+      const tenant = await this.tenants.byId(row.tenantId);
       // A suspended or deleted tenant's rows are skipped, not failed on. Its
       // positions are not this engine's to close while it is not trading.
       if (tenant === null) continue;
@@ -260,10 +297,83 @@ export class TriggerEngineService implements OnApplicationBootstrap, OnApplicati
   }
 
   private async runPass(coalesced: CoalescedTick): Promise<void> {
-    await this.advanceTrailingStops(coalesced);
-    await this.fireProtectiveOrders(coalesced);
-    await this.workRestingOrders(coalesced);
-    this.pendingStopOutChecks.add(coalesced.latest.symbol);
+    const { symbol } = coalesced.latest;
+    const waiting = await this.waitingOn(symbol);
+    const guarded = await this.advanceTrailingStops(coalesced, waiting.positions);
+    await this.fireProtectiveOrders(coalesced, guarded);
+    await this.workRestingOrders(coalesced, waiting.orders);
+    this.pendingStopOutChecks.add(symbol);
+  }
+
+  /**
+   * Everything a price of this instrument could set off, read at once.
+   *
+   * Three queries used to ask this one after another — trailing stops, then
+   * protective levels, then resting orders — on every tick of every
+   * instrument, whether or not anything was waiting. A stop was found only
+   * after two of them had come back. One read finds everything, and is most of
+   * what this engine asks of the database on a quiet day.
+   *
+   * It is what was waiting when the pass began. Each action it leads to is
+   * conditional on the row still being as read, so what changes meanwhile wins,
+   * and what arrives meanwhile is met by the next tick.
+   */
+  private async waitingOn(symbol: string): Promise<{
+    positions: Array<{ row: GuardedPosition; tenant: TenantContext }>;
+    orders: Array<{ row: RestingOrder; tenant: TenantContext }>;
+  }> {
+    const [found] = await withoutTenantScope(
+      'a price moves for every tenant holding the instrument (stops, trails and resting orders)',
+      () =>
+        this.prisma.$queryRaw<Array<{ positions: GuardedPosition[]; orders: RestingOrder[] }>>`
+          SELECT COALESCE((
+                   SELECT json_agg(json_build_object(
+                            'id', p.id, 'tenantId', p.tenant_id, 'side', p.side,
+                            'version', p.version, 'stopLoss', p.stop_loss::text,
+                            'takeProfit', p.take_profit::text,
+                            'trailingStopDistance', p.trailing_stop_distance::text,
+                            'highWaterPrice', p.high_water_price::text))
+                     FROM positions p
+                    WHERE p.symbol_id = s.id AND p.status = 'OPEN'
+                      AND (p.stop_loss IS NOT NULL OR p.take_profit IS NOT NULL
+                           OR p.trailing_stop_distance IS NOT NULL)
+                 ), '[]'::json) AS positions,
+                 COALESCE((
+                   -- Oldest first: two orders resting at one price fill in the
+                   -- order they were placed.
+                   SELECT json_agg(json_build_object(
+                            'id', o.id, 'tenantId', o.tenant_id, 'side', o.side, 'type', o.type,
+                            'version', o.version, 'price', o.price::text,
+                            'stopPrice', o.stop_price::text,
+                            'activated', o.activated_at IS NOT NULL,
+                            'expiresAt', o.expires_at) ORDER BY o.created_at, o.id)
+                     FROM orders o
+                    WHERE o.symbol_id = s.id AND o.status = 'PENDING'
+                      AND o.type IN ('LIMIT', 'STOP', 'STOP_LIMIT')
+                 ), '[]'::json) AS orders
+            FROM symbols s
+           WHERE s.code = ${symbol}`,
+    );
+    const plain = (value: string | null): string | null =>
+      value === null ? null : toDecimal(value).toString();
+    return {
+      positions: await this.inTheirTenants(
+        (found?.positions ?? []).map((position) => ({
+          ...position,
+          stopLoss: plain(position.stopLoss),
+          takeProfit: plain(position.takeProfit),
+          trailingStopDistance: plain(position.trailingStopDistance),
+          highWaterPrice: plain(position.highWaterPrice),
+        })),
+      ),
+      orders: await this.inTheirTenants(
+        (found?.orders ?? []).map((order) => ({
+          ...order,
+          price: plain(order.price),
+          stopPrice: plain(order.stopPrice),
+        })),
+      ),
+    };
   }
 
   /**
@@ -428,59 +538,31 @@ export class TriggerEngineService implements OnApplicationBootstrap, OnApplicati
   }
 
   /**
-   * Expire and fire the resting orders on this symbol.
-   *
-   * One indexed read per tick against the partial index on (symbolId, status).
-   * Orders are fired oldest first, so two orders resting at the same price fill
-   * in the order they were placed — the only fair rule when both are reached by
-   * the same tick.
+   * Expire and fire the resting orders on this symbol, oldest first, so two
+   * orders resting at the same price fill in the order they were placed — the
+   * only fair rule when both are reached by the same tick.
    */
-  private async workRestingOrders(coalesced: CoalescedTick): Promise<void> {
+  private async workRestingOrders(
+    coalesced: CoalescedTick,
+    resting: ReadonlyArray<{ row: RestingOrder; tenant: TenantContext }>,
+  ): Promise<void> {
     const tick = coalesced.latest;
-    const spec = this.symbols.find(tick.symbol)?.spec;
-    if (spec === undefined) return;
-
-    const resting = await this.findAcrossTenants('resting orders on a symbol', () =>
-      this.prisma.order.findMany({
-        where: {
-          status: OrderStatus.PENDING,
-          symbol: { code: tick.symbol },
-          type: { in: ['LIMIT', 'STOP', 'STOP_LIMIT'] },
-        },
-        select: {
-          id: true,
-          side: true,
-          type: true,
-          price: true,
-          stopPrice: true,
-          activatedAt: true,
-          version: true,
-          expiresAt: true,
-          tenantId: true,
-        },
-        orderBy: { createdAt: 'asc' },
-      }),
-    );
-    if (resting.length === 0) return;
+    if (this.symbols.find(tick.symbol) === undefined) return;
 
     const now = Date.now();
     for (const { row: order, tenant } of resting) {
-      if (isExpired({ timeInForce: '', expiresAt: order.expiresAt?.getTime() ?? null }, now)) {
+      const expiresAt = order.expiresAt === null ? null : Date.parse(order.expiresAt);
+      if (isExpired({ timeInForce: '', expiresAt }, now)) {
         await withTenant(tenant, () => this.orders.expirePending(order.id));
         continue;
       }
       // What the order is waiting for now: its one price, or — for a
       // stop-limit — its stop until reached and its limit after.
-      const leg = activeLeg({
-        type: order.type,
-        price: order.price?.toString() ?? null,
-        stopPrice: order.stopPrice?.toString() ?? null,
-        activated: order.activatedAt !== null,
-      });
+      const leg = activeLeg(order);
       if (leg === null) continue;
       if (!shouldTriggerPendingOverRange(leg.type, order.side, leg.price, coalesced)) continue;
 
-      if (order.type === 'STOP_LIMIT' && order.activatedAt === null) {
+      if (order.type === 'STOP_LIMIT' && !order.activated) {
         /**
          * The stop was reached: the order becomes a limit. Then, in the same
          * pass, it is offered the fill a limit gets — at the latest price if
@@ -504,63 +586,54 @@ export class TriggerEngineService implements OnApplicationBootstrap, OnApplicati
         if (activated === 'lost') continue;
       }
 
-      // `fillPending` claims the order itself, so a concurrent pass loses
-      // rather than opening a second position from one order. It counts its own
-      // outcome against `ordersSubmitted`, including a risk rejection.
+      // `fillPending` fills the order only as it read it, so a concurrent pass
+      // loses rather than opening a second position from one order. It counts
+      // its own outcome against `ordersSubmitted`, including a risk rejection.
       await withTenant(tenant, () => this.orders.fillPending(order.id, tick));
     }
   }
 
-  private async advanceTrailingStops(coalesced: CoalescedTick): Promise<void> {
-    const tick = coalesced.latest;
-    const spec = this.symbols.find(tick.symbol)?.spec;
-    if (spec === undefined) return;
+  /**
+   * Ratchet the trailing stops, and return the positions with the levels they
+   * now have — which is what the protective pass must judge. Evaluating the
+   * level as it was would close a position at a stop that has moved away.
+   */
+  private async advanceTrailingStops(
+    coalesced: CoalescedTick,
+    positions: ReadonlyArray<{ row: GuardedPosition; tenant: TenantContext }>,
+  ): Promise<Array<{ row: GuardedPosition; tenant: TenantContext }>> {
+    const spec = this.symbols.find(coalesced.latest.symbol)?.spec;
+    if (spec === undefined) return [...positions];
 
-    const trailing = await this.findAcrossTenants('trailing stops on a symbol', () =>
-      this.prisma.position.findMany({
-        where: {
-          status: 'OPEN',
-          symbol: { code: tick.symbol },
-          trailingStopDistance: { not: null },
-        },
-        select: {
-          id: true,
-          side: true,
-          version: true,
-          stopLoss: true,
-          highWaterPrice: true,
-          trailingStopDistance: true,
-          tenantId: true,
-        },
-      }),
-    );
-
-    for (const { row: position, tenant } of trailing) {
-      const distance = position.trailingStopDistance?.toString();
-      if (distance === undefined) continue;
+    const now: Array<{ row: GuardedPosition; tenant: TenantContext }> = [];
+    for (const held of positions) {
+      const { row: position, tenant } = held;
+      const distance = position.trailingStopDistance;
+      if (distance === null) {
+        now.push(held);
+        continue;
+      }
 
       // The best price in the window, not merely the latest: a trailing stop
       // that missed a spike it was busy during would then sit further from the
       // market than the trader asked for.
-      const best = bestExitInRange(position.side, coalesced);
-      const previous = position.highWaterPrice?.toString() ?? null;
       const highWater =
-        previous === null
-          ? best
-          : nextHighWater(position.side, previous, favourableQuote(position.side, coalesced));
-      const moved = nextTrailingStop(
-        spec,
-        position.side,
-        distance,
-        highWater,
-        position.stopLoss?.toString() ?? null,
-      );
-
-      if (moved === null && highWater === (position.highWaterPrice?.toString() ?? null)) continue;
+        position.highWaterPrice === null
+          ? bestExitInRange(position.side, coalesced)
+          : nextHighWater(
+              position.side,
+              position.highWaterPrice,
+              favourableQuote(position.side, coalesced),
+            );
+      const moved = nextTrailingStop(spec, position.side, distance, highWater, position.stopLoss);
+      if (moved === null && highWater === position.highWaterPrice) {
+        now.push(held);
+        continue;
+      }
 
       // Version-guarded: if the trader moved the stop themselves between the
       // read and this write, their value wins and the ratchet retries next tick.
-      await withTenant(tenant, () =>
+      const { count } = await withTenant(tenant, () =>
         this.prisma.position.updateMany({
           where: { id: position.id, status: 'OPEN', version: position.version },
           data: {
@@ -570,39 +643,42 @@ export class TriggerEngineService implements OnApplicationBootstrap, OnApplicati
           },
         }),
       );
+      if (count === 1) {
+        now.push({ row: { ...position, stopLoss: moved ?? position.stopLoss }, tenant });
+        continue;
+      }
+      // Theirs, then, whatever it is: judged on this tick like everybody's.
+      const levels = await withTenant(tenant, () =>
+        this.prisma.position.findFirst({
+          where: { id: position.id, status: 'OPEN' },
+          select: { stopLoss: true, takeProfit: true },
+        }),
+      );
+      if (levels === null) continue;
+      now.push({
+        row: {
+          ...position,
+          stopLoss: levels.stopLoss?.toString() ?? null,
+          takeProfit: levels.takeProfit?.toString() ?? null,
+        },
+        tenant,
+      });
     }
+    return now;
   }
 
-  private async fireProtectiveOrders(coalesced: CoalescedTick): Promise<void> {
-    const tick = coalesced.latest;
-    const candidates = await this.findAcrossTenants('protective orders on a symbol', () =>
-      this.prisma.position.findMany({
-        where: {
-          status: 'OPEN',
-          symbol: { code: tick.symbol },
-          OR: [{ stopLoss: { not: null } }, { takeProfit: { not: null } }],
-        },
-        select: {
-          id: true,
-          side: true,
-          stopLoss: true,
-          takeProfit: true,
-          tenantId: true,
-        },
-      }),
-    );
-
-    for (const { row: position, tenant } of candidates) {
+  private async fireProtectiveOrders(
+    coalesced: CoalescedTick,
+    positions: ReadonlyArray<{ row: GuardedPosition; tenant: TenantContext }>,
+  ): Promise<void> {
+    for (const { row: position, tenant } of positions) {
       const reason = evaluateProtectiveTriggerOverRange(
         position.side,
-        {
-          stopLoss: position.stopLoss?.toString() ?? null,
-          takeProfit: position.takeProfit?.toString() ?? null,
-        },
+        { stopLoss: position.stopLoss, takeProfit: position.takeProfit },
         coalesced,
       );
       if (reason === null) continue;
-      await withTenant(tenant, () => this.closeTriggered(position.id, reason, tick));
+      await withTenant(tenant, () => this.closeTriggered(position.id, reason, coalesced.latest));
     }
   }
 

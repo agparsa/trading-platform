@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
@@ -12,6 +12,29 @@ export type IdempotencyOutcome<T> =
   | { kind: 'fresh'; complete: (result: T) => Promise<void>; abandon: () => Promise<void> }
   | { kind: 'replayed'; result: T };
 
+/** One intention, identified before anything is read or written for it. */
+export interface IdempotencyTicket {
+  readonly scope: string;
+  readonly key: string;
+  readonly requestHash: string;
+  readonly expiresAt: Date;
+}
+
+/** What is stored under a key, whoever read it. */
+export interface StoredClaim {
+  readonly id: string;
+  readonly status: string;
+  readonly requestHash: string;
+  readonly responseBody: unknown;
+  readonly createdAt: Date;
+}
+
+/** What a stored claim means for a request that carries the same key. */
+export type StoredAnswer<T> =
+  | { kind: 'replayed'; result: T }
+  /** Older than the takeover window with nothing committed: nobody will finish it. */
+  | { kind: 'abandoned' };
+
 @Injectable()
 export class IdempotencyService {
   private readonly logger = new Logger(IdempotencyService.name);
@@ -20,6 +43,47 @@ export class IdempotencyService {
     private readonly prisma: PrismaService,
     @Inject(ConfigService) private readonly config: ConfigService<Env, true>,
   ) {}
+
+  /** The identity of one intention: whose it is, its key, and what it asked for. */
+  ticket(scope: string, key: string, requestBody: unknown): IdempotencyTicket {
+    return {
+      scope,
+      key,
+      requestHash: createHash('sha256')
+        .update(JSON.stringify(requestBody ?? null))
+        .digest('hex'),
+      expiresAt: new Date(
+        Date.now() + this.config.getOrThrow('IDEMPOTENCY_KEY_TTL_SECONDS', { infer: true }) * 1000,
+      ),
+    };
+  }
+
+  /**
+   * Runs an operation under a claim.
+   *
+   * A replayed key returns the stored result without touching the engine. A
+   * failed attempt releases the key so the client can fix the request and
+   * retry.
+   *
+   * This is the general form: claim, run, record — three writes around
+   * whatever the operation does. An operation that is **one atomic statement**
+   * does not need the first and the last: it writes the finished record inside
+   * the same statement (`recorded`), so the effect and its answer are durable
+   * together and there is no moment in between for a crash to land in. A
+   * market order, a close and a stop move are written that way.
+   */
+  async run<T>(ticket: IdempotencyTicket, operation: () => Promise<T>): Promise<T> {
+    const claim = await this.claimTicket<T>(ticket);
+    if (claim.kind === 'replayed') return claim.result;
+    try {
+      const result = await operation();
+      await claim.complete(result);
+      return result;
+    } catch (error) {
+      await claim.abandon();
+      throw error;
+    }
+  }
 
   /**
    * Claims an idempotency key, or returns the stored result of a previous
@@ -35,13 +99,11 @@ export class IdempotencyService {
    * execute again instead of being told what happened.
    */
   async claim<T>(scope: string, key: string, requestBody: unknown): Promise<IdempotencyOutcome<T>> {
-    const requestHash = createHash('sha256')
-      .update(JSON.stringify(requestBody ?? null))
-      .digest('hex');
-    const expiresAt = new Date(
-      Date.now() + this.config.getOrThrow('IDEMPOTENCY_KEY_TTL_SECONDS', { infer: true }) * 1000,
-    );
+    return this.claimTicket<T>(this.ticket(scope, key, requestBody));
+  }
 
+  private async claimTicket<T>(ticket: IdempotencyTicket): Promise<IdempotencyOutcome<T>> {
+    const { scope, key, requestHash, expiresAt } = ticket;
     try {
       const claimed = await this.prisma.idempotencyKey.create({
         data: {
@@ -60,9 +122,7 @@ export class IdempotencyService {
       }
     }
 
-    const existing = await this.prisma.idempotencyKey.findUnique({
-      where: { tenantId_scope_key: { tenantId: requireTenantId(), scope, key } },
-    });
+    const existing = await this.find(ticket);
     if (existing === null) {
       // The row vanished between the failed insert and this read — another
       // attempt abandoned it. Treat it as a live conflict rather than guessing.
@@ -72,7 +132,50 @@ export class IdempotencyService {
       );
     }
 
-    if (existing.requestHash !== requestHash) {
+    const answer = this.answerFor<T>(ticket, existing);
+    if (answer.kind === 'replayed') return answer;
+
+    // Abandoned. Taken over atomically: the conditional update succeeds for
+    // exactly one contender.
+    const cutoff = this.takeoverCutoff();
+    const taken = await this.prisma.idempotencyKey.updateMany({
+      where: { id: existing.id, status: 'IN_PROGRESS', createdAt: { lt: cutoff } },
+      data: { createdAt: new Date(), expiresAt },
+    });
+    if (taken.count === 1) {
+      this.logger.warn(
+        { scope, claimId: existing.id },
+        'An idempotency claim abandoned by a crash was taken over by a retry',
+      );
+      return this.fresh<T>(existing.id);
+    }
+    throw inFlight(key);
+  }
+
+  /** What is stored under this key, or `null`. */
+  async find(ticket: IdempotencyTicket): Promise<StoredClaim | null> {
+    return this.prisma.idempotencyKey.findUnique({
+      where: {
+        tenantId_scope_key: {
+          tenantId: requireTenantId(),
+          scope: ticket.scope,
+          key: ticket.key,
+        },
+      },
+      select: { id: true, status: true, requestHash: true, responseBody: true, createdAt: true },
+    });
+  }
+
+  /**
+   * What a stored claim answers a request that carries its key: the stored
+   * result, a refusal, or that the claim was abandoned and may be taken over.
+   *
+   * One definition for the general claim and for the statements that read the
+   * key beside everything else they need.
+   */
+  answerFor<T>(ticket: IdempotencyTicket, existing: StoredClaim): StoredAnswer<T> {
+    const { key } = ticket;
+    if (existing.requestHash !== ticket.requestHash) {
       // Same key, different body. Serving the cached response would answer a
       // question the client did not ask.
       throw new DomainError(
@@ -106,36 +209,22 @@ export class IdempotencyService {
      * it committed anything — and the two are told apart by age. A live
      * request cannot outlast the takeover window (it is bounded by the
      * transaction budget many times over), so a claim older than that with
-     * nothing committed is a claim nobody is going to finish. The retry takes
-     * it over, atomically: the conditional update succeeds for exactly one
-     * contender.
+     * nothing committed is a claim nobody is going to finish, and the retry
+     * takes it over.
      *
      * Without this, a crash before commit blocked every retry with the same key
      * for the key's whole lifetime — a day — and the client's only way forward
      * was a fresh key, which is the one thing the design asks them never to do.
      */
-    const takeoverAfterMs = this.config.getOrThrow('IDEMPOTENCY_TAKEOVER_AFTER_MS', {
-      infer: true,
-    });
-    const cutoff = new Date(Date.now() - takeoverAfterMs);
-    if (existing.status === 'IN_PROGRESS' && existing.createdAt < cutoff) {
-      const taken = await this.prisma.idempotencyKey.updateMany({
-        where: { id: existing.id, status: 'IN_PROGRESS', createdAt: { lt: cutoff } },
-        data: { createdAt: new Date(), expiresAt },
-      });
-      if (taken.count === 1) {
-        this.logger.warn(
-          { scope, claimId: existing.id },
-          'An idempotency claim abandoned by a crash was taken over by a retry',
-        );
-        return this.fresh<T>(existing.id);
-      }
+    if (existing.status === 'IN_PROGRESS' && existing.createdAt < this.takeoverCutoff()) {
+      return { kind: 'abandoned' };
     }
+    throw inFlight(key);
+  }
 
-    throw new DomainError(
-      TradingErrorCode.IDEMPOTENCY_KEY_CONFLICT,
-      'A request with this Idempotency-Key is still in flight',
-      { key },
+  private takeoverCutoff(): Date {
+    return new Date(
+      Date.now() - this.config.getOrThrow('IDEMPOTENCY_TAKEOVER_AFTER_MS', { infer: true }),
     );
   }
 
@@ -185,4 +274,85 @@ export class IdempotencyService {
     if (result.count > 0) this.logger.log(`Swept ${result.count} expired idempotency key(s)`);
     return result.count;
   }
+}
+
+function inFlight(key: string): DomainError {
+  return new DomainError(
+    TradingErrorCode.IDEMPOTENCY_KEY_CONFLICT,
+    'A request with this Idempotency-Key is still in flight',
+    { key },
+  );
+}
+
+/**
+ * The finished record of an intention, as a CTE of the statement that carries
+ * it out.
+ *
+ * `from` is the CTE whose row means "the effect happened"; no row, no record.
+ * `response` is the answer as SQL, so a figure only the statement knows — the
+ * balance it left behind — can go into the stored answer too.
+ *
+ * It does not say `ON CONFLICT DO NOTHING`, on purpose. A second attempt with
+ * the same key must not apply the effect and skip the record: the unique index
+ * raises, the whole statement is undone with it, and `isKeyTaken` tells the
+ * caller to answer from the record the first attempt left.
+ */
+export function recorded(input: {
+  readonly ticket: IdempotencyTicket;
+  readonly tenantId: string;
+  readonly response: Prisma.Sql;
+  readonly from: Prisma.Sql;
+}): Prisma.Sql {
+  const { ticket } = input;
+  return Prisma.sql`
+    recorded AS (
+      INSERT INTO idempotency_keys (
+        id, tenant_id, scope, key, request_hash, status, response_code, response_body,
+        created_at, expires_at
+      )
+      SELECT ${randomUUID()}::uuid, ${input.tenantId}::uuid, ${ticket.scope}, ${ticket.key},
+             ${ticket.requestHash}, 'COMPLETED', 200, ${input.response},
+             now(), ${ticket.expiresAt.toISOString()}::timestamptz
+        FROM ${input.from}
+    )`;
+}
+
+/**
+ * The claim this request is already running under, marked COMMITTED by the
+ * statement that applies its effect — what `PrismaService.$transaction` does
+ * for a transaction, for an effect that is a single statement.
+ */
+export function markedCommitted(input: {
+  readonly claimId: string;
+  readonly tenantId: string;
+  readonly from: Prisma.Sql;
+}): Prisma.Sql {
+  return Prisma.sql`
+    marked AS (
+      UPDATE idempotency_keys k
+         SET status = 'COMMITTED'
+        FROM ${input.from}
+       WHERE k.id = ${input.claimId}::uuid
+         AND k.tenant_id = ${input.tenantId}::uuid
+         AND k.status = 'IN_PROGRESS'
+    )`;
+}
+
+/** Thrown by work that looked, and found its key already recorded by another attempt. */
+export class KeyTaken extends Error {
+  constructor() {
+    super('Another attempt with this idempotency key has already finished');
+    this.name = 'KeyTaken';
+  }
+}
+
+/**
+ * Whether work was undone because its key had been recorded by another attempt
+ * in the meantime. Nothing this attempt wrote exists.
+ */
+export function isKeyTaken(error: unknown): boolean {
+  if (error instanceof KeyTaken) return true;
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  const text = `${error.message} ${JSON.stringify(error.meta ?? {})}`;
+  return text.includes('23505') && /idempotency_keys|\(tenant_id, scope, key\)/.test(text);
 }

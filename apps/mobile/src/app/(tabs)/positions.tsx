@@ -14,15 +14,15 @@ import {
 } from '../../lib/book-view';
 import { listRow } from '../../lib/surfaces';
 import { levelTrack } from '../../lib/level-track';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { BottomSheet } from '../../components/bottom-sheet';
 import { useDockSpace } from '../../components/dock';
 import { Icon, type IconName } from '../../components/icons';
 import { useSession } from '../../lib/session';
 import { useAccounts } from '../../lib/accounts';
-import { useLiveBook } from '../../lib/live';
-import { applyPnl } from '../../lib/live-book';
+import { useOpenBook, type OpenPosition as Position } from '../../lib/open-book';
+import type { CloseAnswer, LevelsAnswer } from '../../lib/confirmed-book';
 import {
   Button,
   Chip,
@@ -50,23 +50,6 @@ import { formatSigned, theme, themedStyles } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 import { refusalText, type Translate } from '../../lib/messages';
 
-interface Position {
-  id: string;
-  symbol: string;
-  side: 'BUY' | 'SELL';
-  volume: string;
-  entryPrice: string;
-  currentPrice: string | null;
-  stopLoss: string | null;
-  takeProfit: string | null;
-  trailingStopDistance: string | null;
-  /** Marked by the server. Null when no fresh price exists — never '0'. */
-  floatingPnl: string | null;
-  netFloatingPnl: string | null;
-  stale: boolean | null;
-  openedAt: string;
-}
-
 export default function Positions(): React.ReactElement {
   const t = useT();
   const { api } = useSession();
@@ -74,15 +57,10 @@ export default function Positions(): React.ReactElement {
   const precisions = usePrecisions();
   // The account whose book this is — the one the trader chose, as on every tab.
   const { selected: account } = useAccounts();
-  const live = useLiveBook();
+  const book = useOpenBook();
   const dockSpace = useDockSpace();
-  const [loaded, setPositions] = useState<Position[] | null>(null);
-  /**
-   * The rows REST returned, marked by the newest P&L frame. The list itself
-   * — which positions exist — comes only from REST, refetched when a frame
-   * says it changed; the figures on each row follow the server's valuation.
-   */
-  const positions = applyPnl(loaded, account === null ? undefined : live.pnl[account.id]);
+  // Nobody's account is an empty book, not one that is still loading.
+  const positions = account === null ? [] : book.positions;
   /**
    * The whole book's floating result, summed exactly. Null when any position
    * has no price: a total that silently left one out would be wrong.
@@ -147,31 +125,6 @@ export default function Positions(): React.ReactElement {
   };
 
   /**
-   * The open book of the selected account.
-   *
-   * The server lists positions per account and refuses a request that does not
-   * name one. This asked for `/positions` alone, was refused every time, and
-   * the tab showed "Could not refresh positions" to everybody who opened it —
-   * found by `pnpm smoke:contracts`, which makes each client call as written.
-   */
-  const load = useCallback(async () => {
-    try {
-      if (account === null) {
-        setPositions([]);
-        return;
-      }
-      setPositions(await api.get<Position[]>('/positions', { query: { accountId: account.id } }));
-      setError(null);
-    } catch {
-      setError(t('positions.refreshFailed'));
-    }
-  }, [api, account, t]);
-
-  useEffect(() => {
-    void load();
-  }, [load, live.versions.positions]);
-
-  /**
    * Closes a position, after it has been confirmed.
    *
    * The confirmation is not politeness. A close is irreversible, it realises
@@ -184,13 +137,13 @@ export default function Positions(): React.ReactElement {
     setBusy(true);
     setError(null);
     try {
-      await api.post(
+      const answer = await api.post<CloseAnswer>(
         `/positions/${position.id}/close`,
         {},
         { idempotencyKey: `close:${position.id}` },
       );
       setClosing(null);
-      await load();
+      if (account !== null) book.closed(account.id, [answer]);
     } catch (caught) {
       setError(refusalText(caught, 'positions.closeFailed', t));
     } finally {
@@ -203,13 +156,13 @@ export default function Positions(): React.ReactElement {
     setBusy(true);
     setError(null);
     try {
-      await api.post(
+      const answer = await api.post<CloseAnswer>(
         `/positions/${position.id}/close`,
         { volume },
         { idempotencyKey: `close-part:${position.id}:${volume}:${Date.now()}` },
       );
       setPartial(null);
-      await load();
+      if (account !== null) book.closed(account.id, [answer]);
     } catch (caught) {
       setError(refusalText(caught, 'positions.closeFailed', t));
     } finally {
@@ -237,7 +190,7 @@ export default function Positions(): React.ReactElement {
       setAllReport(closeAllReport(outcome, t));
       setClosingAll(null);
       setTicked([]);
-      await load();
+      book.closed(account.id, outcome.closed);
     } catch (caught) {
       setError(refusalText(caught, 'positions.closeAllFailed', t));
     } finally {
@@ -266,11 +219,11 @@ export default function Positions(): React.ReactElement {
     setBusy(true);
     setError(null);
     try {
-      await api.patch(`/positions/${position.id}`, patch, {
+      const answer = await api.patch<LevelsAnswer>(`/positions/${position.id}`, patch, {
         idempotencyKey: `levels:${position.id}:${JSON.stringify(patch)}`,
       });
       setEditing(null);
-      await load();
+      if (account !== null) book.moved(account.id, answer);
     } catch (caught) {
       setError(refusalText(caught, 'positions.levelsFailed', t));
     } finally {
@@ -302,9 +255,9 @@ export default function Positions(): React.ReactElement {
 
   return (
     <Screen flush>
-      {error === null || sheetOpen ? null : (
+      {(error === null && !book.failed) || sheetOpen ? null : (
         <View style={styles.inset}>
-          <ErrorNote message={error} />
+          <ErrorNote message={error ?? t('positions.refreshFailed')} />
         </View>
       )}
       {allReport === null ? null : (
@@ -414,7 +367,7 @@ export default function Positions(): React.ReactElement {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              void load().finally(() => setRefreshing(false));
+              void book.reload().finally(() => setRefreshing(false));
             }}
           />
         }

@@ -18,9 +18,13 @@ import { MetricsService } from './metrics/metrics.service';
 import { corsOrigins, Env } from './config/env.schema';
 import { requestContext } from './common/request-context';
 import { DrainState } from './common/drain';
+import { AfterAnswer } from './common/after-answer/after-answer.service';
 import { OpenApiDocumentService } from './developer/openapi-document.service';
 import { ApiResponseInterceptor } from './common/api-response.interceptor';
 import { DomainExceptionFilter } from './common/domain-exception.filter';
+
+/** How long a shutdown waits for what answered requests left to finish. See `AfterAnswer`. */
+const AFTER_ANSWER_DEADLINE_MS = 5_000;
 
 async function bootstrap(): Promise<void> {
   /**
@@ -174,6 +178,16 @@ async function bootstrap(): Promise<void> {
       );
     } else {
       logger.log('Drained; closing');
+    }
+    /**
+     * The last response has left; its paperwork may not have. An order is
+     * answered once it is committed and its audit row is written behind the
+     * answer, so this waits for those before the database goes away. Their own
+     * bound, short because each is a write or two.
+     */
+    const unfinished = await app.get(AfterAnswer).settle(AFTER_ANSWER_DEADLINE_MS);
+    if (unfinished > 0) {
+      logger.warn(`Closing with ${unfinished} piece(s) of work still unfinished behind an answer`);
     }
     await app.close();
     process.exit(0);

@@ -6,11 +6,11 @@ import {
   commissionForLeg,
   exitPriceFor,
   grossPnl,
+  minorUnits,
   Money,
   normalizePrice,
   normalizeVolume,
   toDecimal,
-  type Decimal,
 } from '@tp/financial-core';
 import { transitionPosition, validateProtectiveLevels } from '@tp/trading-core';
 import {
@@ -19,12 +19,20 @@ import {
   DomainEvent,
   Permission,
   TradingErrorCode,
-  type OrderSide,
   accountStatusPolicy,
   Feature,
 } from '@tp/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { andTenant } from '../common/tenant-sql';
+import {
+  IdempotencyService,
+  isKeyTaken,
+  KeyTaken,
+  markedCommitted,
+  recorded,
+  type IdempotencyTicket,
+} from '../common/idempotency/idempotency.service';
+import { currentIdempotencyClaim } from '../common/request-scope';
 import { FeaturesService } from '../features/features.service';
 import { SymbolsService } from '../symbols/symbols.service';
 import { QuoteService } from '../market/quote.service';
@@ -32,97 +40,51 @@ import { ConversionService } from '../market/conversion.service';
 import { AccountAccessService } from '../accounts/account-access.service';
 import { KillSwitchService } from '../operations/kill-switch.service';
 import { LedgerService } from '../accounts/ledger.service';
-import { FeesService } from '../fees/fees.service';
+import { withCommission } from '../fees/fees.service';
 import { AuditService } from '../common/audit/audit.service';
 import { EventsService } from '../realtime/events.service';
 import { TradingThrottle } from './trading-throttle.service';
 import { AccountStateService } from './account-state.service';
 import { OrdersService } from './orders.service';
-import type {
-  CloseAllResult,
-  CloseResult,
-  ModifyPositionRequest,
-  OrderResult,
+import {
+  NOTHING_LEFT,
+  replayed,
+  type Answered,
+  type CloseAllResult,
+  type CloseResult,
+  type ModifyPositionRequest,
+  type OrderResult,
 } from './trading.types';
 import { requireTenantId } from '@tp/tenancy';
-import { writeCloseRecords } from './close-fill';
+import { SETTLED, writeClose } from './close-fill';
+import { TradingReads, type PositionFacts } from './trading-reads';
 
 /**
  * How long a position may stay `CLOSING` before it is taken to be the leftover
  * of a close that died.
  *
- * A close claims the position (`OPEN -> CLOSING`) in one write and settles it
- * in a later transaction, and puts it back if anything in between throws. A
- * process killed in between put nothing back: the position stayed `CLOSING`,
- * where no stop-loss, take-profit or stop-out reads it and every close is
- * refused as already in progress — a position its owner could not close and
- * the platform would not protect. Nothing was booked: the transaction that
- * writes the trade and the ledger also moves the status off `CLOSING`.
+ * A close is one statement now and leaves nothing behind (`close-fill.ts`), so
+ * nothing in this version writes `CLOSING` on its own. A version before it
+ * did: it claimed the position in one write and settled it in a later one, and
+ * a process killed in between left a position no stop-loss, take-profit or
+ * stop-out reads and every close is refused for. The sweep that reopens those
+ * stays, for a deploy that catches the old version mid-close.
  */
 export const ABANDONED_CLOSE_AFTER_MS = 2 * 60_000;
 
 /**
- * The claim this close made was released by the abandoned-close sweep and
- * perhaps taken by another close. Thrown inside the settling transaction, so
- * the trade and ledger postings it was about to make roll back with it.
+ * How often a command works itself out again when the position changed between
+ * being read and being written. Each time against what is really there; and
+ * each time it loses, something else on the position has succeeded.
  */
-class CloseClaimLost extends Error {
-  constructor(readonly positionId: string) {
-    super('The close lost its claim on the position');
-    this.name = 'CloseClaimLost';
-  }
-}
+const ATTEMPTS = 4;
 
-interface LoadedRow {
-  id: string;
-  account_id: string;
-  user_id: string;
-  currency: string;
-  account_status: string;
-  symbol_code: string;
-  symbol_id: string;
-  side: OrderSide;
-  status: string;
-  volume: string;
-  initial_volume: string;
-  entry_price: string;
-  margin: string;
-  commission: string;
-  swap: string;
-  realized_pnl: string;
-  stop_loss: string | null;
-  take_profit: string | null;
-  trailing_stop_distance: string | null;
-  high_water_price: string | null;
-  version: number;
-  opened_at: Date;
-}
-
-interface LoadedPosition {
-  id: string;
-  accountId: string;
-  ownerUserId: string;
-  accountCurrency: string;
-  /** The account's status at load, which decides what its holder may do. */
-  accountStatus: string;
-  symbolCode: string;
-  symbolId: string;
-  side: OrderSide;
-  status: string;
-  volume: string;
-  /** Volume the position opened with. Entry costs were charged against this. */
-  initialVolume: string;
-  entryPrice: string;
-  margin: string;
-  commission: string;
-  swap: string;
-  realizedPnl: string;
-  stopLoss: string | null;
-  takeProfit: string | null;
-  trailingStopDistance: string | null;
-  highWaterPrice: string | null;
-  version: number;
-  openedAt: Date;
+/** What a stop or target change answers with. */
+export interface ModifyResult {
+  readonly positionId: string;
+  readonly stopLoss: string | null;
+  readonly takeProfit: string | null;
+  readonly trailingStopDistance: string | null;
 }
 
 @Injectable()
@@ -143,7 +105,8 @@ export class PositionsService {
     private readonly accountState: AccountStateService,
     private readonly throttle: TradingThrottle,
     private readonly features: FeaturesService,
-    private readonly fees: FeesService,
+    private readonly reads: TradingReads,
+    private readonly idempotency: IdempotencyService,
   ) {}
 
   /**
@@ -269,17 +232,8 @@ export class PositionsService {
   }
 
   /**
-   * Closes a position, in whole or in part.
-   *
-   * The first thing this does is move the position `OPEN -> CLOSING` with a
-   * conditional update. Whoever wins that update owns the close; a second
-   * request, a stop-loss trigger and a liquidation all lose it and stop. The
-   * guard is a database write, not an in-process flag, so it holds across
-   * multiple API instances.
-   *
-   * If anything after the guard fails — most likely a stale quote — the
-   * position is put back to OPEN. A position stranded in CLOSING would be
-   * untradeable and invisible to the stop-out check.
+   * Closes a position, in whole or in part, answered when everything about it
+   * is done. For callers with nobody waiting on a screen.
    */
   async close(
     userId: string,
@@ -287,8 +241,59 @@ export class PositionsService {
     requestedVolume: string | null,
     reason: CloseReason = CloseReason.MANUAL,
   ): Promise<CloseResult> {
-    const position = await this.loadOwned(userId, positionId, Permission.POSITIONS_CLOSE);
-    return this.performClose(position, requestedVolume, reason, userId);
+    const { result, after } = await this.submitClose(
+      userId,
+      positionId,
+      requestedVolume,
+      null,
+      reason,
+    );
+    await after;
+    return result;
+  }
+
+  /**
+   * Closes a position, in whole or in part, answered as soon as it is settled.
+   *
+   * One read and one write. The write settles the position only if it is still
+   * exactly what the read said, so a second request, a stop-loss trigger and a
+   * liquidation cannot each be paid for one position: whoever's write finds it
+   * unchanged has the close, and the others have written nothing. The guard is
+   * in the database, not in a process, so it holds across instances. See
+   * `close-fill.ts`.
+   *
+   * With a `ticket`, the request's idempotency record is part of that write.
+   */
+  async submitClose(
+    userId: string,
+    positionId: string,
+    requestedVolume: string | null,
+    ticket: IdempotencyTicket | null = null,
+    reason: CloseReason = CloseReason.MANUAL,
+  ): Promise<Answered<CloseResult>> {
+    const position = await this.reads.forPosition({ userId, positionId, ticket });
+    if (ticket !== null && position?.stored != null) {
+      const answer = this.idempotency.answerFor<CloseResult>(ticket, position.stored);
+      if (answer.kind === 'replayed') return replayed(answer.result);
+      // An older attempt died before it wrote anything; see `OrdersService.submit`.
+      return {
+        result: await this.idempotency.run(ticket, () =>
+          this.close(userId, positionId, requestedVolume, reason),
+        ),
+        after: NOTHING_LEFT,
+      };
+    }
+    const owned = this.reachable(position, positionId, userId, Permission.POSITIONS_CLOSE);
+    try {
+      return await this.settle(owned, requestedVolume, reason, userId, ticket);
+    } catch (error) {
+      if (ticket === null || !isKeyTaken(error)) throw error;
+      const existing = await this.idempotency.find(ticket);
+      if (existing === null) throw error;
+      const answer = this.idempotency.answerFor<CloseResult>(ticket, existing);
+      if (answer.kind !== 'replayed') throw error;
+      return replayed(answer.result);
+    }
   }
 
   /**
@@ -297,16 +302,19 @@ export class PositionsService {
    *
    * Skips the ownership check because there is no user making the request, and
    * audits the action as SYSTEM. Everything after that is the same code path as
-   * a manual close, including the OPEN -> CLOSING guard, so an engine close and
-   * a trader's close cannot both settle the same position.
+   * a manual close, including who wins, so an engine close and a trader's close
+   * cannot both settle the same position.
    */
   async closeForSystem(
     positionId: string,
     requestedVolume: string | null,
     reason: CloseReason,
   ): Promise<CloseResult> {
-    const position = await this.load(positionId);
-    return this.performClose(position, requestedVolume, reason, null);
+    const position = await this.reads.forPosition({ userId: null, positionId, ticket: null });
+    if (position === null) throw notThere(positionId);
+    const { result, after } = await this.settle(position, requestedVolume, reason, null, null);
+    await after;
+    return result;
   }
 
   /**
@@ -345,27 +353,68 @@ export class PositionsService {
     });
   }
 
-  private async performClose(
-    position: LoadedPosition,
+  /**
+   * Works a close out and writes it, again if the position changed meanwhile.
+   *
+   * Losing the write is not a failure yet. If the position is no longer open,
+   * somebody else has the close and this one is refused. If it is still open
+   * but not as it was read — a partial close landed, or the night's swap was
+   * charged — the figures are worked out again from what is there now.
+   */
+  private async settle(
+    read: PositionFacts,
     requestedVolume: string | null,
     reason: CloseReason,
     actorUserId: string | null,
-  ): Promise<CloseResult> {
-    const positionId = position.id;
+    ticket: IdempotencyTicket | null,
+  ): Promise<Answered<CloseResult>> {
     /**
      * A person closing is bound by the account's status; the engine is not.
      * A stop-loss or a liquidation on a locked account must still fire —
      * the lock is on the holder, not on the risk.
      */
-    if (actorUserId !== null && !accountStatusPolicy(position.accountStatus).close) {
+    if (actorUserId !== null && !accountStatusPolicy(read.accountStatus).close) {
       throw new DomainError(
         TradingErrorCode.ACCOUNT_NOT_TRADEABLE,
-        `This account is ${position.accountStatus.toLowerCase()} and its positions cannot be closed by its holder`,
-        { status: position.accountStatus, positionId },
+        `This account is ${read.accountStatus.toLowerCase()} and its positions cannot be closed by its holder`,
+        { status: read.accountStatus, positionId: read.id },
       );
     }
     // The engine's closes are not throttled: a stop that fires is not a request.
-    if (actorUserId !== null) await this.throttle.assertAllowed(position.accountId);
+    if (actorUserId !== null) await this.throttle.assertAllowed(read.accountId);
+
+    let position = read;
+    for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
+      const answered = await this.settleOnce(
+        position,
+        requestedVolume,
+        reason,
+        actorUserId,
+        ticket,
+      );
+      if (answered !== null) return answered;
+      const now = await this.reads.forPosition({ userId: null, positionId: read.id, ticket });
+      if (now === null) throw notThere(read.id);
+      // What changed it may have been this very request, sent twice.
+      if (now.stored !== null) throw new KeyTaken();
+      position = now;
+    }
+    throw new DomainError(
+      TradingErrorCode.CONCURRENT_MODIFICATION,
+      'This position kept changing while it was being closed; nothing was closed. Try again.',
+      { positionId: read.id },
+    );
+  }
+
+  /** One attempt, from one reading of the position. `null` when the write found it changed. */
+  private async settleOnce(
+    position: PositionFacts,
+    requestedVolume: string | null,
+    reason: CloseReason,
+    actorUserId: string | null,
+    ticket: IdempotencyTicket | null,
+  ): Promise<Answered<CloseResult> | null> {
+    const positionId = position.id;
     if (position.status !== 'OPEN') {
       throw new DomainError(
         TradingErrorCode.POSITION_ALREADY_CLOSING,
@@ -395,45 +444,40 @@ export class PositionsService {
     const fullyClosed = remaining.lt(toDecimal(spec.minVolume));
     const effectiveCloseVolume = fullyClosed ? openVolume : closeVolume;
     const effectiveRemaining = fullyClosed ? toDecimal(0) : remaining;
-
-    // One statement: `updateMany` wraps itself in a transaction of its own,
-    // three round trips for a single-row conditional update that is atomic
-    // anyway. The transition is checked by the same function; the tenant is
-    // named as the scope extension would have named it.
-    const closing = transitionPosition('OPEN', 'CLOSING');
-    const claimedCount = await this.prisma.$executeRaw`
-      UPDATE positions
-         SET status = ${closing}::"PositionStatus", version = version + 1, updated_at = now()
-       WHERE id = ${positionId}::uuid
-         ${andTenant(Prisma.sql`tenant_id`)}
-         AND status = 'OPEN'
-         AND version = ${position.version}
-    `;
-    if (claimedCount === 0) {
-      throw new DomainError(
-        TradingErrorCode.POSITION_ALREADY_CLOSING,
-        'Another request is already closing this position',
-        { positionId },
-      );
-    }
+    // The path the position takes, checked by the machine that owns it, and
+    // recorded in its trail even though it is now taken in one step.
+    transitionPosition('OPEN', 'CLOSING');
+    transitionPosition('CLOSING', fullyClosed ? 'CLOSED' : 'OPEN');
 
     try {
       const tick = await this.quotes.requireFresh(position.symbolCode);
       const exitPrice = normalizePrice(spec, exitPriceFor(position.side, tick));
-      // Three reads that do not depend on each other, made together.
-      const closedFractionOf = effectiveCloseVolume.div(openVolume);
-      const [rate, commissionSpec, entryCommission] = await Promise.all([
-        this.conversion.rate(spec.quoteCurrency, position.accountCurrency),
-        this.fees.commissionSpec(spec, position.symbolCode, position.accountId),
-        // The entry commission is apportioned against the volume the position
-        // *opened* with, not the volume still open. It was charged once, on the
-        // whole position; splitting it by the remaining volume would charge
-        // more than was ever taken as the position is closed piece by piece.
-        this.apportionEntryCommission(position, {
-          closeVolume: effectiveCloseVolume,
-          fullyClosed,
-        }),
-      ]);
+      const rate = await this.conversion.rate(spec.quoteCurrency, position.accountCurrency);
+      const money = (amount: string) => Money.of(amount, position.accountCurrency);
+      const closedFraction = effectiveCloseVolume.div(openVolume);
+
+      /**
+       * This close's share of the commission charged when the position opened.
+       *
+       * Two rules, and the second exists because of the first.
+       *
+       * The share is against the volume the position *opened* with, never the
+       * volume still open: the commission was charged once, on the whole
+       * position, and dividing by what remains charges more than was ever
+       * taken as the position is closed piece by piece.
+       *
+       * And the **last** close takes whatever is left rather than its own
+       * proportion. Three closes of a third each, of a commission of 0.05,
+       * round to 0.02 apiece and sum to 0.06 — a cent that was never charged,
+       * appearing in a report as though it had been. Giving the final close
+       * the remainder makes the shares sum to the charge exactly, whatever the
+       * arithmetic in between.
+       */
+      const entryCommission = fullyClosed
+        ? money(position.commission).minus(money(position.entryCommissionSettled))
+        : money(position.commission)
+            .times(effectiveCloseVolume.div(toDecimal(position.initialVolume)))
+            .round();
 
       /**
        * Every component is rounded here, once, and every later use is of the
@@ -456,16 +500,14 @@ export class PositionsService {
         quoteToAccountRate: rate,
       }).round();
       const exitCommission = commissionForLeg(
-        commissionSpec,
+        withCommission(spec, position.commissionPerLot),
         effectiveCloseVolume,
         position.accountCurrency,
         rate,
       ).round();
       // Accrued swap is released in proportion to the volume still open, because
       // that is the volume it accrued on.
-      const closedFraction = closedFractionOf;
-      const swap = Money.of(position.swap, position.accountCurrency).times(closedFraction).round();
-
+      const swap = money(position.swap).times(closedFraction).round();
       const commission = entryCommission.plus(exitCommission);
 
       // Net is the round trip: what the trader actually kept. It reconciles
@@ -475,237 +517,215 @@ export class PositionsService {
       // Every term is already at cent precision, so this sum needs no rounding
       // of its own — and must not get one.
       const net = gross.minus(commission).plus(swap);
-      const marginReleased = Money.of(position.margin, position.accountCurrency).times(
-        closedFraction,
-      );
 
-      const result = await this.prisma.$transaction(async (tx) => {
-        // The account's write lock first: the closing order and its execution
-        // both take a share lock on this row, and the ledger post wants it
-        // exclusively. See LedgerService.lockAccount.
-        await this.ledger.lockAccount(tx, position.accountId);
-
-        // The closing order, its trail, the execution, the trade and the
-        // position's two events, in one statement (see `close-fill.ts`). If
-        // the claim turns out lost below, the throw rolls these back too.
-        const exitTime = new Date();
-        await writeCloseRecords(tx, {
-          tenantId: requireTenantId(),
-          accountId: position.accountId,
-          positionId: position.id,
-          symbolId: position.symbolId,
-          positionSide: position.side,
-          volume: effectiveCloseVolume.toString(),
-          exitPrice: exitPrice.toString(),
-          quote: { bid: tick.bid, ask: tick.ask, timestamp: tick.timestamp },
-          reason,
-          fullyClosed,
-          trade: {
-            entryPrice: position.entryPrice,
-            entryTime: position.openedAt,
-            exitTime,
-            grossPnl: gross.round().toString(),
-            entryCommission: entryCommission.round().toString(),
-            exitCommission: exitCommission.round().toString(),
-            commission: commission.round().toString(),
-            swap: swap.round().toString(),
-            netPnl: net.round().toString(),
-          },
-        });
-
-        // Price result and costs are separate ledger entries. Netting them into
-        // one line would make a statement unreadable and a commission dispute
-        // unanswerable.
-        /**
-         * Posted whether or not it moved anything.
-         *
-         * A round trip whose result rounds to zero — a 0.01-lot scalp inside
-         * the spread — is still a trade, and "every trade has a ledger entry"
-         * is one of the reconciliation checks this platform owes itself. Making
-         * it "every trade except the break-even ones" turns a rule into a rule
-         * with an exception, and the exception is where a genuinely missing
-         * entry would hide.
-         *
-         * A `0.00` line on a statement is honest: the trade produced no gain.
-         * An absent line is not.
-         */
-        let balanceAfter: Money;
-        {
-          balanceAfter = (
-            await this.ledger.post(tx, {
-              accountId: position.accountId,
-              type: gross.isPositive() ? 'TRADE_PROFIT' : 'TRADE_LOSS',
-              amount: gross,
-              referenceType: 'Position',
-              referenceId: position.id,
-              description: `${position.symbolCode} ${position.side} ${effectiveCloseVolume.toString()} lots`,
-            })
-          ).balanceAfter;
-        }
-        // Only the closing leg moves money here. The opening leg was posted when
-        // the position was opened; posting it again would charge it twice.
-        if (exitCommission.isPositive()) {
-          balanceAfter = (
-            await this.ledger.post(tx, {
-              accountId: position.accountId,
-              type: 'COMMISSION',
-              amount: exitCommission.negated(),
-              referenceType: 'Position',
-              referenceId: position.id,
-              description: `Commission on closing ${position.symbolCode}`,
-            })
-          ).balanceAfter;
-        }
-        /**
-         * Swap is **not** posted here, and the absence is the point.
-         *
-         * Overnight financing is settled into the balance on the night it
-         * accrues — `swap-accrual.service.ts` in the worker writes the ledger
-         * entry, moves the balance and adds the amount to `position.swap` in
-         * one transaction. So `position.swap` is the record of what has
-         * *already been charged*, and its share is carried onto the trade row
-         * so the trade's net is the whole round trip. Posting it to the ledger
-         * again at close charged — or credited — every overnight position
-         * twice. Reconciliation found it the first hour it ran: the ledger
-         * held exactly double the swap the trades reported, and the realized
-         * total was out by the same amount.
-         */
-
-        const remainingMargin = Money.of(position.margin, position.accountCurrency).minus(
-          marginReleased,
-        );
-        // Conditional on this close's own claim: the status it set and the
-        // version that setting produced. A claim the sweep released — and
-        // another close may since have taken — settles nothing.
-        const settled = await tx.position.updateMany({
-          where: { id: position.id, status: 'CLOSING', version: position.version + 1 },
-          data: fullyClosed
-            ? {
-                status: transitionPosition('CLOSING', 'CLOSED'),
-                volume: '0',
-                margin: '0',
-                currentPrice: exitPrice.toString(),
-                realizedPnl: Money.of(position.realizedPnl, position.accountCurrency)
-                  .plus(net)
-                  .toString(),
-                closeReason: reason,
-                closedAt: new Date(),
-                version: { increment: 1 },
-              }
-            : {
-                status: transitionPosition('CLOSING', 'OPEN'),
-                volume: effectiveRemaining.toString(),
-                margin: remainingMargin.toString(),
-                swap: Money.of(position.swap, position.accountCurrency).minus(swap).toString(),
-                currentPrice: exitPrice.toString(),
-                realizedPnl: Money.of(position.realizedPnl, position.accountCurrency)
-                  .plus(net)
-                  .toString(),
-                version: { increment: 1 },
-              },
-        });
-        if (settled.count === 0) throw new CloseClaimLost(position.id);
-
-        // The trail (CLOSE_REQUESTED, then CLOSED or PARTIALLY_CLOSED) went in
-        // with the records above. The balance is the last posting's own
-        // answer — the ledger is the only writer of it, under this lock.
-        return { balanceAfter: balanceAfter.toString() };
-      });
-
-      await this.audit.record({
-        actorId: actorUserId,
-        actorType: actorUserId === null ? 'SYSTEM' : 'USER',
-        action: 'POSITION_CLOSE',
-        resourceType: 'Position',
-        resourceId: position.id,
-        after: {
-          volume: effectiveCloseVolume.toString(),
-          exitPrice: exitPrice.toString(),
-          netPnl: net.round().toString(),
-          reason,
-        },
-      });
-
-      await this.events.publish(DomainEvent.POSITION_CLOSED, position.accountId, {
-        positionId: position.id,
-        symbol: position.symbolCode,
+      const result: Omit<CloseResult, 'balanceAfter'> = {
+        positionId,
         closedVolume: effectiveCloseVolume.toString(),
         remainingVolume: effectiveRemaining.toString(),
         exitPrice: exitPrice.toString(),
-        netPnl: net.round().toString(),
-        reason,
-        fullyClosed,
-      });
-      await this.events.publish(DomainEvent.BALANCE_CHANGED, position.accountId, {
-        balance: result.balanceAfter,
-        cause: 'POSITION_CLOSE',
-      });
-
-      return {
-        positionId: position.id,
-        closedVolume: effectiveCloseVolume.toString(),
-        remainingVolume: effectiveRemaining.toString(),
-        exitPrice: exitPrice.toString(),
-        grossPnl: gross.round().toString(),
-        entryCommission: entryCommission.round().toString(),
-        exitCommission: exitCommission.round().toString(),
-        commission: commission.round().toString(),
-        swap: swap.round().toString(),
-        netPnl: net.round().toString(),
-        balanceAfter: result.balanceAfter,
+        grossPnl: gross.toString(),
+        entryCommission: entryCommission.toString(),
+        exitCommission: exitCommission.toString(),
+        commission: commission.toString(),
+        swap: swap.toString(),
+        netPnl: net.toString(),
         closeReason: reason,
         fullyClosed,
       };
+
+      const tenantId = requireTenantId();
+      const written = await writeClose(this.prisma, {
+        tenantId,
+        accountId: position.accountId,
+        positionId,
+        symbolId: position.symbolId,
+        positionSide: position.side,
+        volume: effectiveCloseVolume.toString(),
+        exitPrice: exitPrice.toString(),
+        quote: { bid: tick.bid, ask: tick.ask, timestamp: tick.timestamp },
+        reason,
+        fullyClosed,
+        at: new Date(),
+        read: {
+          volume: position.volume,
+          margin: position.margin,
+          swap: position.swap,
+          commission: position.commission,
+          realizedPnl: position.realizedPnl,
+        },
+        next: {
+          volume: effectiveRemaining.toString(),
+          margin: fullyClosed
+            ? '0'
+            : money(position.margin).minus(money(position.margin).times(closedFraction)).toString(),
+          // A closed position keeps the swap it was charged; an open one keeps
+          // what this close did not take.
+          swap: fullyClosed ? position.swap : money(position.swap).minus(swap).toString(),
+          realizedPnl: money(position.realizedPnl).plus(net).toString(),
+        },
+        trade: {
+          entryPrice: position.entryPrice,
+          entryTime: position.openedAt,
+          grossPnl: result.grossPnl,
+          entryCommission: result.entryCommission,
+          exitCommission: result.exitCommission,
+          commission: result.commission,
+          swap: result.swap,
+          netPnl: result.netPnl,
+        },
+        posting: this.ledger.statement({
+          accountId: position.accountId,
+          tenantId,
+          currency: position.accountCurrency,
+          after: SETTLED,
+          entries: [
+            /**
+             * Price result and costs are separate entries. Netting them into
+             * one line would make a statement unreadable and a commission
+             * dispute unanswerable.
+             *
+             * The result is posted whether or not it moved anything. A round
+             * trip that rounds to zero — a 0.01-lot scalp inside the spread —
+             * is still a trade, and "every trade has a ledger entry" is one of
+             * the reconciliation checks this platform owes itself. A `0.00`
+             * line on a statement is honest; an absent one is where a
+             * genuinely missing entry would hide.
+             */
+            {
+              type: gross.isPositive() ? 'TRADE_PROFIT' : 'TRADE_LOSS',
+              amount: gross,
+              referenceType: 'Position',
+              referenceId: positionId,
+              description: `${position.symbolCode} ${position.side} ${effectiveCloseVolume.toString()} lots`,
+            },
+            // Only the closing leg moves money here. The opening leg was posted
+            // when the position was opened; posting it again would charge it
+            // twice.
+            ...(exitCommission.isPositive()
+              ? [
+                  {
+                    type: 'COMMISSION' as const,
+                    amount: exitCommission.negated(),
+                    referenceType: 'Position',
+                    referenceId: positionId,
+                    description: `Commission on closing ${position.symbolCode}`,
+                  },
+                ]
+              : []),
+            /**
+             * Swap is **not** posted here, and the absence is the point.
+             *
+             * Overnight financing is settled into the balance on the night it
+             * accrues — `swap-accrual.service.ts` in the worker writes the
+             * ledger entry, moves the balance and adds the amount to
+             * `position.swap` in one transaction. So `position.swap` is the
+             * record of what has *already been charged*, and its share is
+             * carried onto the trade row so the trade's net is the whole round
+             * trip. Posting it to the ledger again at close charged — or
+             * credited — every overnight position twice. Reconciliation found
+             * it the first hour it ran: the ledger held exactly double the swap
+             * the trades reported, and the realized total was out by the same
+             * amount.
+             */
+          ],
+        }),
+        record: ticket === null ? null : { ticket, response: { ...result, balanceAfter: null } },
+        claimId: currentIdempotencyClaim(),
+        minorUnits: minorUnits(position.accountCurrency),
+      });
+      if (written === null) return null;
+
+      const balanceAfter = money(written.balance).toString();
+      return {
+        result: { ...result, balanceAfter },
+        after: Promise.all([
+          this.events.publishAll([
+            {
+              event: DomainEvent.POSITION_CLOSED,
+              accountId: position.accountId,
+              data: {
+                positionId,
+                symbol: position.symbolCode,
+                closedVolume: result.closedVolume,
+                remainingVolume: result.remainingVolume,
+                exitPrice: result.exitPrice,
+                netPnl: result.netPnl,
+                reason,
+                fullyClosed,
+              },
+            },
+            {
+              event: DomainEvent.BALANCE_CHANGED,
+              accountId: position.accountId,
+              data: { balance: balanceAfter, cause: 'POSITION_CLOSE' },
+            },
+          ]),
+          this.audit.record({
+            actorId: actorUserId,
+            actorType: actorUserId === null ? 'SYSTEM' : 'USER',
+            action: 'POSITION_CLOSE',
+            resourceType: 'Position',
+            resourceId: positionId,
+            after: {
+              volume: result.closedVolume,
+              exitPrice: result.exitPrice,
+              netPnl: result.netPnl,
+              reason,
+            },
+          }),
+        ]).then(() => undefined),
+      };
     } catch (error) {
-      if (error instanceof CloseClaimLost) {
-        throw new DomainError(
-          TradingErrorCode.CONCURRENT_MODIFICATION,
-          'This close took too long and was abandoned; nothing was closed. Try again.',
-          { positionId },
-        );
+      if (!isKeyTaken(error)) {
+        await this.recordFailedClose(positionId, effectiveCloseVolume.toString(), reason, error);
       }
-      // Put the position back so it stays tradeable and visible to risk — but
-      // only from this close's own claim, never from another close's — and say
-      // in the trail that a close was tried and why it did not happen.
-      await this.prisma
-        .$transaction(async (tx) => {
-          const released = await tx.position.updateMany({
-            where: { id: positionId, status: 'CLOSING', version: position.version + 1 },
-            data: { status: transitionPosition('CLOSING', 'OPEN'), version: { increment: 1 } },
-          });
-          if (released.count === 0) return;
-          await tx.positionEvent.createMany({
-            data: [
-              {
-                tenantId: requireTenantId(),
-                positionId,
-                type: 'CLOSE_REQUESTED',
-                fromStatus: 'OPEN',
-                toStatus: 'CLOSING',
-                payload: { volume: effectiveCloseVolume.toString(), reason },
-              },
-              {
-                tenantId: requireTenantId(),
-                positionId,
-                type: 'CLOSE_FAILED',
-                fromStatus: 'CLOSING',
-                toStatus: 'OPEN',
-                payload: {
-                  code: error instanceof DomainError ? error.code : TradingErrorCode.INTERNAL_ERROR,
-                  reason,
-                },
-              },
-            ],
-          });
-        })
-        .catch((releaseError: unknown) => {
-          this.logger.error(
-            { err: releaseError, positionId },
-            'Failed to release a position from CLOSING; it needs manual attention',
-          );
-        });
       throw error;
     }
+  }
+
+  /**
+   * Says in the position's trail that a close was tried and why it did not
+   * happen. The position itself was never touched; its owner may still ask why
+   * their close, or their stop, did nothing at that moment.
+   */
+  private async recordFailedClose(
+    positionId: string,
+    volume: string,
+    reason: CloseReason,
+    error: unknown,
+  ): Promise<void> {
+    const tenantId = requireTenantId();
+    const at = Date.now();
+    await this.prisma.positionEvent
+      .createMany({
+        data: [
+          {
+            tenantId,
+            positionId,
+            type: 'CLOSE_REQUESTED',
+            fromStatus: 'OPEN',
+            toStatus: 'CLOSING',
+            payload: { volume, reason },
+            createdAt: new Date(at),
+          },
+          {
+            tenantId,
+            positionId,
+            type: 'CLOSE_FAILED',
+            fromStatus: 'CLOSING',
+            toStatus: 'OPEN',
+            // After the request in the trail, not tied with it.
+            createdAt: new Date(at + 1),
+            payload: {
+              code: error instanceof DomainError ? error.code : TradingErrorCode.INTERNAL_ERROR,
+              reason,
+            },
+          },
+        ],
+      })
+      .catch((recordError: unknown) => {
+        this.logger.error({ err: recordError, positionId }, 'Failed to record a close that failed');
+      });
   }
 
   /**
@@ -725,8 +745,72 @@ export class PositionsService {
    * their own position that they could equally make by closing and reopening
    * once trading resumes.
    */
-  async modify(userId: string, request: ModifyPositionRequest): Promise<Record<string, unknown>> {
-    const position = await this.loadOwned(userId, request.positionId, Permission.POSITIONS_MODIFY);
+  async modify(userId: string, request: ModifyPositionRequest): Promise<ModifyResult> {
+    const { result, after } = await this.submitModify(userId, request);
+    await after;
+    return result;
+  }
+
+  /**
+   * The same, answered as soon as the change is committed: one read, and one
+   * statement that makes the change, records it and stores the answer.
+   */
+  async submitModify(
+    userId: string,
+    request: ModifyPositionRequest,
+    ticket: IdempotencyTicket | null = null,
+  ): Promise<Answered<ModifyResult>> {
+    const { positionId } = request;
+    let read = await this.reads.forPosition({ userId, positionId, ticket });
+    if (ticket !== null && read?.stored != null) {
+      const answer = this.idempotency.answerFor<ModifyResult>(ticket, read.stored);
+      if (answer.kind === 'replayed') return replayed(answer.result);
+      // An older attempt died before it wrote anything; see `OrdersService.submit`.
+      return {
+        result: await this.idempotency.run(ticket, () => this.modify(userId, request)),
+        after: NOTHING_LEFT,
+      };
+    }
+    this.reachable(read, positionId, userId, Permission.POSITIONS_MODIFY);
+    try {
+      for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
+        const position = this.reachable(read, positionId, userId, Permission.POSITIONS_MODIFY);
+        const answered = await this.modifyOnce(userId, position, request, ticket, attempt === 1);
+        if (answered !== null) return answered;
+        /**
+         * The position moved between the read and the write. Most often it is
+         * its own trailing stop, which moves it on every tick that improves
+         * it — so the levels asked for are applied to the position as it is
+         * now, checked against it afresh. A level the request did not mention
+         * keeps whatever it has become, not what it was.
+         */
+        read = await this.reads.forPosition({ userId, positionId, ticket });
+        // Or it was this very request, sent twice.
+        if (read?.stored != null) throw new KeyTaken();
+      }
+    } catch (error) {
+      if (ticket === null || !isKeyTaken(error)) throw error;
+      const existing = await this.idempotency.find(ticket);
+      if (existing === null) throw error;
+      const answer = this.idempotency.answerFor<ModifyResult>(ticket, existing);
+      if (answer.kind !== 'replayed') throw error;
+      return replayed(answer.result);
+    }
+    throw new DomainError(
+      TradingErrorCode.CONCURRENT_MODIFICATION,
+      'The position changed while this modification was being prepared. Retry against the current state.',
+      { positionId },
+    );
+  }
+
+  /** One attempt, from one reading of the position. `null` when the write found it changed. */
+  private async modifyOnce(
+    userId: string,
+    position: PositionFacts,
+    request: ModifyPositionRequest,
+    ticket: IdempotencyTicket | null,
+    first: boolean,
+  ): Promise<Answered<ModifyResult> | null> {
     if (!accountStatusPolicy(position.accountStatus).modify) {
       throw new DomainError(
         TradingErrorCode.ACCOUNT_NOT_TRADEABLE,
@@ -734,7 +818,8 @@ export class PositionsService {
         { status: position.accountStatus, positionId: position.id },
       );
     }
-    await this.throttle.assertAllowed(position.accountId);
+    // Once per request, however many times the position moves under it.
+    if (first) await this.throttle.assertAllowed(position.accountId);
     if (position.status !== 'OPEN') {
       throw new DomainError(
         TradingErrorCode.POSITION_ALREADY_CLOSING,
@@ -765,79 +850,94 @@ export class PositionsService {
     }
     validateProtectiveLevels(spec, position.side, reference.toString(), { stopLoss, takeProfit });
 
+    // The ratchet anchors on the current executable price when trailing is
+    // switched on, and the anchor is dropped when it is switched off, so a
+    // later re-enable does not inherit a high-water mark from last week.
+    const highWater = trailing === null ? null : (position.highWaterPrice ?? reference.toString());
+    const payload = {
+      stopLoss: stopLoss ?? null,
+      takeProfit: takeProfit ?? null,
+      trailingStopDistance: trailing ?? null,
+      previousStopLoss: position.stopLoss,
+      previousTakeProfit: position.takeProfit,
+    };
+    const result: ModifyResult = {
+      positionId: position.id,
+      stopLoss: stopLoss ?? null,
+      takeProfit: takeProfit ?? null,
+      trailingStopDistance: trailing ?? null,
+    };
+
     /**
-     * One transaction: the change and the event that records it are durable
-     * together, or neither is. A modified stop with no event row is an audit
-     * gap; and the transaction is also what lets the request's idempotency
-     * claim commit alongside the change (see `PrismaService.$transaction`).
+     * The change, the MODIFIED event that records it and the request's own
+     * record, in one statement: durable together, or not at all. A modified
+     * stop with no event row is an audit gap.
+     *
+     * Conditional on the version this request read. Everything else selects
+     * from `updated`, so nothing is written for a row the update did not
+     * change, and none changed means something else moved it first.
      */
-    await this.prisma.$transaction(async (tx) => {
-      // The ratchet anchors on the current executable price when trailing is
-      // switched on, and the anchor is dropped when it is switched off, so a
-      // later re-enable does not inherit a high-water mark from last week.
-      const highWater =
-        trailing === null ? null : (position.highWaterPrice ?? reference.toString());
-      const payload = {
-        stopLoss: stopLoss ?? null,
-        takeProfit: takeProfit ?? null,
-        trailingStopDistance: trailing ?? null,
-        previousStopLoss: position.stopLoss,
-        previousTakeProfit: position.takeProfit,
-      };
-      /**
-       * The change and its MODIFIED event in one statement. Conditional on the
-       * version this request read: the event is written only for a row the
-       * update actually changed, and none changed means somebody else did.
-       */
-      const written = await tx.$executeRaw`
-        WITH updated AS (
-          UPDATE positions
-             SET stop_loss = ${stopLoss ?? null}::numeric,
-                 take_profit = ${takeProfit ?? null}::numeric,
-                 trailing_stop_distance = ${trailing ?? null}::numeric,
-                 high_water_price = ${highWater}::numeric,
-                 version = version + 1,
-                 updated_at = now()
-           WHERE id = ${position.id}::uuid
-             ${andTenant(Prisma.sql`tenant_id`)}
-             AND status = 'OPEN'
-             AND version = ${position.version}
-          RETURNING id, tenant_id
-        )
+    const tenantId = requireTenantId();
+    const claimId = currentIdempotencyClaim();
+    const from = Prisma.sql`updated`;
+    const extras = [
+      ticket === null
+        ? null
+        : recorded({
+            ticket,
+            tenantId,
+            response: Prisma.sql`${JSON.stringify(result)}::jsonb`,
+            from,
+          }),
+      claimId === null ? null : markedCommitted({ claimId, tenantId, from }),
+    ].filter((cte): cte is Prisma.Sql => cte !== null);
+    const written = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      WITH updated AS (
+        UPDATE positions
+           SET stop_loss = ${stopLoss ?? null}::numeric,
+               take_profit = ${takeProfit ?? null}::numeric,
+               trailing_stop_distance = ${trailing ?? null}::numeric,
+               high_water_price = ${highWater}::numeric,
+               version = version + 1,
+               updated_at = now()
+         WHERE id = ${position.id}::uuid
+           ${andTenant(Prisma.sql`tenant_id`)}
+           AND status = 'OPEN'
+           AND version = ${position.version}
+        RETURNING id, tenant_id
+      ),
+      pev AS (
         INSERT INTO position_events (id, tenant_id, position_id, type, from_status, to_status, payload, created_at)
         SELECT ${randomUUID()}::uuid, updated.tenant_id, updated.id, 'MODIFIED',
                'OPEN'::"PositionStatus", 'OPEN'::"PositionStatus",
                ${JSON.stringify(payload)}::jsonb, now()
           FROM updated
-      `;
-      if (written === 0) {
-        throw new DomainError(
-          TradingErrorCode.CONCURRENT_MODIFICATION,
-          'The position changed while this modification was being prepared. Retry against the current state.',
-          { positionId: position.id },
-        );
-      }
-    });
+      )${extras.length === 0 ? Prisma.empty : Prisma.sql`, ${Prisma.join(extras, ',')}`}
+      SELECT id FROM updated
+    `;
+    if (written.length === 0) return null;
 
-    await this.audit.record({
-      actorId: userId,
-      actorType: 'USER',
-      action: 'POSITION_MODIFY',
-      resourceType: 'Position',
-      resourceId: position.id,
-      before: { stopLoss: position.stopLoss, takeProfit: position.takeProfit },
-      after: { stopLoss: stopLoss ?? null, takeProfit: takeProfit ?? null },
-    });
-
-    await this.events.publish(DomainEvent.POSITION_MODIFIED, position.accountId, {
-      positionId: position.id,
-      symbol: position.symbolCode,
-      stopLoss: stopLoss ?? null,
-      takeProfit: takeProfit ?? null,
-      trailingStopDistance: trailing ?? null,
-    });
-
-    return { positionId: position.id, stopLoss, takeProfit, trailingStopDistance: trailing };
+    return {
+      result,
+      after: Promise.all([
+        this.events.publish(DomainEvent.POSITION_MODIFIED, position.accountId, {
+          positionId: position.id,
+          symbol: position.symbolCode,
+          stopLoss: result.stopLoss,
+          takeProfit: result.takeProfit,
+          trailingStopDistance: result.trailingStopDistance,
+        }),
+        this.audit.record({
+          actorId: userId,
+          actorType: 'USER',
+          action: 'POSITION_MODIFY',
+          resourceType: 'Position',
+          resourceId: position.id,
+          before: { stopLoss: position.stopLoss, takeProfit: position.takeProfit },
+          after: { stopLoss: result.stopLoss, takeProfit: result.takeProfit },
+        }),
+      ]).then(() => undefined),
+    };
   }
 
   /**
@@ -865,7 +965,12 @@ export class PositionsService {
     this.killSwitch.assertMayOpenRisk();
 
     // Reverse is a close and an open, so it needs the capability for both.
-    const position = await this.loadOwned(userId, positionId, Permission.POSITIONS_CLOSE);
+    const position = this.reachable(
+      await this.reads.forPosition({ userId, positionId, ticket: null }),
+      positionId,
+      userId,
+      Permission.POSITIONS_CLOSE,
+    );
     const volume = position.volume;
     const closed = await this.close(userId, positionId, null, CloseReason.REVERSE);
     const opened = await this.orders.openPosition(userId, {
@@ -958,128 +1063,40 @@ export class PositionsService {
   }
 
   /**
-   * This close's share of the commission charged when the position opened.
-   *
-   * Two rules, and the second exists because of the first.
-   *
-   * The share is against the volume the position *opened* with, never the
-   * volume still open: the commission was charged once, on the whole position,
-   * and dividing by what remains charges more than was ever taken as the
-   * position is closed piece by piece.
-   *
-   * And the **last** close takes whatever is left rather than its own
-   * proportion. Three closes of a third each, of a commission of 0.05, round to
-   * 0.02 apiece and sum to 0.06 — a cent that was never charged, appearing in a
-   * report as though it had been. Giving the final close the remainder makes the
-   * shares sum to the charge exactly, whatever the arithmetic in between.
-   */
-  private async apportionEntryCommission(
-    position: LoadedPosition,
-    close: { closeVolume: Decimal; fullyClosed: boolean },
-  ): Promise<Money> {
-    const charged = Money.of(position.commission, position.accountCurrency);
-
-    if (close.fullyClosed) {
-      const priorTrades = await this.prisma.trade.aggregate({
-        where: { positionId: position.id },
-        _sum: { entryCommission: true },
-      });
-      const alreadyApportioned = Money.of(
-        priorTrades._sum.entryCommission?.toString() ?? '0',
-        position.accountCurrency,
-      );
-      return charged.minus(alreadyApportioned);
-    }
-
-    const fraction = close.closeVolume.div(toDecimal(position.initialVolume));
-    return charged.times(fraction).round();
-  }
-
-  /**
-   * Loads a position the caller may act on.
+   * The position, if the caller may act on it.
    *
    * The account is resolved through `AccountAccessService` rather than by
-   * comparing `position.ownerUserId` here, so that whatever reaches an account
-   * — ownership today, a master link tomorrow — reaches its positions by the
-   * same decision. A second copy of the rule is a second thing to keep in step.
+   * comparing owners here, so that whatever reaches an account — ownership, a
+   * master link — reaches its positions by the same decision. A second copy of
+   * the rule is a second thing to keep in step.
    *
    * A refusal reads as "position not found", not "account not found": the
    * caller asked about a position and must not learn that the id is real but
    * belongs to someone else.
    */
-  private async loadOwned(
-    userId: string,
+  private reachable(
+    position: PositionFacts | null,
     positionId: string,
+    userId: string,
     needs: Permission,
-    client: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<LoadedPosition> {
-    const position = await this.load(positionId, client);
+  ): PositionFacts {
+    if (position === null) throw notThere(positionId);
     try {
-      await this.access.resolve(userId, position.accountId, needs, client);
+      this.access.decide(
+        { id: position.accountId, userId: position.ownerUserId },
+        position.link,
+        userId,
+        needs,
+      );
     } catch {
-      throw new DomainError(TradingErrorCode.POSITION_NOT_FOUND, 'Position not found', {
-        positionId,
-      });
+      throw notThere(positionId);
     }
     return position;
   }
+}
 
-  /**
-   * One position with its account and instrument, in one statement. Prisma's
-   * `include` sent three, and this load opens every close and modification.
-   * Decimals are read as text and normalised by `Prisma.Decimal`, so each
-   * figure is spelled exactly as the model query spelled it.
-   */
-  private async load(
-    positionId: string,
-    client: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<LoadedPosition> {
-    const rows = await client.$queryRaw<LoadedRow[]>`
-      SELECT p.id, p.account_id, a.user_id, a.currency, a.status::text AS account_status,
-             s.code AS symbol_code, p.symbol_id, p.side::text AS side, p.status::text AS status,
-             p.volume::text AS volume, p.initial_volume::text AS initial_volume,
-             p.entry_price::text AS entry_price, p.margin::text AS margin,
-             p.commission::text AS commission, p.swap::text AS swap,
-             p.realized_pnl::text AS realized_pnl, p.stop_loss::text AS stop_loss,
-             p.take_profit::text AS take_profit,
-             p.trailing_stop_distance::text AS trailing_stop_distance,
-             p.high_water_price::text AS high_water_price, p.version, p.opened_at
-        FROM positions p
-        JOIN accounts a ON a.id = p.account_id
-        JOIN symbols s ON s.id = p.symbol_id
-       WHERE p.id = ${positionId}::uuid ${andTenant(Prisma.sql`p.tenant_id`)}
-    `;
-    const position = rows[0];
-    if (position === undefined) {
-      throw new DomainError(TradingErrorCode.POSITION_NOT_FOUND, 'Position not found', {
-        positionId,
-      });
-    }
-    const dec = (value: string): string => new Prisma.Decimal(value).toString();
-    const opt = (value: string | null): string | null => (value === null ? null : dec(value));
-    return {
-      id: position.id,
-      accountId: position.account_id,
-      ownerUserId: position.user_id,
-      accountCurrency: position.currency,
-      accountStatus: position.account_status,
-      symbolCode: position.symbol_code,
-      symbolId: position.symbol_id,
-      side: position.side,
-      status: position.status,
-      volume: dec(position.volume),
-      initialVolume: dec(position.initial_volume),
-      entryPrice: dec(position.entry_price),
-      margin: dec(position.margin),
-      commission: dec(position.commission),
-      swap: dec(position.swap),
-      realizedPnl: dec(position.realized_pnl),
-      stopLoss: opt(position.stop_loss),
-      takeProfit: opt(position.take_profit),
-      trailingStopDistance: opt(position.trailing_stop_distance),
-      highWaterPrice: opt(position.high_water_price),
-      version: position.version,
-      openedAt: position.opened_at,
-    };
-  }
+function notThere(positionId: string): DomainError {
+  return new DomainError(TradingErrorCode.POSITION_NOT_FOUND, 'Position not found', {
+    positionId,
+  });
 }

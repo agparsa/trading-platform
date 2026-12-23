@@ -14,6 +14,7 @@ import type {
   NotificationSettingsDto,
 } from '@tp/shared-types';
 import { barWindow, RESOLUTION_MINUTES, tradeCardWindow, type Resolution } from '@tp/chart-core';
+import { withClosed, withLevels, type CloseAnswer, type LevelsAnswer } from './confirmed-answers';
 import { useSession } from './session';
 
 /**
@@ -521,24 +522,35 @@ export function useClosePosition(accountId: string | null) {
   const { api } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: mutate<CommandInput & { positionId: string; volume: string | null }, unknown>(
+    mutationFn: mutate<CommandInput & { positionId: string; volume: string | null }, CloseAnswer>(
       api,
       (client_, input, key) =>
-        client_.post(
+        client_.post<CloseAnswer>(
           `/positions/${input.positionId}/close`,
           input.volume === null ? {} : { volume: input.volume },
           { idempotencyKey: key },
         ),
     ),
-    onSuccess: () => {
-      if (accountId !== null) invalidateTradingState(client, accountId);
+    onSuccess: (answer) => {
+      if (accountId !== null) noteClosed(client, accountId, [answer]);
     },
   });
 }
 
+/**
+ * The closes the server has just answered, off the list at once; then
+ * everything they changed is asked for again.
+ */
+function noteClosed(client: QueryClient, accountId: string, answers: readonly CloseAnswer[]): void {
+  client.setQueryData<PositionRow[]>(queryKeys.positions(accountId, false), (rows) =>
+    withClosed(rows, answers),
+  );
+  invalidateTradingState(client, accountId);
+}
+
 export interface CloseAllOutcome {
   asked: number;
-  closed: { positionId: string }[];
+  closed: CloseAnswer[];
   /** Still open, each with the reason. Not atomic, and the shape says so. */
   refused: { positionId: string; code: string; message: string }[];
 }
@@ -572,8 +584,8 @@ export function useCloseAllPositions(accountId: string | null) {
         { idempotencyKey: key },
       ),
     ),
-    onSuccess: () => {
-      if (accountId !== null) invalidateTradingState(client, accountId);
+    onSuccess: (outcome) => {
+      if (accountId !== null) noteClosed(client, accountId, outcome.closed);
     },
   });
 }
@@ -589,12 +601,23 @@ export function useModifyPosition(accountId: string | null) {
   const { api } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: mutate<ModifyInput, unknown>(api, (client_, input, key) => {
+    mutationFn: mutate<ModifyInput, LevelsAnswer>(api, (client_, input, key) => {
       const { positionId, ...body } = input;
-      return client_.patch(`/positions/${positionId}`, body, { idempotencyKey: key });
+      return client_.patch<LevelsAnswer>(`/positions/${positionId}`, body, { idempotencyKey: key });
     }),
-    // Answered once the lists hold the new value — see settleTradingState.
-    onSuccess: () => (accountId === null ? undefined : settleTradingState(client, accountId)),
+    /**
+     * The answer says where the levels are, so the line stands at its new
+     * price from the moment the server confirmed it — not after another
+     * request, which is what `settleTradingState` waits for where the answer
+     * cannot say.
+     */
+    onSuccess: (answer) => {
+      if (accountId === null) return;
+      client.setQueryData<PositionRow[]>(queryKeys.positions(accountId, false), (rows) =>
+        withLevels(rows, answer),
+      );
+      invalidateTradingState(client, accountId);
+    },
   });
 }
 

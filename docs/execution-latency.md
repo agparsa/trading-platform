@@ -13,53 +13,109 @@ ratios are what carry over.
 of milliseconds from Iran to the server, and more on mobile data. No server-side
 change removes that.
 
-## Where the time went (before)
+## One read, one statement
 
-A market open made about 20 sequential database statements inside its
-transaction. The database spent **2.5 ms** on all of them together. The
-transaction took **20 ms** of wall time. The difference is per-statement
-overhead: about 0.9 ms for a Prisma model call on this box against 0.3 ms for a
-raw statement, plus the tenant-scope extension.
+A market order, a close and a change of stop are each **one read and one
+write** (December 2026). Before that a market order was about seventeen trips to
+the database, one after the other, and the answer waited for all of them.
 
-| Mean per order | Before |
-| -------------- | ------ |
-| received       | 2.2 ms |
-| priced         | 1.7 ms |
-| executed       | 40 ms  |
-| ack (accepted) | 58 ms  |
+```
+ request
+   │
+   ├─ authenticate            token, person and address rules from memory
+   ├─ READ, one statement     account, access, settings, limits, fee rate, open
+   │                          positions, and what is stored under the key
+   ├─ decide                  every rule, in memory, holding no lock
+   ├─ WRITE, one statement    order, events, execution, position, ledger, balance,
+   │                          outbox, and the stored answer to the key
+   ├─ ANSWER
+   └─ behind it               sockets, the other instances, the audit row
+```
 
-## What changed
+**The read** (`trading/trading-reads.ts`) takes everything the decision needs in
+one fresh statement. Nothing in it is cached; see "Decided" below. It returns
+facts only — whether they allow the order is still decided by the same services
+and the same risk engine as before.
 
-- **The fill is one statement** (`trading/market-fill.ts`). It writes the order
-  (FILLED, with its position), three order events, the execution with its
-  quote, the position, its OPENED event and both outbox rows. This used to be
-  ten round trips. `test/integration/market-fill.test.ts` reads every row back.
-- **The money is read in one statement under the lock**
-  (`AccountStateService.valuateForTrade`): balance and open positions together.
-  The lock stays its own statement, on purpose. A statement that waits for a
-  row lock reads the rest of its rows from the snapshot it took _before_
-  waiting, so it would miss the position the previous order just opened. That
-  is exactly the race the lock exists to close.
-- **Configuration is read before the lock, in parallel**: the account's limits
-  (`RiskContextBuilder.limitsFor`), its commission and the conversion rate.
-  The risk decision is still made under the lock, against freshly read money.
-- **The idempotency record is completed in one statement** instead of
-  `updateMany`'s implicit three-statement transaction.
+**The write** (`trading/opening-fill.ts`, `trading/close-fill.ts`) is committed by
+PostgreSQL as one statement, so there is no transaction to open and close around
+it, and no moment at which half of it exists.
 
-Nothing about the checks changed: margin, exposure, position limits, the
-session and quote freshness are evaluated exactly as before, by the same code.
+**The answer** is sent once the write is committed. Telling the sockets, the
+other instances and the notifier, and writing the audit row, happen behind it
+(`common/after-answer`). A stopping process waits for that work before it lets
+the database go. The fill itself never depends on it: `ORDER_FILLED` is in the
+outbox, written by the same statement, and a restart delivers it.
 
-## Where it stands (after)
+### Why no check is weaker
 
-| Same box, same probe         | Before | After   |
-| ---------------------------- | ------ | ------- |
-| executed (mean)              | 40 ms  | ~12 ms  |
-| lock → commit (median)       | ~20 ms | ~4.5 ms |
-| open: request → answer (p50) | 37 ms  | 28 ms   |
+Margin is only as good as the moment it is read, and two orders that arrive
+together must not both spend the same free margin. The old way was to hold the
+account's lock from before the read until after the write. The new way:
 
-## Per-request reads held in memory
+1. The account's `version` is read with its money, and the fill is written only
+   if the version is still that one. Everything that moves the balance, or opens,
+   closes or re-sizes a position, moves the version in the same write
+   (`scripts/account-version.test.ts` finds every such writer in the source and
+   fails for one that does not).
+2. If it has moved, nothing was written. The order takes the account's lock,
+   reads again and is judged again — the old path, which always decides.
 
-Three reads ran on every request and changed rarely. They are now held by
+`test/integration/one-statement-trading.test.ts` puts another order, a deposit, a
+night's swap and a second close in between the read and the write, at each of the
+points where that can happen.
+
+A close settles the position only if it is still what the close was worked out
+from; see [position-engine.md](./position-engine.md#one-close-one-payment).
+
+### The idempotency key
+
+There is no claim to make first and nothing to complete afterwards: the finished
+record, answer included, is written by the statement that does the work. Two
+requests with one key race for the unique index inside that statement, so the
+loser's fill is undone with its record, and it answers with the winner's result.
+See [order-lifecycle.md](./order-lifecycle.md#the-claim-commits-with-the-money).
+
+## Measured
+
+Median and 95th percentile, request to answer, from `pnpm latency`: 60 round
+trips on XAUUSD while eight other traders trade, the old build and the new one on
+the same machine.
+
+| Eight others trading | Before p50 / p95 | After p50 / p95 |
+| -------------------- | ---------------- | --------------- |
+| open                 | 28 / 115 ms      | 11 / 21 ms      |
+| move a stop          | 16 / 66 ms       | 7 / 15 ms       |
+| close                | 27 / 77 ms       | 7 / 13 ms       |
+
+| The same, two busy processes beside it | Before p50 / p95 | After p50 / p95 |
+| -------------------------------------- | ---------------- | --------------- |
+| open                                   | 33 / 110 ms      | 14 / 31 ms      |
+| move a stop                            | 21 / 68 ms       | 10 / 27 ms      |
+| close                                  | 28 / 87 ms       | 10 / 18 ms      |
+
+One request at a time on an idle machine, where an empty authenticated request
+takes 1.3 ms: open 12.2 → 5.6 ms, move a stop 7.7 → 4.3 ms, close 13.3 → 5.1 ms.
+
+The second table is the one that resembles production, whose two cores are
+shared and never idle: every trip to the database is another wait for a turn on
+the processor, so a path with fewer trips gains most where the machine is
+slowest.
+
+## What the clients do with it
+
+A server that answers in five milliseconds is not felt if the screen then asks
+for the list again before it shows anything. An order's answer carries the
+position it opened, a close's what is left, and a change of stop the levels the
+position has now, so the web terminal and the phone put them on screen from the
+answer (`apps/web/src/lib/confirmed-answers.ts`,
+`apps/mobile/src/lib/confirmed-book.ts`) and refresh the list behind it. Only what
+the server confirmed is shown; nothing is drawn as filled or closed before its
+answer.
+
+## Held in memory
+
+Three reads ran on every request and changed rarely. They are held by
 `ExpiringCache` (`common/cache`) and dropped on every instance through Redis
 (`CacheInvalidationService`, channel `cache:invalidate`) when written:
 
@@ -72,35 +128,6 @@ Three reads ran on every request and changed rarely. They are now held by
   never changes.
 
 The time limit is the safety net for a lost broadcast, not the mechanism.
-Open p50 on the dev box: 28 → 25 ms.
-
-## Closing a position
-
-The close got the same treatment. The claim (OPEN → CLOSING) is one statement
-instead of `updateMany`'s implicit three. The rate, the commission and the
-entry-commission share are read in parallel. The closing order, its three
-events, the execution, the trade and the position's two events are written in
-one statement (`trading/close-fill.ts`). The balance comes from the last ledger
-posting's own answer instead of a re-read. The ledger postings and the
-conditional settle of the position are unchanged; a lost claim still throws and
-rolls everything back. `test/integration/close-fill.test.ts` reads the rows
-back.
-
-Measured A/B on the same machine: close p50 went from 38 to 29 ms.
-
-## Moving a stop or target
-
-A modification is one statement: the update, conditional on the version the
-request read, with its MODIFIED event inserted from the update's `RETURNING`,
-so the event exists only if a row actually changed. Loading a position (used
-by every close and modification) is one join instead of Prisma's three queries
-for `include: { account, symbol }`. Raw statements name the tenant through
-`andTenant` (`common/tenant-sql.ts`), which decides it the way the scope
-extension does. `test/integration/position-modify.test.ts` covers the change,
-an untouched level, and a version moved by someone else.
-
-A/B on the same machine: stop move p50 went from 22 to 18 ms, and close from 31
-to 29 ms.
 
 ## Decided: commission and limits stay fresh
 
@@ -141,21 +168,28 @@ The load average was 3.2–4.0 on 2 cores. The same code is about 2.5× slower
 there, and the stage that only reads configuration is 6× slower. That is the
 machine, not the code path.
 
-## What remains, and what 5 ms would take
+## What remains
 
-About 17 database calls still sit on every trading request, most of them
-outside the transaction: the user and the firm's IP rules (authentication), the
-idempotency claim, the account and access check, the fee schedule, the settings
-and limits, then the audit row and the idempotency completion. On this box each
-costs about 1 ms.
+Of an open on an idle machine (5.6 ms), about 1.3 ms is the empty request, 0.9 ms
+is PostgreSQL's own work, and the rest is Node and Prisma preparing and reading
+the two statements. Three things are left, in order of gain:
 
-The API process is idle most of the time (86% in a CPU profile under the
-probe). The time is spent waiting on round trips, not computing. So the next
-steps, in order of gain:
+1. **The server.** A dedicated machine for the trading platform. Nothing in the
+   code is worth as much; see the production section above.
+2. **One TLS handshake per request** between the host's nginx and the platform's
+   own. The host proxies `/api/` to `https://127.0.0.1:8443` and opens a new
+   connection for every request: `/health` takes 5.2 ms through it and 1.9 ms
+   at the platform's own edge (measured 23 December). An `upstream` with
+   `keepalive` and an empty `Connection` header removes it.
+3. **The database driver.** The same statement through `pg` directly is about
+   0.15 ms quicker than through Prisma's raw query. Not worth a second way of
+   talking to the database for two statements.
 
-1. Keep authentication and configuration (user, IP rules, fee schedule, limits)
-   in memory, invalidated when they change, rather than read per request.
-2. Replace Prisma's separate query engine on the trading path
-   (`queryCompiler` with `@prisma/adapter-pg`). Measured alone: about 25% faster.
-3. Measure on the production server itself. A dedicated CPU does not share the
-   database's cores with the probe.
+## Earlier steps
+
+For the record, because the code still carries their names. In November the fill
+became one statement inside its transaction (it had been ten round trips),
+configuration was read before the lock and in parallel, and the close got the
+same treatment: open p50 37 → 25 ms, close 38 → 29 ms, a stop move 22 → 18 ms.
+What was left then was the seventeen trips around those statements, which is what
+December removed.

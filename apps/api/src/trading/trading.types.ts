@@ -1,6 +1,25 @@
 import type { positionView } from './position-view';
 import type { OrderSide } from '@tp/shared-types';
 
+/**
+ * A command that is done, and what it leaves behind.
+ *
+ * `result` is true the moment this exists: the change is committed. `after`
+ * settles when the paperwork is finished — other instances told, the audit row
+ * written, the trader's phone notified — and never rejects for a reason the
+ * caller could act on.
+ */
+export interface Answered<T> {
+  readonly result: T;
+  readonly after: Promise<void>;
+}
+
+/** For an answer with no paperwork of its own. */
+export const NOTHING_LEFT: Promise<void> = Promise.resolve();
+
+/** An answer read back from an earlier attempt, whose paperwork that attempt did. */
+export const replayed = <T>(result: T): Answered<T> => ({ result, after: NOTHING_LEFT });
+
 export interface OpenPositionRequest {
   readonly accountId: string;
   readonly symbol: string;

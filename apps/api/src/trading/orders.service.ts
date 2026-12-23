@@ -12,6 +12,8 @@ import {
   requiredMargin,
   notionalValue,
   toDecimal,
+  type Decimal,
+  type SymbolSpec,
 } from '@tp/financial-core';
 import {
   activeLeg,
@@ -23,12 +25,16 @@ import {
   validateProtectiveLevels,
   validateStopLimit,
 } from '@tp/trading-core';
-import { DEFAULT_RISK_RULES, RiskEngine, type ProposedOrder } from '@tp/risk-core';
+import {
+  DEFAULT_RISK_RULES,
+  RiskEngine,
+  type ProposedOrder,
+  type RiskContext,
+} from '@tp/risk-core';
 import {
   DomainError,
   DomainEvent,
   type OrderEndedPayload,
-  type OrderFilledPayload,
   type OrderSide,
   OrderStatus,
   Permission,
@@ -36,11 +42,11 @@ import {
   accountStatusPolicy,
   Feature,
 } from '@tp/shared-types';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Account } from '@prisma/client';
 import { OrderTimeline } from './order-timeline';
 import { PrismaService } from '../prisma/prisma.service';
 import { FeaturesService } from '../features/features.service';
-import { FeesService } from '../fees/fees.service';
+import { FeesService, withCommission } from '../fees/fees.service';
 import { SymbolsService } from '../symbols/symbols.service';
 import { QuoteService } from '../market/quote.service';
 import { ConversionService } from '../market/conversion.service';
@@ -51,18 +57,36 @@ import { MetricsService } from '../metrics/metrics.service';
 import { AuditService } from '../common/audit/audit.service';
 import { EventsService } from '../realtime/events.service';
 import { TradingThrottle } from './trading-throttle.service';
-import { writeMarketFill } from './market-fill';
+import {
+  prepareFill,
+  RESTING,
+  writeFill,
+  type FillInput,
+  type FillWrite,
+  type PreparedFill,
+} from './opening-fill';
+import { TradingReads, type AccountFacts } from './trading-reads';
+import {
+  IdempotencyService,
+  isKeyTaken,
+  KeyTaken,
+  type IdempotencyTicket,
+} from '../common/idempotency/idempotency.service';
+import { currentIdempotencyClaim } from '../common/request-scope';
 import { ExternalExecutionService } from './external-execution.service';
 import { endOfTradingDay, isSessionOpen } from '../market/session';
-import { AccountStateService } from './account-state.service';
+import { AccountStateService, type AccountValuation } from './account-state.service';
 import { RiskContextBuilder } from './risk-context.builder';
-import type {
-  ModifyPendingRequest,
-  OpenPositionRequest,
-  OrderPreview,
-  OrderResult,
-  PendingOrderResult,
-  PlacePendingRequest,
+import {
+  NOTHING_LEFT,
+  replayed,
+  type Answered,
+  type ModifyPendingRequest,
+  type OpenPositionRequest,
+  type OrderPreview,
+  type OrderResult,
+  type PendingOrderResult,
+  type PlacePendingRequest,
 } from './trading.types';
 import type { Tick } from '@tp/market-core';
 import { ConfigService } from '@nestjs/config';
@@ -72,9 +96,9 @@ import { requireTenantId } from '@tp/tenancy';
 import { positionView } from './position-view';
 
 /**
- * Carries a risk rejection out of the transaction that discovered it.
+ * Carries a risk rejection out of the work that discovered it.
  *
- * Risk is now evaluated inside the account's write lock, which means a rejection
+ * Risk may be evaluated inside the account's write lock, which means a rejection
  * has to escape a transaction that must roll back. It cannot record the risk
  * event on its way out — a write inside a rolled-back transaction is a write
  * that never happened, and the rejection would leave no trace at all.
@@ -93,33 +117,27 @@ class RiskRejection extends Error {
 }
 
 /**
- * A claimed order that something else resolved first.
+ * How long an order may stay `TRIGGERED` before it is taken to be the leftover
+ * of a fill that died.
  *
- * Thrown inside a fill's transaction when the order is no longer `TRIGGERED`
- * by the time the fill writes — the interrupted-fill sweep rejected it — so
- * the position the fill was about to open rolls back with it. An order is
- * filled or rejected, never both.
- */
-class ClaimLost extends Error {
-  constructor(readonly orderId: string) {
-    super('The order was resolved by another pass');
-    this.name = 'ClaimLost';
-  }
-}
-
-/**
- * How long a claimed order may stay `TRIGGERED` before it is taken to be the
- * leftover of a fill that died.
- *
- * A fill claims the order, prices it and commits in well under a second; the
- * claim and the fill are separate writes so that pricing holds no lock. A
- * process killed between them left the order `TRIGGERED` for good — out of
- * the pending list, out of every later pass, not cancellable, and the trader
- * never told. Minutes, not seconds: a fill waiting on the account's lock is
- * slow, not dead, and it still loses cleanly if the sweep reaches the order
- * first (`ClaimLost`).
+ * A fill is one statement now and leaves nothing behind, so nothing in this
+ * version writes `TRIGGERED` on its own. A version before it did: it claimed
+ * the order in one write and filled it in a later one, and a process killed in
+ * between left an order out of the pending list, out of every later pass, not
+ * cancellable, and the trader never told. The sweep that rejects those stays,
+ * for a deploy that catches the old version mid-fill.
  */
 export const INTERRUPTED_FILL_AFTER_MS = 2 * 60_000;
+
+/** An order with everything it is judged and written by. */
+interface PricedOrder {
+  readonly facts: AccountFacts;
+  readonly limits: RiskContext['limits'];
+  readonly now: number;
+  readonly proposed: ProposedOrder;
+  readonly commission: Money;
+  readonly input: FillInput;
+}
 
 /**
  * Market-order submission.
@@ -131,17 +149,28 @@ export const INTERRUPTED_FILL_AFTER_MS = 2 * 60_000;
  * volume, pricing — happens before the transaction opens, so a malformed order
  * costs one read-only pass and holds no row locks.
  *
- * **Margin and risk cannot be checked there**, and for a long time they were.
- * They read the account's free margin, which another order can spend between the
- * read and the write. Two orders arriving together both saw the same free margin,
- * both concluded they fitted, and both opened: a $5,000 account holding $9,167 of
- * margin, past its stop-out level from the instant it was created. That check now
- * happens inside the transaction, after the account's write lock, where the
- * number it reads cannot change before it is spent.
+ * **Margin and risk are only as good as the moment they are read**, and for a
+ * long time nothing held that moment still. They read the account's free margin,
+ * which another order can spend between the read and the write. Two orders
+ * arriving together both saw the same free margin, both concluded they fitted,
+ * and both opened: a $5,000 account holding $9,167 of margin, past its stop-out
+ * level from the instant it was created.
  *
- * The cost is that a risk rejection now opens a transaction and rolls it back.
- * That is the correct price: a lock held for the length of one evaluation, in
- * exchange for an invariant that cannot be raced.
+ * So an evaluation is never acted on unless the account is still the one that
+ * was evaluated. There are two ways to be sure of that, and a fill uses both:
+ *
+ *  1. **Compare and write.** The account's version is read with its money, the
+ *     order is evaluated, and the fill — one statement — asks for that version.
+ *     Everything that moves the balance or opens, closes or re-sizes a position
+ *     moves the version in the same write, so if it is unchanged, so is the
+ *     answer; if it has changed, the statement writes nothing. No lock is held
+ *     while anything is decided, and the database is asked twice in all.
+ *  2. **Lock and look again.** When the account did change in between, the order
+ *     takes the account's row, reads the money afresh under the lock and is
+ *     evaluated a second time against what is really there. That is the path
+ *     every order used to take. It always decides, however busy the account is.
+ *
+ * Neither path skips a check, and neither can act on a stale one.
  */
 @Injectable()
 export class OrdersService {
@@ -166,6 +195,8 @@ export class OrdersService {
     @Inject(ConfigService) private readonly config: ConfigService<Env, true>,
     private readonly features: FeaturesService,
     private readonly fees: FeesService,
+    private readonly reads: TradingReads,
+    private readonly idempotency: IdempotencyService,
   ) {}
 
   /**
@@ -351,6 +382,28 @@ export class OrdersService {
   }
 
   /**
+   * A market order, answered when everything about it is done.
+   *
+   * For callers with nobody waiting on a screen: a reversal, a script, a test.
+   */
+  async openPosition(userId: string, request: OpenPositionRequest): Promise<OrderResult> {
+    const { result, after } = await this.submitMarket(userId, request);
+    await after;
+    return result;
+  }
+
+  /**
+   * A market order, answered as soon as it is committed.
+   *
+   * `after` is what the answer does not wait for: telling the sockets, the
+   * other instances and the notifier, and the audit row. The caller owns it —
+   * see `AfterAnswer`.
+   *
+   * With a `ticket`, the request's idempotency record is written by the same
+   * statement as the fill, answer included. There is no claim to make first and
+   * nothing to complete afterwards, so there is no moment at which a crash can
+   * leave an order filled and its key saying otherwise.
+   *
    * §50's timeline wraps the whole submission, refusals included.
    *
    * A refused order's timings are the interesting ones: a refusal usually
@@ -359,10 +412,23 @@ export class OrdersService {
    * leave the expensive half of the traffic unmeasured — and the half a trader
    * is most likely to complain about.
    */
-  async openPosition(userId: string, request: OpenPositionRequest): Promise<OrderResult> {
+  async submitMarket(
+    userId: string,
+    request: OpenPositionRequest,
+    ticket: IdempotencyTicket | null = null,
+  ): Promise<Answered<OrderResult>> {
     const timeline = new OrderTimeline();
     try {
-      return await this.submit(userId, request, timeline);
+      return await this.submit(userId, request, ticket, timeline);
+    } catch (error) {
+      if (ticket === null || !isKeyTaken(error)) throw error;
+      // Another attempt with this key finished while this one was being
+      // decided. This one wrote nothing; what that one did is the answer.
+      const existing = await this.idempotency.find(ticket);
+      if (existing === null) throw error;
+      const answer = this.idempotency.answerFor<OrderResult>(ticket, existing);
+      if (answer.kind !== 'replayed') throw error;
+      return replayed(answer.result);
     } finally {
       this.recordTimeline(timeline, timeline.instrument ?? undefined);
     }
@@ -405,11 +471,9 @@ export class OrdersService {
   private async submit(
     userId: string,
     request: OpenPositionRequest,
+    ticket: IdempotencyTicket | null,
     timeline: OrderTimeline,
-  ): Promise<OrderResult> {
-    // Opening a position takes on risk, so the halt applies. Closing one does
-    // not, and deliberately does not consult this.
-    this.killSwitch.assertMayOpenRisk();
+  ): Promise<Answered<OrderResult>> {
     const now = timeline.startedAt;
     const symbolCode = request.symbol.toUpperCase();
     const instrument = this.symbols.require(symbolCode);
@@ -418,9 +482,36 @@ export class OrdersService {
     timeline.recognised(symbolCode);
     const spec = instrument.spec;
 
-    const { account, masterAccountId } = await this.access.resolve(
+    const facts = await this.reads.forOrder({
       userId,
-      request.accountId,
+      accountId: request.accountId,
+      symbolCode,
+      ticket,
+    });
+    /**
+     * The key before everything else. A retry of an order that already filled
+     * must be given that order — not told the account has no margin left,
+     * which is true precisely because it filled.
+     */
+    if (ticket !== null && facts !== null && facts.stored !== null) {
+      const answer = this.idempotency.answerFor<OrderResult>(ticket, facts.stored);
+      if (answer.kind === 'replayed') return replayed(answer.result);
+      // An older attempt died before it wrote anything. Taking its claim over
+      // is the general form's business.
+      return {
+        result: await this.idempotency.run(ticket, () => this.openPosition(userId, request)),
+        after: NOTHING_LEFT,
+      };
+    }
+
+    // Opening a position takes on risk, so the halt applies. Closing one does
+    // not, and deliberately does not consult this.
+    this.killSwitch.assertMayOpenRisk();
+    if (facts === null) throw this.access.notFound(request.accountId);
+    const { account, masterAccountId } = this.access.decide(
+      facts.account,
+      facts.link,
+      userId,
       Permission.ORDERS_CREATE,
     );
     if (!accountStatusPolicy(account.status).open) {
@@ -485,54 +576,13 @@ export class OrdersService {
      * code, and is never given a price this platform made up.
      */
     if (ExternalExecutionService.isExternal(account)) {
-      /**
-       * A flag the platform sets per firm (§95). Off, the order is refused
-       * here — never quietly executed internally, which would be a fill at a
-       * price this platform made up for an account that was promised a venue.
-       */
-      await this.features.assertEnabled(Feature.EXTERNAL_EXECUTION);
-      /**
-       * Not on a venue-executed account. The trailing ratchet moves a stop in
-       * this platform's database on this platform's ticks; a position that
-       * lives at a venue would be told nothing, and a trail that exists only
-       * here is a stop the trader believes in and the venue has never heard
-       * of. Refused at entry rather than accepted and not honoured.
-       */
-      if (request.trailingStopDistance != null) {
-        throw new DomainError(
-          TradingErrorCode.VALIDATION_FAILED,
-          'A trailing stop is not available at entry on a venue-executed account.',
-          { accountId: account.id },
-        );
-      }
-      const outcome = await this.external.place({
-        account,
-        symbolId: this.symbols.requireId(symbolCode),
-        symbolCode,
-        side: request.side,
-        type: 'MARKET',
-        volume: volume.toString(),
-        price: null,
-        stopPrice: null,
-        stopLoss: request.stopLoss ?? null,
-        takeProfit: request.takeProfit ?? null,
-        userId,
-      });
-      this.metrics.ordersSubmitted.inc({
-        symbol: symbolCode,
-        type: 'MARKET',
-        outcome: outcome.status === OrderStatus.FILLED ? 'filled' : 'external',
-      });
+      const place = () => this.placeAtVenue(userId, request, account, symbolCode, volume);
+      // Several writes around a call to somebody else's server: this one needs
+      // its claim committed before anything leaves.
       return {
-        orderId: outcome.orderId,
-        positionId: outcome.externalPositionId === null ? undefined : outcome.orderId,
-        status: outcome.status,
-        symbol: symbolCode,
-        side: request.side,
-        volume: outcome.filledVolume === '0' ? volume.toString() : outcome.filledVolume,
-        price: outcome.averagePrice ?? '0',
-        ...(outcome.reason === null ? {} : { reason: outcome.reason }),
-      } as OrderResult;
+        result: await (ticket === null ? place() : this.idempotency.run(ticket, place)),
+        after: NOTHING_LEFT,
+      };
     }
 
     timeline.mark('validated');
@@ -544,16 +594,244 @@ export class OrdersService {
       takeProfit: request.takeProfit ?? null,
     });
 
+    const priced = await this.priced({
+      facts,
+      spec,
+      side: request.side,
+      volume,
+      entryPrice,
+      tick,
+      now,
+      symbolId: this.symbols.requireId(symbolCode),
+      symbolCode,
+      stopLoss: request.stopLoss ?? null,
+      takeProfit: request.takeProfit ?? null,
+      trailingStopDistance: request.trailingStopDistance ?? null,
+      placedByMasterAccountId: masterAccountId,
+      resting: null,
+    });
+    timeline.mark('priced');
+
+    const fill = await this.fill({ ...priced, ticket });
+    timeline.mark('executed');
+    this.metrics.ordersSubmitted.inc({ symbol: symbolCode, type: 'MARKET', outcome: 'filled' });
+
+    return {
+      result: marketResult(fill),
+      // The trader's own screen hears as the answer goes out; the rest of this
+      // finishes behind it.
+      after: Promise.all([
+        this.announce(fill),
+        this.audit.record({
+          actorId: userId,
+          actorType: 'USER',
+          action: 'ORDER_CREATE',
+          resourceType: 'Order',
+          resourceId: fill.orderId,
+          after: {
+            symbol: symbolCode,
+            side: request.side,
+            volume: volume.toString(),
+            price: entryPrice.toString(),
+            positionId: fill.position.id,
+          },
+        }),
+      ]).then(() => undefined),
+    };
+  }
+
+  /** The order of an account whose money is at a venue. See `ExternalExecutionService`. */
+  private async placeAtVenue(
+    userId: string,
+    request: OpenPositionRequest,
+    account: Account,
+    symbolCode: string,
+    volume: Decimal,
+  ): Promise<OrderResult> {
     /**
-     * Three reads that do not depend on each other, made together: the
-     * conversion rate, this account's commission, and the limits that bind it
-     * (configuration, not money — the money is read under the lock below).
+     * A flag the platform sets per firm (§95). Off, the order is refused
+     * here — never quietly executed internally, which would be a fill at a
+     * price this platform made up for an account that was promised a venue.
      */
-    const [rate, commissionSpec, limits] = await Promise.all([
-      this.conversion.rate(spec.quoteCurrency, account.currency),
-      this.fees.commissionSpec(spec, symbolCode, account.id),
-      this.riskContext.limitsFor(account.id, this.prisma, masterAccountId),
-    ]);
+    await this.features.assertEnabled(Feature.EXTERNAL_EXECUTION);
+    /**
+     * Not on a venue-executed account. The trailing ratchet moves a stop in
+     * this platform's database on this platform's ticks; a position that
+     * lives at a venue would be told nothing, and a trail that exists only
+     * here is a stop the trader believes in and the venue has never heard
+     * of. Refused at entry rather than accepted and not honoured.
+     */
+    if (request.trailingStopDistance != null) {
+      throw new DomainError(
+        TradingErrorCode.VALIDATION_FAILED,
+        'A trailing stop is not available at entry on a venue-executed account.',
+        { accountId: account.id },
+      );
+    }
+    const outcome = await this.external.place({
+      account,
+      symbolId: this.symbols.requireId(symbolCode),
+      symbolCode,
+      side: request.side,
+      type: 'MARKET',
+      volume: volume.toString(),
+      price: null,
+      stopPrice: null,
+      stopLoss: request.stopLoss ?? null,
+      takeProfit: request.takeProfit ?? null,
+      userId,
+    });
+    this.metrics.ordersSubmitted.inc({
+      symbol: symbolCode,
+      type: 'MARKET',
+      outcome: outcome.status === OrderStatus.FILLED ? 'filled' : 'external',
+    });
+    return {
+      orderId: outcome.orderId,
+      positionId: outcome.externalPositionId === null ? undefined : outcome.orderId,
+      status: outcome.status,
+      symbol: symbolCode,
+      side: request.side,
+      volume: outcome.filledVolume === '0' ? volume.toString() : outcome.filledVolume,
+      price: outcome.averagePrice ?? '0',
+      ...(outcome.reason === null ? {} : { reason: outcome.reason }),
+    } as OrderResult;
+  }
+
+  /**
+   * Evaluates a priced order and writes its fill, or refuses it.
+   *
+   * First against the account as it was read, writing only if it is still that
+   * account; then, if something else traded on it in between, under its lock.
+   * The class comment says why both are sound and why neither alone is enough.
+   */
+  private async fill(order: PricedOrder & { ticket: IdempotencyTicket | null }) {
+    const { facts, ticket, input } = order;
+    const { account } = facts;
+    const extras = (fill: PreparedFill) => ({
+      record: ticket === null ? null : { ticket, response: marketResult(fill) },
+      claimId: currentIdempotencyClaim(),
+    });
+
+    return this.refusing(account.id, input.symbolCode, 'MARKET', async () => {
+      this.evaluate(order, await this.valued(facts));
+      const optimistic = prepareFill(input);
+      if (await this.write(this.prisma, order, optimistic, account.version, extras(optimistic))) {
+        return optimistic;
+      }
+
+      return this.prisma.$transaction(async (tx) => {
+        // First statement, deliberately: the lock before anything that reads
+        // what it protects, and before any insert that references the account.
+        // See LedgerService.lockAccount.
+        await this.ledger.lockAccount(tx, account.id);
+        /**
+         * What changed the account may have been this very request: a retry
+         * sent while the first attempt was still being answered. Asked under
+         * the lock, where the first attempt has either committed or has not
+         * started; asking later — after the margin it spent has refused this
+         * one — would answer a filled order with "not enough margin".
+         */
+        if (ticket !== null) {
+          const existing = await tx.idempotencyKey.count({
+            where: { scope: ticket.scope, key: ticket.key },
+          });
+          if (existing > 0) throw new KeyTaken();
+        }
+        this.evaluate(
+          order,
+          await this.accountState.valuateForTrade(account.id, input.tenantId, tx),
+        );
+        const locked = prepareFill(input);
+        if (!(await this.write(tx, order, locked, undefined, extras(locked)))) {
+          throw new Error('The fill wrote nothing under the account lock');
+        }
+        return locked;
+      });
+    });
+  }
+
+  /** The account valued as it was read with the order's other facts. */
+  private valued({ account, positions }: AccountFacts): Promise<AccountValuation> {
+    return this.accountState.valuationOf(account.id, {
+      account: {
+        balance: account.balance.toString(),
+        currency: account.currency,
+        leverage: account.leverage.toString(),
+      },
+      positions,
+    });
+  }
+
+  /** Asks the risk engine about an order, against one valuation. Throws `RiskRejection`. */
+  private evaluate(order: PricedOrder, valuation: AccountValuation): void {
+    const decision = this.risk.evaluate(
+      order.proposed,
+      this.riskContext.contextOf(valuation, order.limits, order.now),
+    );
+    if (!decision.allowed) throw new RiskRejection(decision.violations, valuation);
+  }
+
+  /** One attempt at the statement. `false`: what it was conditional on no longer held. */
+  private async write(
+    client: Pick<Prisma.TransactionClient, '$queryRaw'>,
+    order: PricedOrder,
+    fill: PreparedFill,
+    expectedVersion: number | undefined,
+    extras: Pick<FillWrite, 'record' | 'claimId'> = { record: null, claimId: null },
+  ): Promise<boolean> {
+    const { input, commission, facts } = order;
+    const written = await writeFill(client, fill, {
+      ...extras,
+      posting: this.ledger.statement({
+        accountId: input.accountId,
+        tenantId: input.tenantId,
+        currency: facts.account.currency,
+        ...(expectedVersion === undefined ? {} : { expectedVersion }),
+        ...(input.resting === null ? {} : { after: RESTING }),
+        // Commission is realized at open, so it belongs in the ledger now — not
+        // folded into floating P&L, where it would be counted twice.
+        entries: commission.isPositive()
+          ? [
+              {
+                type: 'COMMISSION',
+                amount: commission.negated(),
+                referenceType: 'Position',
+                referenceId: fill.position.id,
+                idempotencyKey: `commission:open:${fill.position.id}`,
+                description: `Commission on opening ${input.symbolCode}`,
+              },
+            ]
+          : [],
+      }),
+    });
+    return written !== null;
+  }
+
+  /**
+   * What a priced order comes to: its margin, its notional, what it costs, and
+   * the limits it is held to. One definition for a market order and for a
+   * resting one the market has reached.
+   */
+  private async priced(input: {
+    readonly facts: AccountFacts;
+    readonly spec: SymbolSpec;
+    readonly side: OrderSide;
+    readonly volume: Decimal;
+    readonly entryPrice: Decimal;
+    readonly tick: Tick;
+    readonly now: number;
+    readonly symbolId: string;
+    readonly symbolCode: string;
+    readonly stopLoss: string | null;
+    readonly takeProfit: string | null;
+    readonly trailingStopDistance: string | null;
+    readonly placedByMasterAccountId: string | null;
+    readonly resting: FillInput['resting'];
+  }): Promise<PricedOrder> {
+    const { facts, spec, side, volume, entryPrice, tick } = input;
+    const { account } = facts;
+    const rate = await this.conversion.rate(spec.quoteCurrency, account.currency);
     const margin = requiredMargin({
       spec,
       volume,
@@ -567,227 +845,71 @@ export class OrdersService {
       spec.quoteCurrency,
     ).convertTo(account.currency, rate);
     // What this account pays: its fee schedule's rate when it has one.
-    const commission = commissionForLeg(commissionSpec, volume, account.currency, rate);
-
-    const proposed: ProposedOrder = {
-      symbol: symbolCode,
-      spec,
-      side: request.side,
-      volume: volume.toString(),
-      price: entryPrice.toString(),
-      requiredMargin: margin,
-      notional,
-    };
-
-    const symbolId = this.symbols.requireId(symbolCode);
-
-    timeline.mark('priced');
-    const tenantId = requireTenantId();
-    const result = await this.runGuarded(account.id, symbolCode, 'MARKET', async (tx) => {
-      // First statement, deliberately. Inserting the order takes a share lock on
-      // this account row and the ledger post later wants it exclusively; two
-      // concurrent orders would deadlock on that pair. See LedgerService.lockAccount.
-      await this.ledger.lockAccount(tx, account.id);
-
-      /**
-       * Risk is evaluated **under the lock**, and this is the whole reason the
-       * transaction is shaped this way.
-       *
-       * It used to be evaluated above, before the transaction opened. Two orders
-       * arriving together both read the same free margin, both concluded they
-       * fitted, and both then took the lock in turn and opened. A $5,000 account
-       * ended up holding $9,167 of margin — an account already past its stop-out
-       * level the instant it was created, on positions it should never have been
-       * allowed to take.
-       *
-       * A check outside the lock is a check of a number that can change before
-       * it is used. The account row has to be held from the moment its free
-       * margin is read to the moment that margin is spent, or the read means
-       * nothing.
-       */
-      const valuation = await this.accountState.valuateForTrade(account.id, tenantId, tx);
-      const context = this.riskContext.contextOf(valuation, limits, now);
-      const decision = this.risk.evaluate(proposed, context);
-      if (!decision.allowed) throw new RiskRejection(decision.violations, valuation);
-
-      /**
-       * The whole fill in one statement — see `market-fill.ts`. The outbox
-       * rows go in with it, so a durable subscriber is told if and only if the
-       * fill committed, and the same ids are handed to `EventsService` after
-       * the commit.
-       */
-      const fill = await writeMarketFill(tx, {
-        tenantId,
-        accountId: account.id,
-        symbolId,
-        symbolCode,
-        side: request.side,
-        volume: volume.toString(),
-        entryPrice: entryPrice.toString(),
-        stopLoss: request.stopLoss ?? null,
-        takeProfit: request.takeProfit ?? null,
-        trailingStopDistance: request.trailingStopDistance ?? null,
-        // The ratchet's anchor: the price the position could exit at now, as
-        // a trail set on an open position anchors on the price when it is set.
-        exitPriceNow: normalizePrice(spec, exitPriceFor(request.side, tick)).toString(),
-        margin: margin.toString(),
-        commission: commission.toString(),
-        placedByMasterAccountId: masterAccountId,
-        quote: { bid: tick.bid, ask: tick.ask, timestamp: tick.timestamp },
-      });
-
-      // Commission is realized at open, so it belongs in the ledger now — the
-      // same posting `openPositionForOrder` makes for a resting order's fill.
-      if (commission.isPositive()) {
-        await this.ledger.post(tx, {
-          accountId: account.id,
-          type: 'COMMISSION',
-          amount: commission.negated(),
-          referenceType: 'Position',
-          referenceId: fill.position.id,
-          idempotencyKey: `commission:open:${fill.position.id}`,
-          description: `Commission on opening ${symbolCode}`,
-        });
-      }
-
-      return {
-        order: { id: fill.orderId, createdAt: fill.orderCreatedAt },
-        position: fill.position,
-        filled: fill.filled,
-        opened: fill.opened,
-        recordedFill: fill.recordedFill,
-        recordedOpen: fill.recordedOpen,
-      };
-    });
-
-    this.metrics.ordersSubmitted.inc({ symbol: symbolCode, type: 'MARKET', outcome: 'filled' });
-
-    // Published after the transaction commits, never inside it. A subscriber
-    // must not be told about a fill that a rollback is about to erase.
-    await this.events.publish(DomainEvent.ORDER_FILLED, account.id, result.filled, {
-      eventId: result.recordedFill.eventId,
-    });
-    await this.events.publish(DomainEvent.POSITION_OPENED, account.id, result.opened, {
-      eventId: result.recordedOpen.eventId,
-    });
-    timeline.mark('executed');
-    await this.audit.record({
-      actorId: userId,
-      actorType: 'USER',
-      action: 'ORDER_CREATE',
-      resourceType: 'Order',
-      resourceId: result.order.id,
-      after: {
-        symbol: symbolCode,
-        side: request.side,
+    const commission = commissionForLeg(
+      withCommission(spec, facts.commissionPerLot),
+      volume,
+      account.currency,
+      rate,
+    );
+    return {
+      facts,
+      now: input.now,
+      commission,
+      // The limits that bind it: configuration, read with everything else.
+      limits: this.riskContext.limitsFrom(facts.settings, facts.above),
+      proposed: {
+        symbol: input.symbolCode,
+        spec,
+        side,
         volume: volume.toString(),
         price: entryPrice.toString(),
-        positionId: result.position.id,
+        requiredMargin: margin,
+        notional,
       },
-    });
-
-    return {
-      orderId: result.order.id,
-      positionId: result.position.id,
-      status: OrderStatus.FILLED,
-      symbol: symbolCode,
-      side: request.side,
-      volume: volume.toString(),
-      price: entryPrice.toString(),
-      executedAt: result.order.createdAt.toISOString(),
-      /**
-       * The position this fill opened, as `GET /positions` would give it — so
-       * a screen can show it the moment the order is answered rather than
-       * after a second request. Unvalued: its floating figures are null until
-       * the next account frame, never a guessed zero.
-       */
-      position: positionView(result.position, symbolCode),
+      input: {
+        tenantId: requireTenantId(),
+        accountId: account.id,
+        symbolId: input.symbolId,
+        symbolCode: input.symbolCode,
+        side,
+        volume: volume.toString(),
+        entryPrice: entryPrice.toString(),
+        stopLoss: input.stopLoss,
+        takeProfit: input.takeProfit,
+        trailingStopDistance: input.trailingStopDistance,
+        // The ratchet's anchor: the price the position could exit at now, as
+        // a trail set on an open position anchors on the price when it is set.
+        exitPriceNow: normalizePrice(spec, exitPriceFor(side, tick)).toString(),
+        margin: margin.toString(),
+        commission: commission.toString(),
+        placedByMasterAccountId: input.placedByMasterAccountId,
+        quote: { bid: tick.bid, ask: tick.ask, timestamp: tick.timestamp },
+        resting: input.resting,
+      },
     };
   }
 
   /**
-   * Everything an opening fill does once its order row exists.
-   *
-   * Shared by market orders and by resting orders that trigger, so there is one
-   * definition of what opening a position means. Two paths that each built a
-   * position would eventually disagree about commission, margin or the event
-   * trail, and the disagreement would only surface in a dispute.
+   * Tells everybody a fill happened. Only after it is committed: a subscriber
+   * must not be told about a fill that did not happen. The gateway's frames
+   * leave as this is called — see `publishAll`.
    */
-  private async openPositionForOrder(
-    tx: Prisma.TransactionClient,
-    params: {
-      orderId: string;
-      accountId: string;
-      symbolId: string;
-      symbolCode: string;
-      side: OrderSide;
-      volume: string;
-      entryPrice: string;
-      stopLoss: string | null;
-      takeProfit: string | null;
-      /** A trail asked for at entry; the position opens already trailing. */
-      trailingStopDistance: string | null;
-      /** The executable exit price at the fill — the trail's first anchor. */
-      exitPriceNow: string;
-      margin: Money;
-      commission: Money;
-    },
-  ) {
-    const position = await tx.position.create({
-      data: {
-        tenantId: requireTenantId(),
-        accountId: params.accountId,
-        symbolId: params.symbolId,
-        side: params.side,
-        status: 'OPEN',
-        volume: params.volume,
-        initialVolume: params.volume,
-        entryPrice: params.entryPrice,
-        currentPrice: params.entryPrice,
-        stopLoss: params.stopLoss,
-        takeProfit: params.takeProfit,
-        trailingStopDistance: params.trailingStopDistance,
-        // Anchored at the fill, not left for the first tick: the trail is
-        // measured from a price the position was actually opened against.
-        highWaterPrice: params.trailingStopDistance === null ? null : params.exitPriceNow,
-        margin: params.margin.toString(),
-        commission: params.commission.toString(),
+  private announce(fill: PreparedFill): Promise<void> {
+    const { accountId } = fill.input;
+    return this.events.publishAll([
+      {
+        event: DomainEvent.ORDER_FILLED,
+        accountId,
+        data: fill.filled,
+        eventId: fill.recordedFill.eventId,
       },
-    });
-
-    await tx.order.update({ where: { id: params.orderId }, data: { positionId: position.id } });
-    await tx.positionEvent.create({
-      data: {
-        tenantId: requireTenantId(),
-        positionId: position.id,
-        type: 'OPENED',
-        toStatus: 'OPEN',
-        payload: {
-          entryPrice: params.entryPrice,
-          volume: params.volume,
-          margin: params.margin.toString(),
-          ...(params.trailingStopDistance === null
-            ? {}
-            : { trailingStopDistance: params.trailingStopDistance }),
-        },
+      {
+        event: DomainEvent.POSITION_OPENED,
+        accountId,
+        data: fill.opened,
+        eventId: fill.recordedOpen.eventId,
       },
-    });
-
-    // Commission is realized at open, so it belongs in the ledger now — not
-    // folded into floating P&L, where it would be counted twice.
-    if (params.commission.isPositive()) {
-      await this.ledger.post(tx, {
-        accountId: params.accountId,
-        type: 'COMMISSION',
-        amount: params.commission.negated(),
-        referenceType: 'Position',
-        referenceId: position.id,
-        idempotencyKey: `commission:open:${position.id}`,
-        description: `Commission on opening ${params.symbolCode}`,
-      });
-    }
-
-    return position;
+    ]);
   }
 
   // -------------------------------------------------------------------------
@@ -1028,10 +1150,14 @@ export class OrdersService {
    * Called by the trigger engine, never by a trader, so failures are logged and
    * recorded rather than thrown at a caller who could not act on them.
    *
-   * The order is *claimed* first — one conditional update from PENDING to
-   * TRIGGERED — before anything is priced. Two ticks arriving close together
-   * would otherwise both see a resting order and both open a position from it.
-   * A claim that changes no rows means another pass won, and this one stops.
+   * Two ticks arriving close together both see a resting order, and one order
+   * must open one position. The fill is one statement that asks for the order
+   * *as this pass read it* — resting, at this version — so whoever's statement
+   * finds it has the fill, and a cancel, a modify or another pass that got
+   * there first leaves this one with nothing written: `'lost'`. It used to be
+   * claimed first (PENDING → TRIGGERED) and filled in a later write, which
+   * needed a sweep for the process that died in between. The trail still says
+   * TRIGGERED, because that is what happened to it.
    *
    * **A limit fills at its price or better, or not now.** The engine detects a
    * resting order over a window's extremes — "did the market reach it at any
@@ -1041,65 +1167,37 @@ export class OrdersService {
    * a buy limit at 4,550 filled at 4,570.14, which is the one thing a limit
    * order promises never to do (and what `order-lifecycle.md` says it never
    * does). Filling at the limit instead would be a price nobody can deal at
-   * now. So a limit whose price is not available on this tick is left resting,
-   * unclaimed — `'not-reached'` — and fills on the first tick that honours it.
-   * The claim is conditional on the version read here, so a modify landing in
-   * between cannot make this check answer for a price the order no longer has.
+   * now. So a limit whose price is not available on this tick is left resting
+   * — `'not-reached'` — and fills on the first tick that honours it.
    */
   async fillPending(
     orderId: string,
     tick: Tick,
   ): Promise<'filled' | 'rejected' | 'lost' | 'not-reached'> {
-    const resting = await this.prisma.order.findUnique({
-      where: { id: orderId },
-      select: {
-        type: true,
-        side: true,
-        price: true,
-        stopPrice: true,
-        activatedAt: true,
-        version: true,
-        status: true,
-      },
-    });
-    if (resting === null || resting.status !== OrderStatus.PENDING) return 'lost';
+    const facts = await this.reads.forResting(orderId);
+    if (facts === null || facts.order.status !== OrderStatus.PENDING) return 'lost';
+    const { order, account } = facts;
     // A stop-limit fills only as a limit, after its stop has activated it.
     // Never before: that would be a stop, which is what it was placed not to be.
-    if (resting.type === 'STOP_LIMIT' && resting.activatedAt === null) return 'not-reached';
+    if (order.type === 'STOP_LIMIT' && order.activatedAt === null) return 'not-reached';
     const leg = activeLeg({
-      type: resting.type,
-      price: resting.price?.toString() ?? null,
-      stopPrice: resting.stopPrice?.toString() ?? null,
-      activated: resting.activatedAt !== null,
+      type: order.type,
+      price: order.price,
+      stopPrice: order.stopPrice,
+      activated: order.activatedAt !== null,
     });
-    if (leg?.type === 'LIMIT' && !shouldTriggerPending('LIMIT', resting.side, leg.price, tick)) {
+    if (leg?.type === 'LIMIT' && !shouldTriggerPending('LIMIT', order.side, leg.price, tick)) {
       return 'not-reached';
     }
 
-    const claimed = await this.prisma.order.updateMany({
-      where: { id: orderId, status: OrderStatus.PENDING, version: resting.version },
-      data: {
-        status: transitionOrder(OrderStatus.PENDING, OrderStatus.TRIGGERED),
-        version: { increment: 1 },
-      },
-    });
-    if (claimed.count === 0) return 'lost';
-
-    const order = await this.prisma.order.findUniqueOrThrow({
-      where: { id: orderId },
-      include: { account: true, symbol: true },
-    });
-    const symbolCode = order.symbol.code;
+    const { symbolCode, side } = order;
     const spec = this.symbols.require(symbolCode).spec;
-    const side = order.side;
-    const volume = toDecimal(order.volume.toString());
-
     // Filled at the executable price now, not at the resting price. For a limit
     // that is at least as good as asked; for a stop it may be worse, and that
     // slippage is real. Both prices are recorded so the difference is auditable
     // rather than invisible.
     const fillPrice = normalizePrice(spec, entryPriceFor(side, tick));
-    const restingPrice = order.price?.toString() ?? fillPrice.toString();
+    const restingPrice = order.price ?? fillPrice.toString();
 
     try {
       /**
@@ -1109,223 +1207,121 @@ export class OrdersService {
        * with a reason, never filled here: a fill on this platform's ledger for
        * an account whose money is at a venue is a fill that did not happen.
        */
-      if (ExternalExecutionService.isExternal(order.account)) {
+      if (ExternalExecutionService.isExternal(account)) {
         throw new DomainError(
           TradingErrorCode.INVALID_ORDER_TYPE,
           'This account now executes at a venue, which this resting order was never sent to; it was not filled here.',
-          { accountId: order.accountId },
+          { accountId: account.id },
         );
       }
-      const rate = await this.conversion.rate(spec.quoteCurrency, order.account.currency);
-      const margin = requiredMargin({
-        spec,
-        volume,
-        price: fillPrice,
-        accountLeverage: order.account.leverage,
-        accountCurrency: order.account.currency,
-        quoteToAccountRate: rate,
-      });
-      const notional = Money.of(
-        notionalValue(spec, volume, fillPrice),
-        spec.quoteCurrency,
-      ).convertTo(order.account.currency, rate);
-      const commission = commissionForLeg(
-        await this.fees.commissionSpec(spec, order.symbol.code, order.accountId),
-        volume,
-        order.account.currency,
-        rate,
+      const fill = await this.fillResting(
+        await this.priced({
+          facts,
+          spec,
+          side,
+          volume: toDecimal(order.volume),
+          entryPrice: fillPrice,
+          tick,
+          now: Date.now(),
+          symbolId: order.symbolId,
+          symbolCode,
+          stopLoss: order.stopLoss,
+          takeProfit: order.takeProfit,
+          trailingStopDistance: order.trailingStopDistance,
+          // The desk that placed it, not the desk of whoever is filling it —
+          // nobody is. `forResting` read that desk's ceiling with the rest.
+          placedByMasterAccountId: order.placedByMasterAccountId,
+          resting: { orderId: order.id, version: order.version, price: restingPrice },
+        }),
       );
+      if (fill === null) return 'lost';
 
-      const proposed = {
-        symbol: symbolCode,
-        spec,
-        side,
-        volume: volume.toString(),
-        price: fillPrice.toString(),
-        requiredMargin: margin,
-        notional,
-      };
-
-      let result;
-      try {
-        result = await this.prisma.$transaction(async (tx) => {
-          // The account's write lock first, before any insert that references it.
-          await this.ledger.lockAccount(tx, order.accountId);
-
-          /**
-           * Risk is evaluated here, under the lock, against the account as it
-           * stands. Nothing was reserved when the order was placed and the
-           * account may have spent its free margin since — and, because a resting
-           * order fills from the tick loop while the owner may be submitting a
-           * market order by hand, "since" can mean "in the last millisecond".
-           *
-           * Evaluating this above the transaction, as it was, let a fill and a
-           * manual order each see free margin the other was about to spend.
-           */
-          const valuation = await this.accountState.valuate(order.accountId, tx);
-          /**
-           * The desk that placed it, not the desk of whoever is filling it —
-           * nobody is. A resting order carries its provenance so the ceiling
-           * that governed its placement still governs its fill.
-           */
-          const context = await this.riskContext.build(
-            valuation,
-            Date.now(),
-            tx,
-            order.placedByMasterAccountId,
-          );
-          const decision = this.risk.evaluate(proposed, context);
-          if (!decision.allowed) throw new RiskRejection(decision.violations, valuation);
-
-          // Conditional on the claim still standing: the interrupted-fill sweep
-          // may have rejected the order while this pass was pricing it.
-          const filled = await tx.order.updateMany({
-            where: { id: order.id, status: OrderStatus.TRIGGERED },
-            data: {
-              status: transitionOrder(OrderStatus.TRIGGERED, OrderStatus.FILLED),
-              filledVolume: volume.toString(),
-              version: { increment: 1 },
-            },
-          });
-          if (filled.count === 0) throw new ClaimLost(order.id);
-          await tx.orderEvent.createMany({
-            data: [
+      this.metrics.ordersSubmitted.inc({ symbol: symbolCode, type: order.type, outcome: 'filled' });
+      await Promise.all([
+        this.announce(fill),
+        this.audit.record({
+          actorId: null,
+          actorType: 'SYSTEM',
+          action: 'ORDER_FILL',
+          resourceType: 'Order',
+          resourceId: order.id,
+          after: {
+            symbol: symbolCode,
+            restingPrice,
+            fillPrice: fillPrice.toString(),
+            positionId: fill.position.id,
+          },
+        }),
+      ]);
+      return 'filled';
+    } catch (error) {
+      // An order the market reached and that could not be filled is over: left
+      // resting it would be tried and refused on every tick from here on.
+      const refused = error instanceof RiskRejection;
+      if (!refused) {
+        this.logger.error({ err: error, orderId: order.id }, 'Triggered order failed to fill');
+      }
+      const rejected = await this.rejectTriggered(
+        order.id,
+        { restingAt: order.version },
+        account.id,
+        symbolCode,
+        refused
+          ? error.violations
+          : [
               {
-                tenantId: requireTenantId(),
-                orderId: order.id,
-                type: 'TRIGGERED',
-                fromStatus: OrderStatus.PENDING,
-                toStatus: OrderStatus.TRIGGERED,
-                payload: { restingPrice, bid: tick.bid, ask: tick.ask },
-              },
-              {
-                tenantId: requireTenantId(),
-                orderId: order.id,
-                type: 'FILLED',
-                fromStatus: OrderStatus.TRIGGERED,
-                toStatus: OrderStatus.FILLED,
-                payload: {
-                  restingPrice,
-                  price: fillPrice.toString(),
-                  // Positive means the fill was worse than the resting price.
-                  slippage: fillPrice.minus(toDecimal(restingPrice)).abs().toString(),
-                  bid: tick.bid,
-                  ask: tick.ask,
-                },
+                rule: 'fill',
+                code: error instanceof DomainError ? error.code : TradingErrorCode.INTERNAL_ERROR,
+                message: error instanceof Error ? error.message : 'Fill failed',
               },
             ],
-          });
-          await tx.execution.create({
-            data: {
-              tenantId: requireTenantId(),
-              orderId: order.id,
-              accountId: order.accountId,
-              side,
-              volume: volume.toString(),
-              price: fillPrice.toString(),
-              quoteBid: tick.bid,
-              quoteAsk: tick.ask,
-              quoteAt: new Date(tick.timestamp),
-            },
-          });
-
-          const position = await this.openPositionForOrder(tx, {
-            orderId: order.id,
-            accountId: order.accountId,
-            symbolId: order.symbolId,
-            symbolCode,
-            side,
-            volume: volume.toString(),
-            entryPrice: fillPrice.toString(),
-            stopLoss: order.stopLoss?.toString() ?? null,
-            takeProfit: order.takeProfit?.toString() ?? null,
-            trailingStopDistance: order.trailingStopDistance?.toString() ?? null,
-            exitPriceNow: normalizePrice(spec, exitPriceFor(side, tick)).toString(),
-            margin,
-            commission,
-          });
-          return position;
-        });
-      } catch (error) {
-        if (error instanceof ClaimLost) {
-          this.logger.warn({ orderId: order.id }, 'A fill lost its claim; nothing was opened');
-          return 'lost';
-        }
-        if (!(error instanceof RiskRejection)) throw error;
-
-        // After the rollback, never inside it. Both of these are writes, and a
-        // write in a transaction that rolled back is a write that never
-        // happened — the order would stay TRIGGERED and the rejection would
-        // leave no trace.
-        const rejected = await this.rejectTriggered(
-          order.id,
-          order.accountId,
-          symbolCode,
-          error.violations,
-          { restingPrice, bid: tick.bid, ask: tick.ask },
-        );
-        if (!rejected) return 'lost';
-        await this.recordRiskEvent(order.accountId, error.violations, error.valuation);
+        { restingPrice, bid: tick.bid, ask: tick.ask },
+      );
+      if (!rejected) return 'lost';
+      if (refused) {
+        await this.recordRiskEvent(account.id, error.violations, error.valuation);
         this.metrics.ordersSubmitted.inc({
           symbol: symbolCode,
           type: order.type,
           outcome: 'rejected',
         });
-        return 'rejected';
       }
-
-      this.metrics.ordersSubmitted.inc({ symbol: symbolCode, type: order.type, outcome: 'filled' });
-
-      await this.events.publish(DomainEvent.ORDER_FILLED, order.accountId, {
-        orderId: order.id,
-        positionId: result.id,
-        symbol: symbolCode,
-        side,
-        volume: volume.toString(),
-        price: fillPrice.toString(),
-      } satisfies OrderFilledPayload);
-      await this.events.publish(DomainEvent.POSITION_OPENED, order.accountId, {
-        positionId: result.id,
-        symbol: symbolCode,
-        side,
-        volume: volume.toString(),
-        entryPrice: fillPrice.toString(),
-        margin: margin.toString(),
-      });
-      await this.audit.record({
-        actorId: null,
-        actorType: 'SYSTEM',
-        action: 'ORDER_FILL',
-        resourceType: 'Order',
-        resourceId: order.id,
-        after: {
-          symbol: symbolCode,
-          restingPrice,
-          fillPrice: fillPrice.toString(),
-          positionId: result.id,
-        },
-      });
-
-      return 'filled';
-    } catch (error) {
-      // The order is claimed as TRIGGERED and must not be left there: a stuck
-      // order is invisible to the trader and to every later pass.
-      this.logger.error({ err: error, orderId: order.id }, 'Triggered order failed to fill');
-      const rejected = await this.rejectTriggered(
-        order.id,
-        order.accountId,
-        symbolCode,
-        [
-          {
-            rule: 'fill',
-            code: error instanceof DomainError ? error.code : TradingErrorCode.INTERNAL_ERROR,
-            message: error instanceof Error ? error.message : 'Fill failed',
-          },
-        ],
-        { restingPrice, bid: tick.bid, ask: tick.ask },
-      );
-      return rejected ? 'rejected' : 'lost';
+      return 'rejected';
     }
+  }
+
+  /**
+   * Evaluates a resting order at the moment the market reaches it, and fills it.
+   *
+   * Nothing was reserved when it was placed, and the account may have spent its
+   * margin since — in the last millisecond, if its owner is trading by hand.
+   *
+   * The two ways of being sure are a market order's, with one difference. A
+   * refusal ends this order, and nobody is there to send it again, so a "no"
+   * is never taken from the account as it was read a moment ago: it is asked
+   * again under the lock, against what is really there. `null` when the order
+   * itself was no longer resting.
+   */
+  private async fillResting(order: PricedOrder): Promise<PreparedFill | null> {
+    const { facts, input } = order;
+    const optimistic = prepareFill(input);
+    try {
+      this.evaluate(order, await this.valued(facts));
+      if (await this.write(this.prisma, order, optimistic, facts.account.version)) {
+        return optimistic;
+      }
+    } catch (error) {
+      if (!(error instanceof RiskRejection)) throw error;
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await this.ledger.lockAccount(tx, input.accountId);
+      this.evaluate(
+        order,
+        await this.accountState.valuateForTrade(input.accountId, input.tenantId, tx),
+      );
+      const locked = prepareFill(input);
+      return (await this.write(tx, order, locked, undefined)) ? locked : null;
+    });
   }
 
   /**
@@ -1444,6 +1440,7 @@ export class OrdersService {
     if (order === null) return false;
     const rejected = await this.rejectTriggered(
       orderId,
+      'already',
       order.accountId,
       order.symbol.code,
       [
@@ -1460,15 +1457,19 @@ export class OrdersService {
   }
 
   /**
-   * Move a claimed order to REJECTED, recording why — and recording the
-   * claim too, so the trail reads PENDING → TRIGGERED → REJECTED rather than
-   * jumping from a status it never showed arriving at.
+   * Move an order the market reached to REJECTED, recording why — and recording
+   * that it was reached, so the trail reads PENDING → TRIGGERED → REJECTED
+   * rather than jumping from a status it never showed arriving at.
    *
-   * Conditional on the claim still standing; `false` means the order was
-   * resolved by another pass and nothing was written or announced.
+   * `triggered` says how it stands: still resting, at the version the caller
+   * read it at, or `'already'` moved there by a fill that then died.
+   *
+   * Conditional on that; `false` means the order was resolved by something else
+   * and nothing was written or announced.
    */
   private async rejectTriggered(
     orderId: string,
+    triggered: { readonly restingAt: number } | 'already',
     accountId: string,
     symbolCode: string,
     violations: readonly { rule: string; code: string; message: string }[],
@@ -1477,6 +1478,16 @@ export class OrdersService {
     const first = violations[0];
     const reason = violations.map((v) => v.message).join('; ');
     const done = await this.prisma.$transaction(async (tx) => {
+      if (triggered !== 'already') {
+        const reached = await tx.order.updateMany({
+          where: { id: orderId, status: OrderStatus.PENDING, version: triggered.restingAt },
+          data: {
+            status: transitionOrder(OrderStatus.PENDING, OrderStatus.TRIGGERED),
+            version: { increment: 1 },
+          },
+        });
+        if (reached.count === 0) return false;
+      }
       const rejected = await tx.order.updateMany({
         where: { id: orderId, status: OrderStatus.TRIGGERED },
         data: {
@@ -1995,24 +2006,24 @@ export class OrdersService {
   }
 
   /**
-   * Runs a write that evaluates risk under the account lock.
+   * Runs work that evaluates risk, and answers a refusal properly.
    *
-   * The transaction body throws `RiskRejection` when the decision goes against
-   * it. This catches that *after* the rollback and does the three things a
-   * rejection owes: record the risk event, count it, and tell the caller why in
-   * an error a client can act on.
+   * The work throws `RiskRejection` when the decision goes against it — out of
+   * a transaction, if it had one open, which has rolled back by the time this
+   * sees it. Then the three things a rejection owes: record the risk event,
+   * count it, and tell the caller why in an error a client can act on.
    *
    * Every violation is reported, not just the first, so a trader fixes all of
    * them in one attempt rather than discovering them one order at a time.
    */
-  private async runGuarded<T>(
+  private async refusing<T>(
     accountId: string,
     symbolCode: string,
     orderType: string,
-    body: (tx: Prisma.TransactionClient) => Promise<T>,
+    work: () => Promise<T>,
   ): Promise<T> {
     try {
-      return await this.prisma.$transaction(body);
+      return await work();
     } catch (error) {
       if (!(error instanceof RiskRejection)) throw error;
 
@@ -2085,4 +2096,26 @@ export function proportionOf(part: string, whole: string): string {
   const w = toDecimal(whole);
   if (w.isZero()) return '0';
   return toDecimal(part).div(w).toString();
+}
+
+/** What a market order answers with: the fill, and the position it opened. */
+function marketResult(fill: PreparedFill): OrderResult {
+  const { input, position } = fill;
+  return {
+    orderId: fill.orderId,
+    positionId: position.id,
+    status: OrderStatus.FILLED,
+    symbol: input.symbolCode,
+    side: input.side,
+    volume: input.volume,
+    price: input.entryPrice,
+    executedAt: fill.at.toISOString(),
+    /**
+     * The position this fill opened, as `GET /positions` would give it — so
+     * a screen can show it the moment the order is answered rather than
+     * after a second request. Unvalued: its floating figures are null until
+     * the next account frame, never a guessed zero.
+     */
+    position: positionView(position, input.symbolCode),
+  };
 }

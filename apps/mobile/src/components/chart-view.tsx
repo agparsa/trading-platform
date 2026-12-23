@@ -16,13 +16,12 @@ import { useReducedMotion } from '../lib/use-reduced-motion';
 import { outcomeAt, rewardToRisk } from '../lib/level-outcome';
 import { groupDigits } from '../lib/format';
 import type { MessageKey } from '../lib/messages';
-import { levelsFor, type LevelSource } from '../lib/chart-levels';
+import { levelsFor } from '../lib/chart-levels';
 import { useAccounts } from '../lib/accounts';
 import { useLiveBook, useLiveCandles } from '../lib/live';
 import { liveBarFor } from '../lib/live-candle';
-import { applyPnl, type MarkedRow } from '../lib/live-book';
-
-type BookRow = LevelSource & MarkedRow;
+import { useOpenBook } from '../lib/open-book';
+import type { CloseAnswer, LevelsAnswer } from '../lib/confirmed-book';
 import { formatSigned, theme, themedStyles, withAlpha } from '../lib/theme';
 import { ChartFrame } from './chart-frame';
 import { Button, ErrorNote } from './ui';
@@ -77,14 +76,14 @@ export function ChartView({
 
   /**
    * The selected account's open positions, for their lines on this chart —
-   * the same list the Positions tab reads, refetched when a frame says it
-   * changed, with each row's P&L following the server's newest mark.
+   * the same book the Positions tab shows, each row's P&L following the
+   * server's newest mark. No lines is the honest picture of a book that could
+   * not be read; the Positions tab says why.
    */
   const { selected: account } = useAccounts();
   const live = useLiveBook();
-  const [book, setBook] = useState<readonly BookRow[] | null>(null);
-  /** Bumped after a level is saved, so the lines are the server's at once. */
-  const [refetch, setRefetch] = useState(0);
+  const book = useOpenBook();
+  const marked = book.positions;
   /** A line the trader dropped, waiting for their yes. */
   const [dropped, setDropped] = useState<DraggedLevel | null>(null);
   const [clearPreview, setClearPreview] = useState(0);
@@ -105,8 +104,12 @@ export function ChartView({
     try {
       // The same request the Trade tab sends, and the same key: a retry of
       // this press is the same close.
-      await api.post(`/positions/${id}/close`, {}, { idempotencyKey: `close:${id}` });
-      setRefetch((n) => n + 1);
+      const closed = await api.post<CloseAnswer>(
+        `/positions/${id}/close`,
+        {},
+        { idempotencyKey: `close:${id}` },
+      );
+      if (account !== null) book.closed(account.id, [closed]);
     } catch (caught) {
       setLevelError(refusalText(caught, 'positions.closeFailed', t));
     } finally {
@@ -127,10 +130,12 @@ export function ChartView({
     setLevelError(null);
     try {
       const patch = dragPatch(level);
-      await api.patch(`/positions/${level.positionId}`, patch, {
+      const moved = await api.patch<LevelsAnswer>(`/positions/${level.positionId}`, patch, {
         idempotencyKey: `levels:${level.positionId}:${JSON.stringify(patch)}`,
       });
-      setRefetch((n) => n + 1);
+      // The line is drawn where the server says it is now, before the dragged
+      // one is taken away: it does not jump back in between.
+      if (account !== null) book.moved(account.id, moved);
     } catch (caught) {
       // The confirmed line is where it always was; the reason is the server's.
       setLevelError(refusalText(caught, 'positions.levelsFailed', t));
@@ -140,28 +145,9 @@ export function ChartView({
       setClearPreview((n) => n + 1);
     }
   };
-  useEffect(() => {
-    if (account === null) {
-      setBook([]);
-      return;
-    }
-    let cancelled = false;
-    void api
-      .get<BookRow[]>('/positions', { query: { accountId: account.id } })
-      .then((rows) => {
-        if (!cancelled) setBook(rows);
-      })
-      // No lines is the honest picture of a book that could not be read; the
-      // Positions tab says why.
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [api, account, live.versions.positions, refetch]);
-  const marked = applyPnl(book, account === null ? undefined : live.pnl[account.id]);
   const levels = useMemo(
     () => levelsFor(marked ?? [], symbol, instrument?.pricePrecision, account?.currency),
-    [marked, symbol, instrument],
+    [marked, symbol, instrument, account],
   );
   /**
    * The row of timeframes is what this deployment serves, asked once. Until it

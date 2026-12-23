@@ -24,6 +24,7 @@ import {
   type AuthenticatedUser,
 } from '../common/decorators/current-user.decorator';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator';
+import { AfterAnswer } from '../common/after-answer/after-answer.service';
 import { IdempotencyService } from '../common/idempotency/idempotency.service';
 import { AccountAccessService } from '../accounts/account-access.service';
 import { AccountStateService } from './account-state.service';
@@ -40,32 +41,13 @@ import {
   OrderLogQueryDto,
   PlacePendingDto,
 } from './dto/trading.dto';
-import type { CloseAllResult, CloseResult, OrderPreview, OrderResult } from './trading.types';
-
-/**
- * Runs an operation under an idempotency key.
- *
- * A replayed key returns the stored result without touching the engine. A failed
- * attempt releases the key so the client can fix the request and retry.
- */
-async function idempotent<T>(
-  idempotency: IdempotencyService,
-  scope: string,
-  key: string,
-  body: unknown,
-  operation: () => Promise<T>,
-): Promise<T> {
-  const claim = await idempotency.claim<T>(scope, key, body);
-  if (claim.kind === 'replayed') return claim.result;
-  try {
-    const result = await operation();
-    await claim.complete(result);
-    return result;
-  } catch (error) {
-    await claim.abandon();
-    throw error;
-  }
-}
+import type {
+  Answered,
+  CloseAllResult,
+  CloseResult,
+  OrderPreview,
+  OrderResult,
+} from './trading.types';
 
 @ApiTags('trading')
 @ApiHeader({ name: IDEMPOTENCY_HEADER, required: true, description: 'Required on every mutation' })
@@ -78,7 +60,32 @@ export class TradingController {
     private readonly accountState: AccountStateService,
     private readonly idempotency: IdempotencyService,
     private readonly metrics: MetricsService,
+    private readonly afterAnswer: AfterAnswer,
   ) {}
+
+  /**
+   * Answers now, and lets the command's paperwork finish behind the answer.
+   *
+   * The change is committed by the time there is anything to return. What is
+   * left — the audit row, the other instances, the phone — changes nothing the
+   * trader is told, so it does not keep them waiting; `AfterAnswer` keeps count
+   * of it so a shutdown does.
+   */
+  private async answer<T>(command: Promise<Answered<T>>): Promise<T> {
+    const { result, after } = await command;
+    this.afterAnswer.track(after);
+    return result;
+  }
+
+  /** Runs an operation of several writes under the request's key. See `IdempotencyService.run`. */
+  private once<T>(
+    scope: string,
+    key: string,
+    body: unknown,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    return this.idempotency.run(this.idempotency.ticket(scope, key, body), operation);
+  }
 
   /**
    * Time an order submission and record how it ended.
@@ -140,16 +147,20 @@ export class TradingController {
   ): Promise<OrderResult> {
     this.recordClientSkew(clientSentAt);
     return this.timed(() =>
-      idempotent(this.idempotency, `orders:${user.id}`, key, body, () =>
-        this.orders.openPosition(user.id, {
-          accountId: body.accountId,
-          symbol: body.symbol,
-          side: body.side,
-          volume: body.volume,
-          stopLoss: body.stopLoss ?? null,
-          takeProfit: body.takeProfit ?? null,
-          trailingStopDistance: body.trailingStopDistance ?? null,
-        }),
+      this.answer(
+        this.orders.submitMarket(
+          user.id,
+          {
+            accountId: body.accountId,
+            symbol: body.symbol,
+            side: body.side,
+            volume: body.volume,
+            stopLoss: body.stopLoss ?? null,
+            takeProfit: body.takeProfit ?? null,
+            trailingStopDistance: body.trailingStopDistance ?? null,
+          },
+          this.idempotency.ticket(`orders:${user.id}`, key, body),
+        ),
       ),
     );
   }
@@ -193,7 +204,7 @@ export class TradingController {
     @Body() body: PlacePendingDto,
     @IdempotencyKey() key: string,
   ) {
-    return idempotent(this.idempotency, `pending:${user.id}`, key, body, () =>
+    return this.once(`pending:${user.id}`, key, body, () =>
       this.orders.placePending(user.id, {
         accountId: body.accountId,
         symbol: body.symbol,
@@ -228,7 +239,7 @@ export class TradingController {
     @Body() body: ModifyPendingDto,
     @IdempotencyKey() key: string,
   ) {
-    return idempotent(this.idempotency, `pending-modify:${user.id}`, key, { id, ...body }, () =>
+    return this.once(`pending-modify:${user.id}`, key, { id, ...body }, () =>
       this.orders.modifyPending(user.id, {
         orderId: id,
         ...(body.price === undefined ? {} : { price: body.price }),
@@ -249,7 +260,7 @@ export class TradingController {
     @Param('id', ParseUUIDPipe) id: string,
     @IdempotencyKey() key: string,
   ) {
-    return idempotent(this.idempotency, `pending-cancel:${user.id}`, key, { id }, () =>
+    return this.once(`pending-cancel:${user.id}`, key, { id }, () =>
       this.orders.cancelPending(user.id, id),
     );
   }
@@ -296,8 +307,13 @@ export class TradingController {
     @Body() body: ClosePositionDto,
     @IdempotencyKey() key: string,
   ): Promise<CloseResult> {
-    return idempotent(this.idempotency, `close:${user.id}`, key, { id, ...body }, () =>
-      this.positions.close(user.id, id, body.volume ?? null),
+    return this.answer(
+      this.positions.submitClose(
+        user.id,
+        id,
+        body.volume ?? null,
+        this.idempotency.ticket(`close:${user.id}`, key, { id, ...body }),
+      ),
     );
   }
 
@@ -325,7 +341,7 @@ export class TradingController {
     @Body() body: CloseAllDto,
     @IdempotencyKey() key: string,
   ): Promise<CloseAllResult> {
-    return idempotent(this.idempotency, `close-all:${user.id}`, key, body, () =>
+    return this.once(`close-all:${user.id}`, key, body, () =>
       this.positions.closeAll(user.id, body.accountId, undefined, body.positionIds),
     );
   }
@@ -340,15 +356,19 @@ export class TradingController {
     @Body() body: ModifyPositionDto,
     @IdempotencyKey() key: string,
   ) {
-    return idempotent(this.idempotency, `modify:${user.id}`, key, { id, ...body }, () =>
-      this.positions.modify(user.id, {
-        positionId: id,
-        ...(body.stopLoss === undefined ? {} : { stopLoss: body.stopLoss }),
-        ...(body.takeProfit === undefined ? {} : { takeProfit: body.takeProfit }),
-        ...(body.trailingStopDistance === undefined
-          ? {}
-          : { trailingStopDistance: body.trailingStopDistance }),
-      }),
+    return this.answer(
+      this.positions.submitModify(
+        user.id,
+        {
+          positionId: id,
+          ...(body.stopLoss === undefined ? {} : { stopLoss: body.stopLoss }),
+          ...(body.takeProfit === undefined ? {} : { takeProfit: body.takeProfit }),
+          ...(body.trailingStopDistance === undefined
+            ? {}
+            : { trailingStopDistance: body.trailingStopDistance }),
+        },
+        this.idempotency.ticket(`modify:${user.id}`, key, { id, ...body }),
+      ),
     );
   }
 
@@ -361,9 +381,7 @@ export class TradingController {
     @Param('id', ParseUUIDPipe) id: string,
     @IdempotencyKey() key: string,
   ) {
-    return idempotent(this.idempotency, `reverse:${user.id}`, key, { id }, () =>
-      this.positions.reverse(user.id, id),
-    );
+    return this.once(`reverse:${user.id}`, key, { id }, () => this.positions.reverse(user.id, id));
   }
 
   @RequirePermissions(Permission.POSITIONS_READ)

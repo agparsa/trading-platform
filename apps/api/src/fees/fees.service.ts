@@ -50,6 +50,18 @@ export interface FeeReport {
   readonly truncated: boolean;
 }
 
+/**
+ * The instrument's terms at the rate an account pays: its schedule's, when the
+ * schedule names one, and the instrument's own otherwise.
+ *
+ * The rate is the rule for this instrument, else the schedule's default — the
+ * order `commissionSpec` reads them in, and the order the trading path's
+ * single read (`trading-reads.ts`) coalesces them in.
+ */
+export function withCommission(spec: SymbolSpec, scheduleRate: string | null): SymbolSpec {
+  return scheduleRate === null ? spec : { ...spec, commissionPerLot: scheduleRate };
+}
+
 const MAX_REPORT_DAYS = 366;
 const MAX_POSITIONS_GROUPED = 50_000;
 
@@ -95,7 +107,7 @@ export class FeesService {
     const schedule = account?.feeSchedule;
     if (schedule === null || schedule === undefined) return spec;
     const rate = schedule.rules[0]?.commissionPerLot ?? schedule.defaultCommissionPerLot;
-    return rate === null ? spec : { ...spec, commissionPerLot: rate.toString() };
+    return withCommission(spec, rate?.toString() ?? null);
   }
 
   async list(): Promise<FeeScheduleView[]> {

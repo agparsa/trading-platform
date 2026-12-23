@@ -196,9 +196,17 @@ done the same.
 
 **The rule now: any transaction that will post to the ledger takes the account's
 write lock first, before any insert that references the account.**
-`LedgerService.lockAccount` exists for exactly that, and is the first statement of
-`openPosition`, `fillPending` and `close`. A second transaction then blocks at the
-top holding nothing, so there is no cycle to detect.
+`LedgerService.lockAccount` exists for exactly that. A second transaction then
+blocks at the top holding nothing, so there is no cycle to detect.
+
+A fill and a close are now one statement each (`opening-fill.ts`, `close-fill.ts`)
+and keep the same rule inside it: the account's row is taken first, then the
+position's or the resting order's, and foreign keys are checked at the end, when
+the statement already holds the stronger lock. That order — account, then position
+— is also the one the nightly swap charge uses. The step-by-step transaction, with
+`lockAccount` as its first statement, is what an order falls back to when the
+account changed under it; see
+[execution-latency.md](./execution-latency.md#one-read-one-statement).
 
 The effect, measured on the same burst:
 

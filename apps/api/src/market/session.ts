@@ -151,20 +151,39 @@ function instantIn(timeZone: string, atMs: number, minutes: number): number {
 }
 
 /**
+ * One formatter per zone, kept.
+ *
+ * Building one loads the zone's rules and costs more than everything else a
+ * session check does; asking a built one is cheap. Every order and every tick
+ * asks, and building it each time was the largest single thing this platform's
+ * own code spent on an order. The zones are the ones instruments are configured
+ * with, so there are only ever a handful.
+ */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatterFor(timeZone: string): Intl.DateTimeFormat {
+  let formatter = formatters.get(timeZone);
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    formatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
+/**
  * Weekday and minute-of-day for an instant, in a named timezone.
  *
  * `Intl.DateTimeFormat` is used rather than manual offset arithmetic because it
  * is the only thing in the platform that knows about daylight saving.
  */
 export function zonedDayAndMinute(atMs: number, timeZone: string): { day: number; minute: number } {
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-  const parts = formatter.formatToParts(new Date(atMs));
+  const parts = formatterFor(timeZone).formatToParts(new Date(atMs));
   const weekday = parts.find((part) => part.type === 'weekday')?.value ?? 'Sun';
   const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? '0');
   const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? '0');

@@ -46,6 +46,7 @@ import { ReportsModule } from './reports/reports.module';
 import { MarketModule } from './market/market.module';
 import { TradingModule } from './trading/trading.module';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
+import { AfterAnswerModule } from './common/after-answer/after-answer.module';
 import { EventsModule } from './realtime/events.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { PlatformMetricsModule } from './metrics/platform-metrics.module';
@@ -110,6 +111,7 @@ import { TenantMiddleware } from './tenancy/tenant.middleware';
     AuditModule,
     EmailModule,
     IdempotencyModule,
+    AfterAnswerModule,
     EventsModule,
     HealthModule,
     MetricsModule,

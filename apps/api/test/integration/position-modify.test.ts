@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import {
   createAccount,
   createTestClient,
@@ -81,22 +81,53 @@ suite('Position modification in one statement (integration)', () => {
     expect(position.takeProfit?.toString()).toBe('4650');
   });
 
-  it('refuses a change prepared against a version somebody else has moved, and records nothing', async () => {
-    const { userId, positionId } = await open();
-    // Another writer moves the position between this request's read and its write.
-    const service = stack.positions as unknown as {
-      load: (...args: unknown[]) => Promise<unknown>;
-    };
-    const real = service.load.bind(stack.positions);
-    const spy = vi.spyOn(service, 'load').mockImplementation(async (...args: unknown[]) => {
-      const loaded = await real(...args);
-      await prisma.position.update({
-        where: { id: positionId },
-        data: { version: { increment: 1 } },
-      });
-      return loaded;
+  /**
+   * Another writer moves the position between this request's read and its
+   * write — `times` times, once per attempt.
+   */
+  const movedMeanwhile = (positionId: string, times: number, data: Prisma.PositionUpdateInput) => {
+    const real = stack.reads.forPosition.bind(stack.reads);
+    let left = times;
+    return vi.spyOn(stack.reads, 'forPosition').mockImplementation(async (input) => {
+      const read = await real(input);
+      if (left > 0) {
+        left -= 1;
+        await prisma.position.update({
+          where: { id: positionId },
+          data: { ...data, version: { increment: 1 } },
+        });
+      }
+      return read;
     });
+  };
 
+  it('applies the change to the position as it has become when something moved it first', async () => {
+    const { userId, positionId } = await open();
+    // A trailing stop does this on every tick that improves it. The target it
+    // did not ask about is the other writer's, and stays as they left it.
+    const spy = movedMeanwhile(positionId, 1, { takeProfit: '4700' });
+    const changed = await stack.positions.modify(userId, { positionId, stopLoss: '4550' });
+    spy.mockRestore();
+
+    expect(changed).toMatchObject({ stopLoss: '4550', takeProfit: '4700' });
+    const position = await prisma.position.findUniqueOrThrow({ where: { id: positionId } });
+    expect(position.stopLoss?.toString()).toBe('4550');
+    expect(position.takeProfit?.toString()).toBe('4700');
+    const events = await prisma.positionEvent.findMany({ where: { positionId, type: 'MODIFIED' } });
+    expect(events.map((event) => event.payload)).toEqual([
+      {
+        stopLoss: '4550',
+        takeProfit: '4700',
+        trailingStopDistance: null,
+        previousStopLoss: '4500',
+        previousTakeProfit: '4700',
+      },
+    ]);
+  });
+
+  it('refuses a change to a position that never stops moving, and records nothing', async () => {
+    const { userId, positionId } = await open();
+    const spy = movedMeanwhile(positionId, 100, {});
     await expect(
       stack.positions.modify(userId, { positionId, stopLoss: '4550' }),
     ).rejects.toMatchObject({ code: 'CONCURRENT_MODIFICATION' });

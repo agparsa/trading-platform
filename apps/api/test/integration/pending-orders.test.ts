@@ -50,7 +50,7 @@ suite('Resting orders (integration)', () => {
     await stack.publishQuote('XAUUSD', BID, ASK);
   });
 
-  const openAccount = () => createAccount(prisma, { balance: '100000' });
+  const openAccount = (balance = '100000') => createAccount(prisma, { balance });
 
   /** Publish a price and let the engine act on it, as the live feed would. */
   const moveTo = async (bid: string, ask: string) => {
@@ -749,35 +749,105 @@ suite('Resting orders (integration)', () => {
       expect(after.status).toBe('TRIGGERED');
     });
 
-    it('makes a fill that was still running lose, and open nothing', async () => {
+    /** Something reaches the order after this fill has read it and before it writes. */
+    const whilePricing = (interfere: () => Promise<unknown>) => {
+      const rate = stack.conversion.rate.bind(stack.conversion);
+      return vi.spyOn(stack.conversion, 'rate').mockImplementationOnce(async (...args) => {
+        await interfere();
+        return rate(...args);
+      });
+    };
+    const reached = { symbol: 'XAUUSD', bid: '4549.86', ask: '4550.00', volume: '1' };
+
+    it('loses to a cancel that lands while it is being priced, and opens nothing', async () => {
       const { userId, accountId } = await openAccount();
       const order = await placeBuyLimit(userId, accountId, '4550.00');
       await stack.publishQuote('XAUUSD', '4549.86', '4550.00');
 
-      // The sweep reaches the order after the fill has claimed it and before
-      // the fill writes: exactly the window the conditional write closes.
-      const rate = stack.conversion.rate.bind(stack.conversion);
-      const spy = vi.spyOn(stack.conversion, 'rate').mockImplementationOnce(async (...args) => {
-        expect(await stack.orders.rejectInterruptedFill(order.orderId)).toBe(true);
-        return rate(...args);
-      });
+      const spy = whilePricing(() => stack.orders.cancelPending(userId, order.orderId));
       try {
-        const outcome = await stack.orders.fillPending(order.orderId, {
-          symbol: 'XAUUSD',
-          bid: '4549.86',
-          ask: '4550.00',
-          timestamp: Date.now(),
-          volume: '1',
-        });
-        expect(outcome).toBe('lost');
+        expect(
+          await stack.orders.fillPending(order.orderId, { ...reached, timestamp: Date.now() }),
+        ).toBe('lost');
       } finally {
         spy.mockRestore();
       }
 
       const after = await prisma.order.findUniqueOrThrow({ where: { id: order.orderId } });
-      expect(after.status).toBe('REJECTED');
+      expect(after.status).toBe('CANCELLED');
+      expect(after.positionId).toBeNull();
       expect(await prisma.position.count({ where: { accountId } })).toBe(0);
       expect(await prisma.execution.count({ where: { orderId: order.orderId } })).toBe(0);
+      // Nothing half-applied: the account was not charged for a fill it lost.
+      expect(await prisma.balanceLedger.count({ where: { accountId, type: 'COMMISSION' } })).toBe(
+        0,
+      );
+    });
+
+    it('is judged again, under the lock, when the margin went while it was being priced', async () => {
+      // Room for one lot. A market order takes it as the limit is reached.
+      const { userId, accountId } = await openAccount('5000');
+      const order = await placeBuyLimit(userId, accountId, '4550.00');
+      await stack.publishQuote('XAUUSD', '4549.86', '4550.00');
+      const spy = whilePricing(() =>
+        stack.orders.openPosition(userId, {
+          accountId,
+          symbol: 'XAUUSD',
+          side: 'BUY',
+          volume: '1.00',
+        }),
+      );
+      try {
+        expect(
+          await stack.orders.fillPending(order.orderId, { ...reached, timestamp: Date.now() }),
+        ).toBe('rejected');
+      } finally {
+        spy.mockRestore();
+      }
+      const after = await prisma.order.findUniqueOrThrow({ where: { id: order.orderId } });
+      expect(after).toMatchObject({ status: 'REJECTED', rejectionCode: 'INSUFFICIENT_MARGIN' });
+      expect(await prisma.position.count({ where: { accountId } })).toBe(1);
+      expect(await prisma.riskEvent.count({ where: { accountId } })).toBe(1);
+    });
+
+    it('is filled when the margin it was short of came back while it was being judged', async () => {
+      // Enough for one lot at a time, and for one more after the first is sold
+      // at a loss of 3,386.
+      const { userId, accountId } = await openAccount('8500');
+      const order = await placeBuyLimit(userId, accountId, '4550.00');
+      const held = await stack.orders.openPosition(userId, {
+        accountId,
+        symbol: 'XAUUSD',
+        side: 'BUY',
+        volume: '1.00',
+      });
+      await stack.publishQuote('XAUUSD', '4549.86', '4550.00');
+      // Read while the margin is taken; by the time it is judged, it is free.
+      // A refusal ends a resting order, so it is not taken from the old reading.
+      const spy = whilePricing(() => stack.positions.close(userId, held.positionId!, null));
+      try {
+        expect(
+          await stack.orders.fillPending(order.orderId, { ...reached, timestamp: Date.now() }),
+        ).toBe('filled');
+      } finally {
+        spy.mockRestore();
+      }
+      const after = await prisma.order.findUniqueOrThrow({ where: { id: order.orderId } });
+      expect(after.status).toBe('FILLED');
+      expect(after.positionId).not.toBeNull();
+    });
+
+    it('tells webhook subscribers about the fill, as a market order does', async () => {
+      const { userId, accountId } = await openAccount();
+      const order = await placeBuyLimit(userId, accountId, '4550.00');
+      await stack.publishQuote('XAUUSD', '4549.86', '4550.00');
+      await stack.orders.fillPending(order.orderId, { ...reached, timestamp: Date.now() });
+      const outbox = await prisma.outboxEvent.findMany({
+        where: { accountId, eventType: { in: ['order.filled', 'position.opened'] } },
+        orderBy: { occurredAt: 'asc' },
+      });
+      expect(outbox.map((row) => row.eventType)).toEqual(['order.filled', 'position.opened']);
+      expect(outbox[0]?.payload).toMatchObject({ orderId: order.orderId, price: '4550' });
     });
   });
 

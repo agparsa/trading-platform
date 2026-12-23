@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { AccountRiskLimits, RiskContext } from '@tp/risk-core';
 import { PrismaService } from '../prisma/prisma.service';
-import { RiskLimitsService } from './risk-limits.service';
+import { RiskLimitsService, tighten, type LimitLayers, type LimitRow } from './risk-limits.service';
 import type { AccountValuation } from './account-state.service';
 import { requireTenantId } from '@tp/tenancy';
 
@@ -58,47 +58,26 @@ export class RiskContextBuilder {
     const settings = await client.accountSettings.findUnique({
       where: { accountId },
     });
-    const limits: AccountRiskLimits = {
-      ...(settings?.maxPositionVolume == null
-        ? {}
-        : { maxPositionVolume: settings.maxPositionVolume.toString() }),
-      ...(settings?.maxOpenPositions == null
-        ? {}
-        : { maxOpenPositions: settings.maxOpenPositions }),
-      ...(settings?.maxGrossNotional == null
-        ? {}
-        : { maxGrossNotional: settings.maxGrossNotional.toString() }),
-      ...(settings?.maxSymbolNetVolume == null
-        ? {}
-        : { maxSymbolNetVolume: settings.maxSymbolNetVolume.toString() }),
-      ...(settings?.marginCallLevelPercent == null
-        ? {}
-        : { marginCallLevelPercent: settings.marginCallLevelPercent.toString() }),
-      ...(settings?.stopOutLevelPercent == null
-        ? {}
-        : { stopOutLevelPercent: settings.stopOutLevelPercent.toString() }),
-    };
+    const limits = accountLimits(settings);
 
-    /**
-     * The account's configured limits, tightened by every layer above it. The
-     * stop-out and margin-call levels pass straight through: they are not caps
-     * and "stricter" runs the other way for them, so folding them into a
-     * minimum would make every account's stop-out the loosest on the platform.
-     */
     const effective = await this.riskLimits.effective(
       { tenantId: requireTenantId(), accountLimits: limits, masterAccountId },
       client,
     );
+    return withLevels(effective.limits, limits);
+  }
 
-    return {
-      ...effective.limits,
-      ...(limits.marginCallLevelPercent === undefined
-        ? {}
-        : { marginCallLevelPercent: limits.marginCallLevelPercent }),
-      ...(limits.stopOutLevelPercent === undefined
-        ? {}
-        : { stopOutLevelPercent: limits.stopOutLevelPercent }),
-    };
+  /**
+   * The same limits, from rows the caller has already read: the account's
+   * settings and each layer above it. One definition of what binds an account,
+   * whichever way the rows arrived.
+   */
+  limitsFrom(
+    settings: AccountLimitSettings | null,
+    above: Omit<LimitLayers, 'account'>,
+  ): RiskContext['limits'] {
+    const limits = accountLimits(settings);
+    return withLevels(tighten({ ...above, account: limits }).limits, limits);
   }
 
   /** The context the risk engine evaluates: this valuation, under these limits. */
@@ -120,4 +99,55 @@ export class RiskContextBuilder {
       now: nowMs,
     };
   }
+}
+
+/** An account's own limits as stored: the four caps, and the levels it is stopped out at. */
+export interface AccountLimitSettings extends LimitRow {
+  readonly marginCallLevelPercent: { toString(): string };
+  readonly stopOutLevelPercent: { toString(): string };
+}
+
+/**
+ * The account's settings as limits. A field nobody set is absent, which the
+ * rules read as "not enforced"; no default is invented here.
+ */
+function accountLimits(settings: AccountLimitSettings | null): AccountRiskLimits {
+  return {
+    ...(settings?.maxPositionVolume == null
+      ? {}
+      : { maxPositionVolume: settings.maxPositionVolume.toString() }),
+    ...(settings?.maxOpenPositions == null ? {} : { maxOpenPositions: settings.maxOpenPositions }),
+    ...(settings?.maxGrossNotional == null
+      ? {}
+      : { maxGrossNotional: settings.maxGrossNotional.toString() }),
+    ...(settings?.maxSymbolNetVolume == null
+      ? {}
+      : { maxSymbolNetVolume: settings.maxSymbolNetVolume.toString() }),
+    ...(settings?.marginCallLevelPercent == null
+      ? {}
+      : { marginCallLevelPercent: settings.marginCallLevelPercent.toString() }),
+    ...(settings?.stopOutLevelPercent == null
+      ? {}
+      : { stopOutLevelPercent: settings.stopOutLevelPercent.toString() }),
+  };
+}
+
+/**
+ * The effective caps with the account's own intervention levels.
+ *
+ * The stop-out and margin-call levels pass straight through the hierarchy:
+ * they are not caps and "stricter" runs the other way for them, so folding
+ * them into a minimum would make every account's stop-out the loosest on the
+ * platform.
+ */
+function withLevels(effective: AccountRiskLimits, account: AccountRiskLimits): AccountRiskLimits {
+  return {
+    ...effective,
+    ...(account.marginCallLevelPercent === undefined
+      ? {}
+      : { marginCallLevelPercent: account.marginCallLevelPercent }),
+    ...(account.stopOutLevelPercent === undefined
+      ? {}
+      : { stopOutLevelPercent: account.stopOutLevelPercent }),
+  };
 }

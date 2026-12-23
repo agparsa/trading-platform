@@ -359,7 +359,7 @@ async function setUp(prisma: PrismaClient, answers: Answers): Promise<World> {
   // --- Trading: an open position, a closed trade, a resting order.
   const [MAIN, OTHER, places] = await openPair(traderToken);
   const quote = await freshQuote(traderToken, MAIN);
-  await freshQuote(traderToken, OTHER);
+  const otherQuote = await freshQuote(traderToken, OTHER);
   const order = { accountId, symbol: MAIN, side: 'BUY', volume: '0.10' };
   answers.record('POST /orders/preview', await as.trader('POST', '/orders/preview', order));
   const ack = answers.record('POST /orders', await as.trader('POST', '/orders', order)) as {
@@ -379,7 +379,17 @@ async function setUp(prisma: PrismaClient, answers: Answers): Promise<World> {
   }>;
   const gbp = open.find((position) => position.symbol === OTHER);
   if (gbp === undefined) throw new Error(`setup: the ${OTHER} position did not open`);
-  await as.trader('POST', `/positions/${gbp.id}/close`, {});
+  answers.record(
+    'PATCH /positions/*',
+    await as.trader('PATCH', `/positions/${gbp.id}`, {
+      // Short, so its stop is above the market. Both of a pair are quoted alike.
+      stopLoss: (Number(otherQuote.bid) * 1.1).toFixed(places),
+    }),
+  );
+  answers.record(
+    'POST /positions/*/close',
+    await as.trader('POST', `/positions/${gbp.id}/close`, {}),
+  );
   answers.record(
     'POST /orders/pending',
     await as.trader('POST', '/orders/pending', {

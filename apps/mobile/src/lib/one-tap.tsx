@@ -4,6 +4,7 @@ import { useAccounts } from './accounts';
 import { useFeatures, useMobileTrading } from './features';
 import { useT } from './i18n';
 import { refusalText } from './messages';
+import { useOpenBook, type OpenPosition } from './open-book';
 import { secureStore } from './secure-store';
 import { useSession } from './session';
 import { openedKey } from './trade-sound';
@@ -62,6 +63,8 @@ interface OrderAck {
   side: OrderSide;
   volume: string;
   price: string;
+  /** The position a market fill opened, as `GET /positions` serves it. */
+  position?: OpenPosition;
 }
 
 const OneTapContext = createContext<OneTapValue | null>(null);
@@ -70,6 +73,7 @@ export function OneTapProvider({ children }: { children: React.ReactNode }): Rea
   const t = useT();
   const { api, tradeSound } = useSession();
   const { selected } = useAccounts();
+  const { opened } = useOpenBook();
   const features = useFeatures();
   const mobileTrading = useMobileTrading();
   const allowed = features?.['quick_trading'] !== false && mobileTrading.mayOpen;
@@ -138,6 +142,7 @@ export function OneTapProvider({ children }: { children: React.ReactNode }): Rea
           // One key per press: a retry of this request is the same order.
           { idempotencyKey: `one-tap:${selected.id}:${symbol}:${side}:${Date.now()}` },
         );
+        opened(selected.id, ack.position);
         if (typeof ack.positionId === 'string') {
           tradeSound(openedKey(ack.positionId), NotificationCategory.TRADE_OPENED);
         }
@@ -164,7 +169,7 @@ export function OneTapProvider({ children }: { children: React.ReactNode }): Rea
         setBusy(null);
       }
     },
-    [api, selected, busy, lots, t, tradeSound],
+    [api, selected, busy, lots, t, tradeSound, opened],
   );
 
   const send = useCallback(

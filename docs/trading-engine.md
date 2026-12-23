@@ -11,20 +11,25 @@ lets the platform act on a price move without a trader present.
 ```
  request
    │
-   ├─ 1. Idempotency claim        unique (scope, key) — a retry never reaches step 3
+   ├─ 1. Read, one statement      the account and all it is judged by; a key already
+   │                              answered is answered again here
    ├─ 2. Validate                 symbol known, volume on the lot grid, SL/TP on the right side
    ├─ 3. Quote                    latest tick; STALE_QUOTE if older than maxAgeMs
    ├─ 4. Price                    BUY → ask, SELL → bid
    ├─ 5. Margin                   requiredMargin at the executable price
    ├─ 6. Risk                     every rule evaluated; all violations returned at once
-   ├─ 7. TRANSACTION
-   │      order → order_events → execution → position → ledger → account
-   ├─ 8. Store idempotent response
+   ├─ 7. Write, one statement     order, events, execution, position, ledger, account,
+   │                              outbox and the stored answer — if the account is
+   │                              still the one that was judged
+   ├─ 8. Answer
    └─ 9. Publish                  order.filled, position.created, account.updated
 ```
 
-Steps 1–6 can reject. Step 7 is atomic. Step 9 is best-effort: a dropped
-WebSocket frame costs a client a re-snapshot, never a financial inconsistency.
+Steps 1–6 can reject. Step 7 is atomic; when the account changed in between it
+writes nothing, and the order is judged again under the account's lock
+([execution-latency.md](./execution-latency.md#why-no-check-is-weaker)). Step 9 is
+best-effort: a dropped WebSocket frame costs a client a re-snapshot, never a
+financial inconsistency.
 
 ## Tick handling path
 
@@ -40,8 +45,8 @@ For each tick, per affected position:
  publish         → pnl.updated, account.updated
 ```
 
-A triggered stop takes the same close path as a manual close, including the
-`OPEN → CLOSING` guard, so the two cannot both close the same position.
+A triggered stop takes the same close path as a manual close, and a close settles
+a position only as it was read, so the two cannot both close the same one.
 
 ## The trigger engine
 
@@ -71,7 +76,7 @@ acting on a superseded one fires stops against a market that has already moved.
 
 **The bus awaits its handlers.** Ticks are ordered events; running them
 concurrently would let two passes evaluate the same position against different
-prices and both decide to close it. The `OPEN → CLOSING` guard would catch that,
+prices and both decide to close it. The close's own condition would catch that,
 but relying on a race guard for ordinary operation is not a design.
 
 **Trailing updates are version-guarded.** If the trader moves the stop between
@@ -98,8 +103,9 @@ the quote cache instead.
 that instance. It exists so extra API replicas do not each run the engine, and
 the service logs a warning at startup when it is off.
 
-Running two engines would not corrupt anything — the `OPEN → CLOSING` guard
-serialises them — but it would double the database load for no benefit.
+Running two engines would not corrupt anything — a close settles a position only
+if it is still open as it was read — but it would double the database load for no
+benefit.
 
 ## What must never happen
 
@@ -107,8 +113,8 @@ Taken from the specification's own list, with how each is prevented:
 
 | Must never                                  | Prevented by                                                           |
 | ------------------------------------------- | ---------------------------------------------------------------------- |
-| A retry creating two trades                 | `idempotency_keys` unique constraint, before any engine work           |
-| A position closing twice                    | `OPEN → CLOSING` transition guard plus row version                     |
+| A retry creating two trades                 | `idempotency_keys` unique constraint, in the statement that trades     |
+| A position closing twice                    | The close settles the row only as it was read (`close-fill.ts`)        |
 | Financial state living only in the frontend | Every value on screen originates from a persisted server value         |
 | Floating-point money                        | `Decimal` in memory, `NUMERIC` in the database, CI guard on the schema |
 | Polling standing in for realtime            | ESLint bans `setInterval`; WebSocket carries state                     |

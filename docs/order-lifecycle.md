@@ -113,8 +113,9 @@ from → to chain within the rows of one transaction and keeps `seq` order for
 any group that is not exactly one chain. Both readers of the trail, the
 trader's `GET /orders/:id/events` and the blotter, go through it.
 
-A move and its row commit together. A claim that commits on its own is the
-exception, and each one is named below with what recovers it.
+A move and its row commit together, and nothing moves an order in one write and
+finishes in a later one. The two leftovers of a version that did are named below
+with what recovers them.
 
 ## Idempotency
 
@@ -129,8 +130,17 @@ from cache.
 
 ### The claim commits with the money
 
-A claim has four states, and the third exists because of a crash the failure
-injection harness produced on demand:
+**A market order, a close and a change of levels have no claim at all.** Each is
+one statement, and that statement also writes the key's finished record, answer
+included (`recorded` in `common/idempotency`). Either the fill and its answer are
+both durable or neither is. A second request with the same key either reads the
+record before it starts, or loses the race for the unique index inside its own
+statement — which undoes its fill with it — and answers with the first one's
+result.
+
+Everything else runs under a claim: `IN_PROGRESS` before the work, the result
+after it. A claim has four states, and the third exists because of a crash the
+failure injection harness produced on demand:
 
 | State         | Meaning                                                                             | A retry with the same key…                                                                                  |
 | ------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -142,8 +152,10 @@ injection harness produced on demand:
 `PrismaService.$transaction` does the marking: whenever a request runs under a
 claim, the interactive transaction is wrapped so that, after the body's work and
 before the commit, the claim's row is set to `COMMITTED` — in the same
-transaction. Either the fill and the mark are both durable or neither is. No
-service has to know; every `this.prisma.$transaction` gets it.
+transaction. Either the effect and the mark are both durable or neither is. No
+service has to know; every `this.prisma.$transaction` gets it. A close made under
+somebody else's claim (a close-all, a reversal) marks it in its own statement
+(`markedCommitted`).
 
 Before this, the recording happened _after_ the transaction, and a process
 killed in between left a fill with a claim that still said `IN_PROGRESS`. Every
@@ -224,11 +236,11 @@ while the fill happens at the price available now. For a stop that pair is
 right: touched, it is a market order. For a limit it once was not: a buy limit
 at 4,550 touched for an instant inside a burst, with the ask back at 4,570.14 by
 the time the pass ran, filled at 4,570.14, and a test said that was intended.
-`fillPending` now checks a limit against the price now before claiming it; one
-whose price is not available on this tick is left resting, unclaimed, and fills
-on the first tick that honours it. Filling it at 4,550 instead would be a price
-nobody can deal at now. The claim is conditional on the version that check
-read, so a modify landing in between cannot leave it answering for an old price.
+`fillPending` now checks a limit against the price now before filling it; one
+whose price is not available on this tick is left resting and fills on the first
+tick that honours it. Filling it at 4,550 instead would be a price nobody can
+deal at now. The fill is conditional on the version that check read, so a modify
+landing in between cannot leave it answering for an old price.
 
 Both prices and their difference go into the `FILLED` event, so a trader
 disputing a fill can see exactly what happened rather than being told a number.
@@ -259,20 +271,27 @@ lapsed at midnight cannot open a position on the first tick after it.
 
 ### Racing
 
-A resting order is _claimed_ before it is priced: one conditional update from
-`PENDING` to `TRIGGERED`. Two ticks arriving close together would otherwise both
-see a resting order and both open a position from it. A claim that changes no
-rows means another pass won, and this one stops.
+Two ticks arriving close together both see a resting order, and one order must
+open one position. The fill is **one statement** (`trading/opening-fill.ts`) that
+asks for the order as the pass read it — `PENDING`, at that version — locks it,
+and writes everything else from it: the position, the execution, the ledger line,
+the events. Whoever's statement finds the order has the fill. A cancel, a modify
+or another pass that got there first leaves this one with nothing written, and it
+answers `lost`. The trail still reads `PENDING → TRIGGERED → FILLED`, because that
+is what happened to the order.
 
-That claim commits on its own, so that pricing holds no lock — and a process
-that dies after it and before the fill leaves the order `TRIGGERED`, where no
-pass reads it, the pending list does not show it and a cancel refuses it. The
-trigger engine's leader looks once a minute for claims older than two minutes
-(`INTERRUPTED_FILL_AFTER_MS`) and rejects them, which tells the trader. Nothing
-was opened: the fill moves the order to `FILLED` in the transaction that opens
-the position. Rejected, not re-armed — the price that reached it has gone. The
-fill's own write is conditional on the claim still standing, so a fill that
-was slow rather than dead loses to the sweep and opens nothing.
+A refusal ends a resting order, and nobody is there to send it again, so a "no"
+is never taken from the account as it was read a moment before: the order is
+judged a second time under the account's lock, against what is really there, and
+rejected only if the answer is still no.
+
+Until December 2026 the order was _claimed_ first — `PENDING → TRIGGERED` in a
+write of its own — and filled in a later one, and a process that died between the
+two left it `TRIGGERED`, where no pass reads it, the pending list does not show it
+and a cancel refuses it. The trigger engine's leader still looks once a minute for
+such orders older than two minutes (`INTERRUPTED_FILL_AFTER_MS`) and rejects them,
+which tells the trader: a deploy can catch the old version mid-fill. Rejected, not
+re-armed — the price that reached it has gone.
 
 A cancel's claim (`PENDING → CANCEL_REQUESTED`) and a modify's (`PENDING →
 MODIFY_REQUESTED`) commit in the same transaction as the move that finishes
@@ -281,8 +300,8 @@ in the requested state for good.
 
 A cancel racing a fill loses rather than undoing a position that already exists.
 
-Both are verified by removing the guard: without the status condition on the
-claim, two concurrent passes open two positions from one order.
+Both are verified by removing the guard: without the condition on the order,
+two concurrent passes open two positions from it.
 
 ## Stop-limit orders
 

@@ -1,5 +1,6 @@
 import { AccountPicker } from '../../components/account-picker';
 import { useAccounts } from '../../lib/accounts';
+import { useOpenBook, type OpenPosition } from '../../lib/open-book';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { entrySideOf } from '@tp/financial-core';
 import { priceFromPoints, quickLots } from '../../lib/level-points';
@@ -104,6 +105,7 @@ export default function OrderTicket(): React.ReactElement {
   // The account this ticket sends to — the one the app is on, not whichever
   // the server listed first. See lib/accounts.tsx.
   const { selected: account, error: accountError } = useAccounts();
+  const { opened } = useOpenBook();
   const [side, setSide] = useState<OrderSide>(askedSide === 'SELL' ? 'SELL' : 'BUY');
   const [volume, setVolume] = useState('0.10');
   const [moreOpen, setMoreOpen] = useState(false);
@@ -334,12 +336,14 @@ export default function OrderTicket(): React.ReactElement {
         router.replace('/(tabs)/trade');
         return;
       }
-      await api.post('/orders', request, {
+      const filled = await api.post<{ position?: OpenPosition }>('/orders', request, {
         // One key per attempt, so a retry after a timeout cannot open a second
         // position — the server recognises the repeat and returns the first
         // result.
         idempotencyKey: `order:${account?.id}:${symbol}:${side}:${volume}:${Date.now()}`,
       });
+      // The position is in the server's answer: on the Trade tab as it opens.
+      opened(request.accountId, filled.position);
       router.replace('/(tabs)/trade');
     } catch (caught) {
       setError(refusalText(caught, 'ticket.placeFailed', t));

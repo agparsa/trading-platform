@@ -156,10 +156,11 @@ will not raise it again.
 
 ### A position will not close
 
-Check its status. `CLOSING` means a close is in flight and holding the claim; it
-is released when that attempt finishes or fails. A position left in `CLOSING`
-by a process that died mid-close is reopened by the trigger engine's leader
-after two minutes (`CLOSE_ABANDONED` in its trail); no trade happened.
+Check its status, and its trail for `CLOSE_FAILED`, which carries the reason a
+close was tried and did not happen. `CLOSING` should not be seen at rest: a close
+is one statement. One left there by a version before December 2026 is reopened by
+the trigger engine's leader after two minutes (`CLOSE_ABANDONED` in its trail); no
+trade happened.
 
 `SUSPENDED` accounts cannot trade at all, which is often the real answer.
 

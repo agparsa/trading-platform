@@ -97,6 +97,13 @@ export interface PublishOptions {
   readonly eventId?: string;
 }
 
+/** One thing that happened, as its publisher describes it. */
+export interface Occurrence extends PublishOptions {
+  readonly event: DomainEvent;
+  readonly accountId: string;
+  readonly data: Record<string, unknown>;
+}
+
 /**
  * This process, for the life of the process.
  *
@@ -141,11 +148,36 @@ export class EventsService {
     data: Record<string, unknown>,
     options: PublishOptions = {},
   ): Promise<void> {
+    await this.publishAll([{ event, accountId, data, ...options }]);
+  }
+
+  /**
+   * Everything one change gave rise to, in the order it happened.
+   *
+   * A fill is two occurrences — the order filled, the position opened — and
+   * published one after the other the second waited for whatever the first's
+   * handlers were waiting for: a queue, then Redis. The frame a trader is
+   * watching for is the second. So every handler is *started* for every
+   * occurrence, in order, before any of them is waited on; the gateway's
+   * writes to its sockets are synchronous, and are therefore done by the time
+   * this method first yields.
+   */
+  async publishAll(occurrences: readonly Occurrence[]): Promise<void> {
+    const envelopes = occurrences.map((occurrence) => this.envelope(occurrence));
+    const work: Promise<void>[] = [];
+    for (const envelope of envelopes) work.push(...this.deliver(envelope, 'Local'));
+    // One connection, so they arrive in the order they are sent here.
+    for (const envelope of envelopes) work.push(this.broadcast(envelope));
+    await Promise.all(work);
+  }
+
+  private envelope(occurrence: Occurrence): DomainEventEnvelope {
+    const { event, accountId, data } = occurrence;
     const aggregate = aggregateOf(event, accountId, data);
     const request = currentRequestScope();
-    const envelope: DomainEventEnvelope = {
+    return {
       event,
-      eventId: options.eventId ?? randomUUID(),
+      eventId: occurrence.eventId ?? randomUUID(),
       origin: INSTANCE_ID,
       accountId,
       // Captured here, where a request scope still exists. By the time a
@@ -158,21 +190,32 @@ export class EventsService {
       aggregateId: aggregate.id,
       actorId: request?.actorId ?? null,
       correlationId: request?.requestId ?? null,
-      causationId: options.causationId ?? null,
+      causationId: occurrence.causationId ?? null,
     };
+  }
 
-    for (const handler of this.handlers) {
+  /** Starts every handler, in registration order. One that fails is logged and stops nothing. */
+  private deliver(envelope: DomainEventEnvelope, from: 'Local' | 'Remote'): Promise<void>[] {
+    return [...this.handlers].map(async (handler) => {
       try {
         await handler(envelope);
       } catch (error) {
-        this.logger.error({ err: error, event }, 'Local domain event handler failed');
+        this.logger.error(
+          { err: error, event: envelope.event },
+          `${from} domain event handler failed`,
+        );
       }
-    }
+    });
+  }
 
+  private async broadcast(envelope: DomainEventEnvelope): Promise<void> {
     try {
       await this.redis.publisher.publish(DOMAIN_EVENT_CHANNEL, JSON.stringify(envelope));
     } catch (error) {
-      this.logger.error({ err: error, event }, 'Failed to publish a domain event to Redis');
+      this.logger.error(
+        { err: error, event: envelope.event },
+        'Failed to publish a domain event to Redis',
+      );
     }
   }
 
@@ -188,14 +231,7 @@ export class EventsService {
    */
   async deliverRemote(envelope: DomainEventEnvelope): Promise<boolean> {
     if (envelope.origin === INSTANCE_ID) return false;
-
-    for (const handler of this.handlers) {
-      try {
-        await handler(envelope);
-      } catch (error) {
-        this.logger.error({ err: error }, 'Remote domain event handler failed');
-      }
-    }
+    await Promise.all(this.deliver(envelope, 'Remote'));
     return true;
   }
 }
