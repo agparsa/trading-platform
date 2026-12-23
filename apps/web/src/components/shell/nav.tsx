@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@tp/ui';
+import type { Feature } from '@tp/shared-types';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/use-locale';
 
@@ -11,6 +12,8 @@ export interface NavItem {
   readonly label: string;
   /** The label's message, when the row is translated. Without one the label is shown as written. */
   readonly key?: MessageKey;
+  /** Shown only where the firm has this on; see `useOffered`. */
+  readonly feature?: Feature;
 }
 
 /**

@@ -2,6 +2,38 @@
 
 Who a person is, proved once, so that money can be paid out to them.
 
+## Off unless a firm asks for it
+
+Since 23 December, by the owner's decision, nobody is asked for documents. The
+whole of this page sits behind the firm's own switch, `identity_verification`
+(see [feature-flags.md](feature-flags.md)), and the switch is off by default.
+
+| While it is off                | What happens                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------ |
+| `/kyc/*` and `/admin/kyc/*`    | answer `FEATURE_DISABLED`, a trader's and staff's alike                        |
+| Withdrawals                    | do not ask for a verified identity, whatever `WITHDRAWAL_REQUIRE_KYC` says     |
+| The withdrawal desk            | says "not asked" beside each request, not "NOT verified"                       |
+| The web                        | has no Verification section, checklist step or account row, and no review desk |
+| The phone app                  | has none either way: it no longer takes documents or asks for the camera       |
+| `VERIFICATIONS_WAITING` alerts | read nought, because a queue nobody can open is not waiting for anybody        |
+| What was already received      | stays sealed and is opened by nobody (below)                                   |
+
+Documents somebody decided on are still purged on their date (see Retention).
+Those **still waiting for a reviewer have no such date**, because it is counted
+from the decision, and with the desk closed there will be none. A firm that
+switches this off for good should decide them first, or ask for them to be
+purged; nothing here does it on its own.
+
+**What this gives up, said plainly.** With it off, the only thing between a
+request and a payment is the person who approves it: nothing on the platform
+says who the money is going to. Many places require a firm that holds other
+people's money to know that. Whether this firm is one of them is a question for
+its lawyer, not for this switch.
+
+The firm's owner switches it on under **Admin → Features** (`BROKER_OWNER` or
+the platform's `PLATFORM_SUPER_ADMIN`; an `ADMIN` can see the switch and not
+throw it). Everything below is then as it was: nothing was deleted.
+
 ## Kept apart from trading
 
 A withdrawal may require this to be `VERIFIED`. Opening a position never asks.
@@ -172,11 +204,9 @@ Nginx's `client_max_body_size` is raised for `/api/v1/kyc/documents` only; the
 
 ## Mobile
 
-The profile screen shows the verification status and, when something is
-missing, says to add it on the web. It does not take documents: photographing
-a passport needs the camera and file-picker modules, which this build does not
-carry, and a button that opened nothing would be worse than the sentence. When
-they are added, the endpoint is the same one.
+The app takes no part in this. It did, from 29 October to 23 December, with the
+camera and a photo picker; both went with the section, so the app asks for
+neither. A firm that switches verification on sends its traders to the web.
 
 ## Configuration
 

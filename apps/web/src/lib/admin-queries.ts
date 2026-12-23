@@ -1125,7 +1125,8 @@ export interface AdminWithdrawalRow {
   createdAt: string;
   approvedAt: string | null;
   decidedAt: string | null;
-  identityVerified: boolean;
+  /** `null` where the firm does not verify identities. */
+  identityVerified: boolean | null;
 }
 
 export function useAdminWithdrawals(status: string) {

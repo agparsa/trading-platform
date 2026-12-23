@@ -1,10 +1,11 @@
-import { Controller, Get, Headers, Param, Post, Put, Req } from '@nestjs/common';
+import { Controller, Get, Headers, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ACCEPTED_CONTENT_TYPES, KycDocumentKind, MAX_DOCUMENT_BYTES } from '@tp/kyc-core';
-import { DomainError, Permission, TradingErrorCode } from '@tp/shared-types';
+import { DomainError, Feature, Permission, TradingErrorCode } from '@tp/shared-types';
 import { CurrentUser, type AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator';
+import { FeatureGuard } from '../common/guards/feature.guard';
 import type { RequestWithContext } from '../common/request-context';
 import { KycService, type DocumentView, type KycView } from './kyc.service';
 import { documentKindSchema } from './dto/kyc.dto';
@@ -24,6 +25,7 @@ import { documentKindSchema } from './dto/kyc.dto';
  * What the file actually is comes from its bytes, in the service.
  */
 @ApiTags('kyc')
+@UseGuards(FeatureGuard(Feature.IDENTITY_VERIFICATION))
 @Controller('kyc')
 export class KycController {
   constructor(private readonly kyc: KycService) {}

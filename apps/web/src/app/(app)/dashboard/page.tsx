@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { Feature } from '@tp/shared-types';
 import { cn } from '@tp/ui';
 import { SymbolMark } from '@/components/instrument-icon';
 import { AppShell } from '@/components/shell/app-shell';
@@ -24,6 +25,7 @@ import {
 } from '@/lib/queries';
 import { ACCOUNT_STATUS_WORDS, ACCOUNT_TYPE_WORDS } from '@/lib/server-words';
 import { useT } from '@/lib/use-locale';
+import { useSwitchedOn } from '@/lib/use-switched-on';
 import { EmptyArtwork } from '@/components/empty-art';
 
 /** How often the dashboard re-reads the account's state; it has no socket. */
@@ -258,45 +260,55 @@ function Box({
   );
 }
 
+interface ChecklistItem {
+  readonly label: MessageKey;
+  /** `undefined` while it is not known. */
+  readonly done: boolean | undefined;
+  readonly href: string;
+  readonly note: string;
+}
+
 function Checklist({ emailVerified }: { emailVerified: boolean | undefined }) {
   const t = useT();
-  const kyc = useKyc();
+  const verifies = useSwitchedOn(Feature.IDENTITY_VERIFICATION).on;
+  const kyc = useKyc(verifies);
   const twoFactor = useTwoFactorStatus();
-  const items: Array<{ label: MessageKey; done: boolean | undefined; href: string; note: string }> =
-    [
-      {
-        label: 'dash.check.email',
-        done: emailVerified,
-        href: '/settings',
-        note: emailVerified === false ? t('dash.check.emailPending') : '',
-      },
-      {
-        label: 'dash.check.kyc',
-        done: kyc.isError ? undefined : kyc.data?.verified,
-        href: '/verification',
-        note:
-          kyc.data === undefined
-            ? ''
-            : wordsFor(
-                {
-                  NOT_STARTED: 'kyc.status.NOT_STARTED',
-                  PENDING: 'kyc.status.PENDING',
-                  UNDER_REVIEW: 'kyc.status.UNDER_REVIEW',
-                  VERIFIED: 'kyc.status.VERIFIED',
-                  REJECTED: 'kyc.status.REJECTED',
-                  EXPIRED: 'kyc.status.EXPIRED',
-                },
-                kyc.data.status,
-                t,
-              ),
-      },
-      {
-        label: 'dash.check.twoFactor',
-        done: twoFactor.isError ? undefined : twoFactor.data?.enabled,
-        href: '/security',
-        note: '',
-      },
-    ];
+  const identity: ChecklistItem = {
+    label: 'dash.check.kyc',
+    done: kyc.isError ? undefined : kyc.data?.verified,
+    href: '/verification',
+    note:
+      kyc.data === undefined
+        ? ''
+        : wordsFor(
+            {
+              NOT_STARTED: 'kyc.status.NOT_STARTED',
+              PENDING: 'kyc.status.PENDING',
+              UNDER_REVIEW: 'kyc.status.UNDER_REVIEW',
+              VERIFIED: 'kyc.status.VERIFIED',
+              REJECTED: 'kyc.status.REJECTED',
+              EXPIRED: 'kyc.status.EXPIRED',
+            },
+            kyc.data.status,
+            t,
+          ),
+  };
+  const items: readonly ChecklistItem[] = [
+    {
+      label: 'dash.check.email',
+      done: emailVerified,
+      href: '/settings',
+      note: emailVerified === false ? t('dash.check.emailPending') : '',
+    },
+    // Only where the firm asks for documents: a step nobody can take is not a step.
+    ...(verifies ? [identity] : []),
+    {
+      label: 'dash.check.twoFactor',
+      done: twoFactor.isError ? undefined : twoFactor.data?.enabled,
+      href: '/security',
+      note: '',
+    },
+  ];
   const done = items.filter((item) => item.done === true).length;
   return (
     <Box title={t('dash.check.title', { done, total: items.length })} testId="dashboard-checklist">

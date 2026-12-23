@@ -103,10 +103,18 @@ export function WithdrawalsPanel() {
                 <td
                   className={cn(
                     'px-3 py-1.5',
-                    row.identityVerified ? 'text-terminal-long' : 'text-terminal-short',
+                    row.identityVerified === null
+                      ? 'text-terminal-muted'
+                      : row.identityVerified
+                        ? 'text-terminal-long'
+                        : 'text-terminal-short',
                   )}
                 >
-                  {row.identityVerified ? 'verified' : 'NOT verified'}
+                  {row.identityVerified === null
+                    ? 'not asked'
+                    : row.identityVerified
+                      ? 'verified'
+                      : 'NOT verified'}
                 </td>
                 <td className={cn('px-3 py-1.5', STATUS_TONE[row.status] ?? 'text-terminal-text')}>
                   {row.status}
@@ -165,7 +173,7 @@ function WorkRow({ row, onDone }: { row: AdminWithdrawalRow | undefined; onDone:
           <p className="text-label text-terminal-muted">
             {row.approvedAt === null ? '' : `Approved ${utcTime(row.approvedAt)}. `}
             {row.providerReference === null ? '' : `Reference ${row.providerReference}. `}
-            {!row.identityVerified ? 'This person is not currently verified.' : ''}
+            {row.identityVerified === false ? 'This person is not currently verified.' : ''}
           </p>
         </div>
 

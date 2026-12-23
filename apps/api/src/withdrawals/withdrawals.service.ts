@@ -11,7 +11,7 @@ import {
   type Refusal,
   type WithdrawalPolicy,
 } from '@tp/withdrawals-core';
-import { DomainError, TradingErrorCode } from '@tp/shared-types';
+import { DomainError, Feature, TradingErrorCode } from '@tp/shared-types';
 import { destinationSealContext } from '@tp/crypto-core';
 import { requireTenantId } from '@tp/tenancy';
 import type { Env } from '../config/env.schema';
@@ -19,6 +19,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/audit/audit.service';
 import { SecretBoxService } from '../common/crypto/crypto.module';
 import { WalletService } from '../wallet/wallet.service';
+import { FeaturesService } from '../features/features.service';
 import { KycService } from '../kyc/kyc.service';
 
 export interface WithdrawalView {
@@ -92,15 +93,25 @@ export class WithdrawalsService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(SecretBoxService) private readonly secrets: SecretBoxService,
     @Inject(ConfigService) private readonly config: ConfigService<Env, true>,
+    @Inject(FeaturesService) private readonly features: FeaturesService,
   ) {}
 
-  policy(): WithdrawalPolicy {
+  /**
+   * What a withdrawal has to satisfy, for the firm in scope.
+   *
+   * Identity is asked for only where the firm verifies identities at all. The
+   * setting alone would close every withdrawal behind a document nobody can
+   * send, since the pages that take one are gone with the feature.
+   */
+  async policy(): Promise<WithdrawalPolicy> {
     return {
       minimum: this.config.get('WITHDRAWAL_MIN_AMOUNT', { infer: true }),
       maximum: this.config.get('WITHDRAWAL_MAX_AMOUNT', { infer: true }),
       dailyLimit: this.config.get('WITHDRAWAL_DAILY_LIMIT', { infer: true }) ?? null,
       cooldownHours: this.config.get('WITHDRAWAL_COOLDOWN_HOURS', { infer: true }),
-      requireVerifiedIdentity: this.config.get('WITHDRAWAL_REQUIRE_KYC', { infer: true }),
+      requireVerifiedIdentity:
+        this.config.get('WITHDRAWAL_REQUIRE_KYC', { infer: true }) &&
+        (await this.features.isEnabled(Feature.IDENTITY_VERIFICATION)),
     };
   }
 
@@ -128,7 +139,7 @@ export class WithdrawalsService {
 
   /** What this person may withdraw right now, for the page to say up front. */
   async terms(userId: string, currency: string): Promise<WithdrawalTerms> {
-    const policy = this.policy();
+    const policy = await this.policy();
     const now = new Date();
     const [history, verified] = await Promise.all([
       this.history(userId, currency, now),
@@ -211,7 +222,7 @@ export class WithdrawalsService {
     }
 
     const now = new Date();
-    const policy = this.policy();
+    const policy = await this.policy();
     const [history, verified] = await Promise.all([
       this.history(input.userId, wallet.currency, now),
       this.kyc.isVerified(input.userId),

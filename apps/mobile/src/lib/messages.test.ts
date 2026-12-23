@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  AccountStatus,
-  CloseReason,
-  KycDocumentKind,
-  KycStatus,
-  NotificationCategory,
-  OrderType,
-} from '@prisma/client';
+import { AccountStatus, CloseReason, NotificationCategory, OrderType } from '@prisma/client';
 import { MESSAGES, deviceLocale, refusalText, translate, english } from './messages';
 
 describe('the app’s words', () => {
@@ -64,8 +57,6 @@ describe('the app’s words', () => {
     const missing = (prefix: string, values: Record<string, string>) =>
       Object.values(values).filter((value) => !(`${prefix}.${value}` in MESSAGES.en));
     expect(missing('reason', CloseReason)).toEqual([]);
-    expect(missing('kyc.status', KycStatus)).toEqual([]);
-    expect(missing('kyc.kind', KycDocumentKind)).toEqual([]);
     expect(missing('category', NotificationCategory)).toEqual([]);
     expect(missing('orders.kind', OrderType)).toEqual([]);
     expect(missing('account.status', AccountStatus)).toEqual([]);

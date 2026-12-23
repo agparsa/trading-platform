@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { DomainError, KEYABLE_PERMISSIONS } from '@tp/shared-types';
+import { DomainError, Feature, KEYABLE_PERMISSIONS } from '@tp/shared-types';
 import { cn } from '@tp/ui';
 import { Button, Field, inputClass, wordInputClass } from '@/components/primitives';
 import { utcTime } from '@/lib/format';
@@ -15,6 +15,7 @@ import {
 } from '@/lib/queries';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/use-locale';
+import { useSwitchedOn } from '@/lib/use-switched-on';
 
 const STATUS_TONE: Record<ApiKeyRow['status'], string> = {
   ACTIVE: 'text-terminal-long',
@@ -56,11 +57,17 @@ export function ApiKeysPanel() {
   const [password, setPassword] = useState('');
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [copied, setCopied] = useState(false);
+  const verifies = useSwitchedOn(Feature.IDENTITY_VERIFICATION).on;
 
   const offered = useMemo(() => {
     const held = new Set(permissions.data?.permissions ?? []);
-    return KEYABLE_PERMISSIONS.filter((permission) => held.has(permission));
-  }, [permissions.data]);
+    return KEYABLE_PERMISSIONS.filter(
+      (permission) =>
+        held.has(permission) &&
+        // Reading a verification nobody is asked for is not a capability to offer.
+        (verifies || !permission.startsWith('kyc.')),
+    );
+  }, [permissions.data, verifies]);
 
   const rows = keys.data?.keys ?? [];
   const live = rows.filter((row) => row.status === 'ACTIVE');

@@ -9,6 +9,7 @@ import { NavIcon } from '@/components/shell/nav-icons';
 import { MenuButton, Sidebar, type SidebarGroup } from '@/components/shell/sidebar';
 import { Panel } from '@/components/primitives';
 import { roleLabel } from '@/lib/role-label';
+import { Feature } from '@tp/shared-types';
 
 /**
  * Every admin section, grouped by what an operator is doing: looking after
@@ -22,7 +23,12 @@ const GROUPS: readonly SidebarGroup[] = [
     items: [
       { href: '/admin/people', label: 'People', icon: 'people' },
       { href: '/admin/accounts', label: 'Accounts', icon: 'account' },
-      { href: '/admin/kyc', label: 'Verification', icon: 'verification' },
+      {
+        href: '/admin/kyc',
+        label: 'Verification',
+        icon: 'verification',
+        feature: Feature.IDENTITY_VERIFICATION,
+      },
     ],
   },
   {

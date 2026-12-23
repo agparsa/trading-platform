@@ -8,13 +8,15 @@ import {
   Post,
   Query,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { Permission } from '@tp/shared-types';
+import { Feature, Permission } from '@tp/shared-types';
 import { CurrentUser, type AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator';
+import { FeatureGuard } from '../common/guards/feature.guard';
 import { AdminKycService, type QueueRow, type RecordDetail } from './admin-kyc.service';
 import { DecideKycDto, RevokeKycDto } from './dto/kyc.dto';
 
@@ -27,6 +29,7 @@ import { DecideKycDto, RevokeKycDto } from './dto/kyc.dto';
  * of the others.
  */
 @ApiTags('admin')
+@UseGuards(FeatureGuard(Feature.IDENTITY_VERIFICATION))
 @Controller('admin/kyc')
 export class AdminKycController {
   constructor(private readonly kyc: AdminKycService) {}

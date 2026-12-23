@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { AdminAlertMetric, Feature } from '@tp/shared-types';
 import { cn } from '@tp/ui';
 import { Button, Field, inputClass, wordInputClass } from '@/components/primitives';
 import {
@@ -14,6 +15,7 @@ import {
   type AlertRuleRow,
 } from '@/lib/admin-queries';
 import { relativeTime } from '@/lib/format';
+import { useSwitchedOn } from '@/lib/use-switched-on';
 import { ErrorLine, Head, Loading, Table } from './shared';
 
 /**
@@ -303,7 +305,15 @@ const QUIET = [
 function RuleEditor({ rule, onDone }: { rule: AlertRuleRow | null; onDone: () => void }) {
   const metrics = useAlertMetrics();
   const save = useSaveAlertRule();
-  const options = metrics.data?.metrics ?? [];
+  const verifies = useSwitchedOn(Feature.IDENTITY_VERIFICATION).on;
+  // Where nobody is asked for documents that count is always nought, so it is
+  // not one to begin watching. A rule that already does still names it.
+  const options = (metrics.data?.metrics ?? []).filter(
+    (row) =>
+      verifies ||
+      row.metric !== AdminAlertMetric.VERIFICATIONS_WAITING ||
+      row.metric === rule?.metric,
+  );
   const [draft, setDraft] = useState<AlertRuleInput>({
     name: rule?.name ?? '',
     metric: rule?.metric ?? 'WITHDRAWALS_WAITING',

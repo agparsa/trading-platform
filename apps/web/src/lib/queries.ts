@@ -1084,12 +1084,13 @@ export interface KycView {
   documents: KycDocumentRow[];
 }
 
-export function useKyc() {
+/** `asked` is whether this firm verifies identities: the route does not answer where it does not. */
+export function useKyc(asked = true) {
   const { api, accessToken } = useSession();
   return useQuery({
     queryKey: queryKeys.kyc,
     queryFn: () => api.get<KycView>('/kyc'),
-    enabled: accessToken !== null,
+    enabled: asked && accessToken !== null,
   });
 }
 

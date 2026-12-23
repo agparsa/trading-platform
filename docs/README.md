@@ -35,7 +35,7 @@ Kept as history; several things they call missing now exist.
 - [wallet.md](./wallet.md) — money held for a person in no trading account, and the invariant between the two ledgers
 - [payments.md](./payments.md) — money coming in: the provider port, the state machine, a real bank transfer, no invented adapter
 - [withdrawals.md](./withdrawals.md) — money going out: held at request, reviewed, re-checked at approval, never shown as spendable twice
-- [kyc.md](./kyc.md) — proving who a person is, once, so money can be paid to them; sealed documents and their retention
+- [kyc.md](./kyc.md) — proving who a person is, once, so money can be paid to them, for a firm that switches it on; sealed documents and their retention
 
 **Trading**
 

@@ -5,13 +5,14 @@ import { toDecimal } from '@tp/financial-core';
 import { WithdrawalStatus } from '@tp/withdrawals-core';
 import { KycDocumentKind } from '@tp/kyc-core';
 import { SecretBox, generateEncryptionKey, parseEncryptionKeys } from '@tp/crypto-core';
-import { DomainError, TradingErrorCode } from '@tp/shared-types';
+import { DomainError, Feature, TradingErrorCode } from '@tp/shared-types';
 import {
   WithdrawalsService,
   destinationSealContext,
 } from '../../src/withdrawals/withdrawals.service';
 import { AdminWithdrawalsService } from '../../src/withdrawals/admin-withdrawals.service';
 import { WalletService } from '../../src/wallet/wallet.service';
+import { FeaturesService } from '../../src/features/features.service';
 import { KycService } from '../../src/kyc/kyc.service';
 import { AdminKycService } from '../../src/kyc/admin-kyc.service';
 import { AuditService } from '../../src/common/audit/audit.service';
@@ -20,6 +21,7 @@ import type { SecretBoxService } from '../../src/common/crypto/crypto.module';
 import type { NotificationsService } from '../../src/notifications/notifications.service';
 import {
   createAccount,
+  DEFAULT_TENANT_ID,
   createTestClient,
   hasTestDatabase,
   resetDatabase,
@@ -68,6 +70,26 @@ suite('withdrawals', () => {
       ...over,
     } as never) as unknown as ConfigService<never, true>;
 
+  const featuresNow = () => {
+    const prismaService = prisma as unknown as PrismaService;
+    return new FeaturesService(prismaService, new AuditService(prismaService));
+  };
+  /** Identity verification for this firm, on or off, as an administrator throws it. */
+  const verifyIdentities = async (enabled: boolean) => {
+    await prisma.tenantFeature.upsert({
+      where: { tenantId_key: { tenantId: DEFAULT_TENANT_ID, key: Feature.IDENTITY_VERIFICATION } },
+      create: {
+        tenantId: DEFAULT_TENANT_ID,
+        key: Feature.IDENTITY_VERIFICATION,
+        enabled,
+        authority: 'FIRM',
+        note: 'test',
+        updatedByUserId: financeId,
+      },
+      update: { enabled },
+    });
+  };
+
   const build = (over: Record<string, unknown> = {}) => {
     const prismaService = prisma as unknown as PrismaService;
     const audit = new AuditService(prismaService);
@@ -83,6 +105,7 @@ suite('withdrawals', () => {
       secrets as SecretBoxService,
       configure(over),
     );
+    const features = new FeaturesService(prismaService, audit);
     const service = new WithdrawalsService(
       prismaService,
       wallets,
@@ -90,6 +113,7 @@ suite('withdrawals', () => {
       audit,
       secrets as SecretBoxService,
       configure(over),
+      features,
     );
     const adminService = new AdminWithdrawalsService(
       prismaService,
@@ -98,6 +122,7 @@ suite('withdrawals', () => {
       audit,
       secrets as SecretBoxService,
       notifications,
+      features,
     );
     return { service, adminService, kycService };
   };
@@ -155,6 +180,8 @@ suite('withdrawals', () => {
       actorId: financeId,
     });
 
+    // Off unless a firm asks for it; most of what is below is about the gate.
+    await verifyIdentities(true);
     ({ service: withdrawals, adminService: admin, kycService: kyc } = build());
     adminKyc = new AdminKycService(
       prismaService,
@@ -222,6 +249,53 @@ suite('withdrawals', () => {
         idempotencyKey: 'lax',
       });
       expect(view.status).toBe(WithdrawalStatus.REQUESTED);
+    });
+
+    it('does not ask where the firm does not verify identities, whatever the setting says', async () => {
+      await verifyIdentities(false);
+      const { service, adminService } = build({ WITHDRAWAL_REQUIRE_KYC: true });
+      expect(await service.terms(userId, 'USD')).toMatchObject({ identityRequired: false });
+
+      const view = await service.request({
+        userId,
+        walletId,
+        amount: '100',
+        destination: 'GB00 TEST 1234 5678',
+        idempotencyKey: 'no-identity',
+      });
+      // Not paid, and not approved: a person still has to do that.
+      expect(view.status).toBe(WithdrawalStatus.REQUESTED);
+      // "Not asked" is not "failed": the desk is not told somebody is unverified.
+      const [row] = await adminService.queue({});
+      expect(row).toMatchObject({ id: view.id, identityVerified: null });
+      await expect(
+        adminService.decide({
+          id: view.id,
+          outcome: 'APPROVED',
+          reason: 'Checked.',
+          actorId: financeId,
+        }),
+      ).resolves.toMatchObject({ status: WithdrawalStatus.APPROVED });
+    });
+
+    it('asks again the moment the firm does, of a request made while it did not', async () => {
+      await verifyIdentities(false);
+      const view = await build().service.request({
+        userId,
+        walletId,
+        amount: '100',
+        destination: 'GB00 TEST 1234 5678',
+        idempotencyKey: 'then-asked',
+      });
+      await verifyIdentities(true);
+      await expect(
+        build().adminService.decide({
+          id: view.id,
+          outcome: 'APPROVED',
+          reason: 'Checked.',
+          actorId: financeId,
+        }),
+      ).rejects.toMatchObject({ code: TradingErrorCode.VALIDATION_FAILED });
     });
 
     it('re-checks at approval, so a revocation in between is not approved through', async () => {
@@ -609,6 +683,7 @@ suite('withdrawals', () => {
         new AuditService(prisma as unknown as PrismaService),
         secrets as SecretBoxService,
         { raise: () => Promise.resolve() } as unknown as NotificationsService,
+        featuresNow(),
       );
       await expect(
         contested.decide({
@@ -665,6 +740,7 @@ suite('withdrawals', () => {
         new AuditService(prisma as unknown as PrismaService),
         secrets as SecretBoxService,
         configure(),
+        featuresNow(),
       );
 
       await expect(

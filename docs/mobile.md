@@ -1168,24 +1168,10 @@ gets written by hand twice and then quietly diverges.
 
 ## What the profile screen shows, and what it does not
 
-Identity verification: the status of the trader's KYC record, the reason when
-it was refused, when it expires, and what is still missing. This section used
-to say the screen showed no verification because there was no KYC anywhere in
-the platform. That stopped being true when the record, the review queue and the
-decisions were built (see [kyc.md](kyc.md)); the screen was changed and this
-page was not.
-
-It takes documents too, since 29 October (`components/kyc-card.tsx`). While
-the record is accepting them, each kind has "Take photo" and "Choose photo"
-(`expo-image-picker`; the camera permission is asked for only when the trader
-taps it), and the photo goes to the endpoint the web uses,
-`PUT /kyc/documents/:kind`, as its own bytes. Then "Submit for review", which
-is enabled only when the server's own list of what is missing is empty. After
-every step the card is redrawn from `GET /kyc`, so "Sent" means the server holds
-a current copy. A file the server would refuse — an iPhone HEIC, anything over
-the 10 MB limit — is refused on the phone first, with the reason, using the
-same constants from `@tp/kyc-core` that the server enforces. This has not yet
-been tried on a phone.
+Identity verification is not here. It was, from the day the record existed until
+23 December, and took documents with the camera; it went when the owner decided
+that nobody is asked for them (see [kyc.md](kyc.md)), and the camera permission
+and the photo picker went with it. A firm that switches it on uses the web.
 
 Two-factor _enrolment_ is also absent, for a different reason: it displays a
 shared secret once and never again, and a screen that can show a secret is a

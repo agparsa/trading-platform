@@ -6,8 +6,6 @@ import { useDockSpace } from '../../components/dock';
 import { Icon } from '../../components/icons';
 import { Person } from '../../components/person';
 import { Stage } from '../../components/stage';
-import { KycCard } from '../../components/kyc-card';
-import type { KycView } from '../../lib/kyc-upload';
 import { theme, themedStyles } from '../../lib/theme';
 import { refusalText } from '../../lib/messages';
 import { useT } from '../../lib/i18n';
@@ -69,18 +67,6 @@ interface DeviceSummary {
  * they did not recognise and tapping the button would have believed they had
  * shut it out. Revoking a device now ends the sessions that device holds, so
  * the card is titled for access and the button says what it does.
- *
- * ## Verification
- *
- * §17 of the specification wants verification states on this screen. Until
- * phase 6 there was no KYC anywhere in the platform and this screen said so
- * rather than invent a status. There is one now — a record, a review queue, a
- * decision with a name against it — and the status shown here is that record's.
- *
- * Documents are taken here too (`components/kyc-card.tsx`): a photo of each,
- * from the camera or the library, sent to the same `PUT /kyc/documents/:kind`
- * the web uses, then submitted. Until 29 October this card sent people to the
- * web, because the build carried no camera or picker module.
  */
 
 export default function ProfileScreen(): React.ReactElement {
@@ -88,7 +74,6 @@ export default function ProfileScreen(): React.ReactElement {
   const { api, signOut } = useSession();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [totp, setTotp] = useState<TotpStatus | null>(null);
-  const [kyc, setKyc] = useState<KycView | null>(null);
   const [resend, setResend] = useState<'idle' | 'busy' | 'sent'>('idle');
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [devices, setDevices] = useState<DeviceSummary[]>([]);
@@ -99,18 +84,14 @@ export default function ProfileScreen(): React.ReactElement {
 
   const load = useCallback(async () => {
     try {
-      const [me, twoFactor, sessionList, deviceList, verification] = await Promise.all([
+      const [me, twoFactor, sessionList, deviceList] = await Promise.all([
         api.get<Profile>('/users/me'),
         api.get<TotpStatus>('/auth/2fa'),
         api.get<SessionSummary[]>('/auth/sessions'),
         api.get<DeviceSummary[]>('/devices'),
-        // Its own catch: a role without `kyc.read` must not lose the whole
-        // profile over one refused row.
-        api.get<KycView>('/kyc').catch(() => null),
       ]);
       setProfile(me);
       setTotp(twoFactor);
-      setKyc(verification);
       setSessions(sessionList);
       setDevices(deviceList);
       setError(null);
@@ -172,7 +153,6 @@ export default function ProfileScreen(): React.ReactElement {
   const protections = [
     { label: t('profile.checkEmail'), done: profile.emailVerified },
     { label: t('profile.checkTwoFactor'), done: totp?.enabled === true },
-    ...(kyc === null ? [] : [{ label: t('profile.checkIdentity'), done: kyc.verified }]),
   ];
   const on = protections.filter((one) => one.done).length;
 
@@ -202,8 +182,7 @@ export default function ProfileScreen(): React.ReactElement {
         >
           {error === null ? null : <ErrorNote message={error} />}
 
-          {/* Three things that protect the account, each said plainly as done
-            or not. Read from the same records the cards below show. */}
+          {/* What protects the account, each said plainly as done or not. Read from the same records the cards below show. */}
           <Card title={t('profile.security')}>
             {protections.map((one) => (
               <Check key={one.label} done={one.done} label={one.label} />
@@ -261,8 +240,6 @@ export default function ProfileScreen(): React.ReactElement {
               last
             />
           </Card>
-
-          {kyc === null ? null : <KycCard view={kyc} onChanged={load} />}
 
           <Card title={t('profile.twoFactor')}>
             <Figure

@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { withTenant, withoutTenantScope } from '@tp/tenancy';
 import {
   breaches,
+  Feature,
+  FEATURE_BY_KEY,
   isAdminAlertMetric,
   shouldRaise,
   type AdminAlertComparator,
@@ -118,6 +120,15 @@ export class AdminAlertsService {
     return { evaluated: rules.length, raised };
   }
 
+  /** Whether a feature is on for the firm in scope: its own choice, or the default. */
+  private async switchedOn(key: Feature): Promise<boolean> {
+    const row = await this.prisma.tenantFeature.findFirst({
+      where: { key },
+      select: { enabled: true },
+    });
+    return row?.enabled ?? FEATURE_BY_KEY[key].default;
+  }
+
   /** One metric's reading, for the firm whose scope this runs in. */
   async read(metric: AdminAlertMetric, now: Date): Promise<number> {
     switch (metric) {
@@ -126,6 +137,8 @@ export class AdminAlertsService {
           where: { status: { in: ['REQUESTED', 'UNDER_REVIEW'] } },
         });
       case 'VERIFICATIONS_WAITING':
+        // A queue nobody can open is not one that is waiting for somebody.
+        if (!(await this.switchedOn(Feature.IDENTITY_VERIFICATION))) return 0;
         return this.prisma.kycRecord.count({
           where: { status: { in: ['PENDING', 'UNDER_REVIEW'] } },
         });

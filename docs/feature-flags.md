@@ -4,10 +4,10 @@
 
 ## Two kinds of authority
 
-| Authority  | Set by                            | Examples                                  |
-| ---------- | --------------------------------- | ----------------------------------------- |
-| `PLATFORM` | the platform operator, per broker | external execution, webhooks, white label |
-| `FIRM`     | the firm's owner, for itself      | trailing stops, one-click, mobile trading |
+| Authority  | Set by                            | Examples                                   |
+| ---------- | --------------------------------- | ------------------------------------------ |
+| `PLATFORM` | the platform operator, per broker | external execution, webhooks, white label  |
+| `FIRM`     | the firm's owner, for itself      | trailing stops, one-click, identity checks |
 
 A firm cannot flip a platform flag — external execution is the platform's to
 grant, not the firm's to take — and the platform does not manage a firm's
@@ -33,16 +33,17 @@ can trade from the web.
 
 ## The flags
 
-| Key                  | Authority | Enforced | Default | Where                                                                                                                                                                                                                                                             |
-| -------------------- | --------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `external_execution` | PLATFORM  | server   | off     | `OrdersService`: an order on a venue-routed account is refused — never quietly filled internally                                                                                                                                                                  |
-| `webhooks`           | PLATFORM  | server   | on      | `WebhooksService.create`                                                                                                                                                                                                                                          |
-| `trailing_stop`      | FIRM      | server   | on      | `PositionsService.modify`: setting or changing a trail; `OrdersService.submit` / `placePending`: a trail asked for with the order. Clearing one is always allowed, existing trails keep ratcheting, and a resting order accepted with a trail still opens with it |
-| `stop_limit`         | FIRM      | server   | on      | `OrdersService.placePending`: a `STOP_LIMIT` order is refused. One already resting keeps working — its stop activates it and its limit fills it — until it fills, expires or is cancelled                                                                         |
-| `quick_trading`      | FIRM      | client   | on      | the terminal disarms one-click and says why; the trader's own setting is kept for when it returns                                                                                                                                                                 |
-| `mobile_trading`     | FIRM      | client   | on      | `useMobileTrading` in the app: the ticket refuses to open and says why. **Closing and modifying are never gated**                                                                                                                                                 |
-| `new_chart`          | PLATFORM  | client   | off     | the terminal's chart choice — meaningless until the licence exists                                                                                                                                                                                                |
-| `white_label`        | PLATFORM  | client   | off     | branding, when it is built; the flag exists so nothing has to be redesigned to gate it                                                                                                                                                                            |
+| Key                     | Authority | Enforced | Default | Where                                                                                                                                                                                                                                                             |
+| ----------------------- | --------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `external_execution`    | PLATFORM  | server   | off     | `OrdersService`: an order on a venue-routed account is refused — never quietly filled internally                                                                                                                                                                  |
+| `webhooks`              | PLATFORM  | server   | on      | `WebhooksService.create`                                                                                                                                                                                                                                          |
+| `trailing_stop`         | FIRM      | server   | on      | `PositionsService.modify`: setting or changing a trail; `OrdersService.submit` / `placePending`: a trail asked for with the order. Clearing one is always allowed, existing trails keep ratcheting, and a resting order accepted with a trail still opens with it |
+| `stop_limit`            | FIRM      | server   | on      | `OrdersService.placePending`: a `STOP_LIMIT` order is refused. One already resting keeps working — its stop activates it and its limit fills it — until it fills, expires or is cancelled                                                                         |
+| `quick_trading`         | FIRM      | client   | on      | the terminal disarms one-click and says why; the trader's own setting is kept for when it returns                                                                                                                                                                 |
+| `mobile_trading`        | FIRM      | client   | on      | `useMobileTrading` in the app: the ticket refuses to open and says why. **Closing and modifying are never gated**                                                                                                                                                 |
+| `identity_verification` | FIRM      | server   | off     | `FeatureGuard` on both KYC controllers: no route of it answers, a trader's or staff's. `WithdrawalsService.policy`: identity is asked for only while it is on. The web leaves the section out of every menu, and the phone has none                               |
+| `new_chart`             | PLATFORM  | client   | off     | the terminal's chart choice — meaningless until the licence exists                                                                                                                                                                                                |
+| `white_label`           | PLATFORM  | client   | off     | branding, when it is built; the flag exists so nothing has to be redesigned to gate it                                                                                                                                                                            |
 
 ### One of these was a switch that moved and did nothing
 
@@ -73,6 +74,12 @@ wrong quietly:**
   their phone briefly lost signal, in order to enforce a preference the server
   refuses nothing for. That is only safe because this is not a control, which is
   what the paragraph above this table already says.
+
+`identity_verification` reads the other way, through `useSwitchedOn`: **unknown
+means off.** It is off for a firm that has not asked for it, so there is nothing
+to take away while the answer is on its way, and a menu entry that appears for a
+moment and goes again is worse than one that arrives late. The server is what
+refuses either way.
 
 ## Reading on the order path
 

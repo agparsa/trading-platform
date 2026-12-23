@@ -12,7 +12,9 @@ import { connect } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { PrismaClient } from '@prisma/client';
 import { RESOLUTIONS } from '@tp/market-core';
+import { Feature } from '@tp/shared-types';
 import { base32Decode, codeForStep, stepFor } from '../apps/api/src/auth/totp';
+import { switchFeature } from './switch-feature';
 
 /** The code the user's authenticator app is showing right now. */
 function totpCode(secret: Buffer): string {
@@ -85,6 +87,118 @@ function registration(email: string, password: string, displayName: string): str
     displayName,
     ...(INVITE_CODE === undefined || INVITE_CODE.length === 0 ? {} : { inviteCode: INVITE_CODE }),
   });
+}
+
+/**
+ * Makes somebody an ordinary trader behind the API's back.
+ *
+ * The guard believes what it last read about a person for three seconds
+ * (`AUTH_USER_TTL_MS` in bearer-auth.guard.ts). A role changed through the
+ * admin API is noticed at once; one written straight to the database is served
+ * as it was until that runs out, which is what an out-of-band write costs.
+ */
+async function demote(prisma: PrismaClient, userId: string): Promise<void> {
+  await prisma.user.update({ where: { id: userId }, data: { role: 'USER' } });
+  await sleep(3_200);
+}
+
+/** Uploads, is refused a fake, and submits: the whole of a person's side, over HTTP. */
+async function identityDocument(auth: Record<string, string>): Promise<void> {
+  const before = await fetch(`${BASE}/api/v1/kyc`, { headers: auth });
+  assert(before.ok, `GET /kyc returned ${before.status}`);
+  const initial = ((await before.json()) as { data: { status: string; missing: string[] } }).data;
+  assert(initial.status === 'NOT_STARTED', `a new person is ${initial.status}`);
+  assert(initial.missing.length === 2, 'a new person should be missing two things');
+
+  // A JPEG by its bytes, 64 KB of it.
+  const jpeg = Buffer.alloc(64 * 1024, 0x41);
+  jpeg.set([0xff, 0xd8, 0xff, 0xe0]);
+  const uploaded = await fetch(`${BASE}/api/v1/kyc/documents/passport`, {
+    method: 'PUT',
+    headers: { ...auth, 'Content-Type': 'image/jpeg', 'X-Filename': 'passport.jpg' },
+    body: jpeg,
+  });
+  assert(uploaded.ok, `uploading a document returned ${uploaded.status}`);
+  const document = (
+    (await uploaded.json()) as {
+      data: { contentType: string; sizeBytes: number; filename: string | null };
+    }
+  ).data;
+  assert(document.contentType === 'image/jpeg', `stored as ${document.contentType}`);
+  assert(
+    document.sizeBytes === jpeg.length,
+    `stored ${document.sizeBytes} of ${jpeg.length} bytes`,
+  );
+  assert(document.filename === 'passport.jpg', `filename came back as ${document.filename}`);
+
+  // HTML wearing a JPEG's content type must be refused by its bytes.
+  const fake = Buffer.from('<html><script>alert(1)</script></html>'.padEnd(256, ' '));
+  const refused = await fetch(`${BASE}/api/v1/kyc/documents/selfie`, {
+    method: 'PUT',
+    headers: { ...auth, 'Content-Type': 'image/jpeg' },
+    body: fake,
+  });
+  assert(refused.status === 400, `a fake document was answered ${refused.status}`);
+
+  // A JSON body to the upload route must not be swallowed as bytes.
+  const json = await fetch(`${BASE}/api/v1/kyc/documents/selfie`, {
+    method: 'PUT',
+    headers: { ...auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hello: 'world' }),
+  });
+  assert(json.status === 400, `a JSON body to the upload route was answered ${json.status}`);
+
+  // Over the ceiling: refused by the parser before the service sees it.
+  const huge = Buffer.alloc(10 * 1024 * 1024 + 16, 0x41);
+  huge.set([0xff, 0xd8, 0xff, 0xe0]);
+  const tooBig = await fetch(`${BASE}/api/v1/kyc/documents/selfie`, {
+    method: 'PUT',
+    headers: { ...auth, 'Content-Type': 'image/jpeg' },
+    body: huge,
+  });
+  assert(
+    tooBig.status === 413 || tooBig.status === 400,
+    `an oversized document was answered ${tooBig.status}`,
+  );
+
+  // Submitting without the selfie is refused, and says what is missing.
+  const early = await fetch(`${BASE}/api/v1/kyc/submit`, {
+    method: 'POST',
+    headers: {
+      ...auth,
+      'Content-Type': 'application/json',
+      'Idempotency-Key': `smoke-kyc-${Date.now()}`,
+    },
+    body: '{}',
+  });
+  assert(early.status === 400, `submitting an incomplete set was answered ${early.status}`);
+
+  const png = Buffer.alloc(32 * 1024, 0x42);
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const selfie = await fetch(`${BASE}/api/v1/kyc/documents/selfie`, {
+    method: 'PUT',
+    headers: { ...auth, 'Content-Type': 'image/png' },
+    body: png,
+  });
+  assert(selfie.ok, `uploading a selfie returned ${selfie.status}`);
+
+  const submitted = await fetch(`${BASE}/api/v1/kyc/submit`, {
+    method: 'POST',
+    headers: {
+      ...auth,
+      'Content-Type': 'application/json',
+      'Idempotency-Key': `smoke-kyc2-${Date.now()}`,
+    },
+    body: '{}',
+  });
+  assert(submitted.ok, `submitting returned ${submitted.status}`);
+  const after = ((await submitted.json()) as { data: { status: string; verified: boolean } }).data;
+  assert(after.status === 'PENDING', `after submitting the record is ${after.status}`);
+  assert(after.verified === false, 'submitting must not verify anybody');
+
+  // The person cannot decide their own verification.
+  const mine = await fetch(`${BASE}/api/v1/admin/kyc`, { headers: auth });
+  assert(mine.status === 403, `a trader listed the review queue (${mine.status})`);
 }
 
 const checks: Check[] = [
@@ -1213,7 +1327,7 @@ const checks: Check[] = [
      * A middleware registered against the wrong path pattern fails here and
      * nowhere else.
      */
-    name: 'an identity document: upload it as bytes, be refused a fake, submit',
+    name: 'an identity document: nobody asks unless the firm does; then upload, be refused a fake, submit',
     run: async () => {
       const email = `smoke-kyc-${Date.now()}@test.local`;
       const password = 'a-sufficiently-long-passphrase';
@@ -1239,103 +1353,34 @@ const checks: Check[] = [
       const token = ((await login.json()) as { data: { accessToken: string } }).data.accessToken;
       const auth = { Authorization: `Bearer ${token}` };
 
-      const before = await fetch(`${BASE}/api/v1/kyc`, { headers: auth });
-      assert(before.ok, `GET /kyc returned ${before.status}`);
-      const initial = ((await before.json()) as { data: { status: string; missing: string[] } })
-        .data;
-      assert(initial.status === 'NOT_STARTED', `a new person is ${initial.status}`);
-      assert(initial.missing.length === 2, 'a new person should be missing two things');
-
-      // A JPEG by its bytes, 64 KB of it.
-      const jpeg = Buffer.alloc(64 * 1024, 0x41);
-      jpeg.set([0xff, 0xd8, 0xff, 0xe0]);
-      const uploaded = await fetch(`${BASE}/api/v1/kyc/documents/passport`, {
-        method: 'PUT',
-        headers: { ...auth, 'Content-Type': 'image/jpeg', 'X-Filename': 'passport.jpg' },
-        body: jpeg,
-      });
-      assert(uploaded.ok, `uploading a document returned ${uploaded.status}`);
-      const document = (
-        (await uploaded.json()) as {
-          data: { contentType: string; sizeBytes: number; filename: string | null };
+      /**
+       * Off unless the firm asks for documents, and then no route of it answers.
+       * Read first, so this run says which of the two it found; then switched on
+       * for the rest of the check, and put back.
+       */
+      const asFound = await fetch(`${BASE}/api/v1/kyc`, { headers: auth });
+      if (asFound.status === 403) {
+        const refusal = (await asFound.json()) as { error?: { code?: string } };
+        assert(
+          refusal.error?.code === 'FEATURE_DISABLED',
+          `a firm that verifies nobody answered ${refusal.error?.code}`,
+        );
+        if (TARGET !== undefined) {
+          console.log('      (this deployment does not verify identities; skipped)');
+          return;
         }
-      ).data;
-      assert(document.contentType === 'image/jpeg', `stored as ${document.contentType}`);
-      assert(
-        document.sizeBytes === jpeg.length,
-        `stored ${document.sizeBytes} of ${jpeg.length} bytes`,
-      );
-      assert(document.filename === 'passport.jpg', `filename came back as ${document.filename}`);
-
-      // HTML wearing a JPEG's content type must be refused by its bytes.
-      const fake = Buffer.from('<html><script>alert(1)</script></html>'.padEnd(256, ' '));
-      const refused = await fetch(`${BASE}/api/v1/kyc/documents/selfie`, {
-        method: 'PUT',
-        headers: { ...auth, 'Content-Type': 'image/jpeg' },
-        body: fake,
-      });
-      assert(refused.status === 400, `a fake document was answered ${refused.status}`);
-
-      // A JSON body to the upload route must not be swallowed as bytes.
-      const json = await fetch(`${BASE}/api/v1/kyc/documents/selfie`, {
-        method: 'PUT',
-        headers: { ...auth, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hello: 'world' }),
-      });
-      assert(json.status === 400, `a JSON body to the upload route was answered ${json.status}`);
-
-      // Over the ceiling: refused by the parser before the service sees it.
-      const huge = Buffer.alloc(10 * 1024 * 1024 + 16, 0x41);
-      huge.set([0xff, 0xd8, 0xff, 0xe0]);
-      const tooBig = await fetch(`${BASE}/api/v1/kyc/documents/selfie`, {
-        method: 'PUT',
-        headers: { ...auth, 'Content-Type': 'image/jpeg' },
-        body: huge,
-      });
-      assert(
-        tooBig.status === 413 || tooBig.status === 400,
-        `an oversized document was answered ${tooBig.status}`,
-      );
-
-      // Submitting without the selfie is refused, and says what is missing.
-      const early = await fetch(`${BASE}/api/v1/kyc/submit`, {
-        method: 'POST',
-        headers: {
-          ...auth,
-          'Content-Type': 'application/json',
-          'Idempotency-Key': `smoke-kyc-${Date.now()}`,
-        },
-        body: '{}',
-      });
-      assert(early.status === 400, `submitting an incomplete set was answered ${early.status}`);
-
-      const png = Buffer.alloc(32 * 1024, 0x42);
-      png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-      const selfie = await fetch(`${BASE}/api/v1/kyc/documents/selfie`, {
-        method: 'PUT',
-        headers: { ...auth, 'Content-Type': 'image/png' },
-        body: png,
-      });
-      assert(selfie.ok, `uploading a selfie returned ${selfie.status}`);
-
-      const submitted = await fetch(`${BASE}/api/v1/kyc/submit`, {
-        method: 'POST',
-        headers: {
-          ...auth,
-          'Content-Type': 'application/json',
-          'Idempotency-Key': `smoke-kyc2-${Date.now()}`,
-        },
-        body: '{}',
-      });
-      assert(submitted.ok, `submitting returned ${submitted.status}`);
-      const after = ((await submitted.json()) as { data: { status: string; verified: boolean } })
-        .data;
-      assert(after.status === 'PENDING', `after submitting the record is ${after.status}`);
-      assert(after.verified === false, 'submitting must not verify anybody');
-
-      // The person cannot decide their own verification.
-      const mine = await fetch(`${BASE}/api/v1/admin/kyc`, { headers: auth });
-      assert(mine.status === 403, `a trader listed the review queue (${mine.status})`);
+      }
+      // A deployment aimed at is not ours to change, and has the switch on already.
+      if (TARGET !== undefined) return identityDocument(auth);
+      const prisma = new PrismaClient();
+      const { tenantId } = await prisma.user.findFirstOrThrow({ where: { email } });
+      const putBack = await switchFeature(prisma, tenantId, Feature.IDENTITY_VERIFICATION, true);
+      try {
+        await identityDocument(auth);
+      } finally {
+        await putBack();
+        await prisma.$disconnect();
+      }
     },
   },
   {
@@ -1644,7 +1689,7 @@ const checks: Check[] = [
         );
 
         // And a trader reaches none of it.
-        await prisma.user.update({ where: { id: user.id }, data: { role: 'USER' } });
+        await demote(prisma, user.id);
         const asTrader = await fetch(`${BASE}/api/v1/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1877,7 +1922,8 @@ const checks: Check[] = [
           }
         }
 
-        await prisma.user.update({ where: { id: admin.id }, data: { role: 'USER' } });
+        // With the token minted while they were one: it says who, not what.
+        await demote(prisma, admin.id);
         const refused = await fetch(`${BASE}/api/v1/admin/invites`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -1885,8 +1931,7 @@ const checks: Check[] = [
         });
         assert(
           refused.status === 403,
-          `minting answered ${refused.status} to a demoted administrator — ` +
-            'the permission is read from the token, not the database, so this is the check that the token carries it',
+          `minting answered ${refused.status} to a demoted administrator`,
         );
       } finally {
         await prisma.$disconnect();

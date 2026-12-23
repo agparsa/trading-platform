@@ -100,13 +100,19 @@ they were.
 | `WITHDRAWAL_MAX_AMOUNT`         | `50000`   | largest single request; inclusive                                     |
 | `WITHDRAWAL_DAILY_LIMIT`        | _(unset)_ | rolling 24 hours, counting requests not cancelled, rejected or failed |
 | `WITHDRAWAL_COOLDOWN_HOURS`     | `0`       | since the last request that still counts                              |
-| `WITHDRAWAL_REQUIRE_KYC`        | `true`    | the gate                                                              |
+| `WITHDRAWAL_REQUIRE_KYC`        | `true`    | the gate, for a firm that verifies identities at all (below)          |
 | `WITHDRAWAL_AUTO_APPROVE_BELOW` | _(unset)_ | see below                                                             |
 
 `GET /withdrawals/terms` states all of this for the page before anything is
 typed, with what remains of today's limit and when the cooldown ends.
 
 ## The identity gate, twice
+
+Only for a firm that has switched `identity_verification` on; it is off by
+default (see [kyc.md](kyc.md)), and `WITHDRAWAL_REQUIRE_KYC` alone does not turn
+the gate on. A gate whose document nobody can send would close every withdrawal.
+While it is off, what stands between a request and a payment is the person who
+approves it.
 
 `KycService.isVerified` is asked at the request and **again at approval**. The
 second check is not redundant: a verification revoked or lapsed between the two

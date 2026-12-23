@@ -1108,6 +1108,7 @@ export const en = {
   'methods.signInAgain':
     'For your safety this needs a sign-in made in the last few minutes. Sign out, sign in again, and come back here.',
   'methods.error': 'Could not load how you sign in.',
+  'kyc.notAsked': 'You are not asked for identity documents here. There is nothing to do.',
   'apikeys.needsPassword':
     'Making a key asks for your password, and you have not chosen one yet. Choose one first, under How you sign in.',
   'err.EXTERNAL_SIGN_IN_FAILED': 'The sign-in could not be completed.',
@@ -2289,6 +2290,7 @@ export const fa: Messages = {
   'methods.signInAgain':
     'برای امنیت شما، این کار ورودی می‌خواهد که همین چند دقیقه پیش انجام شده باشد. خارج شوید، دوباره وارد شوید و به اینجا برگردید.',
   'methods.error': 'راه‌های ورود شما بارگذاری نشد.',
+  'kyc.notAsked': 'اینجا از شما مدرک هویتی خواسته نمی‌شود. کاری لازم نیست.',
   'apikeys.needsPassword':
     'ساختن کلید رمز عبورتان را می‌خواهد و هنوز رمزی انتخاب نکرده‌اید. اول در «راه‌های ورود شما» یکی انتخاب کنید.',
   'err.EXTERNAL_SIGN_IN_FAILED': 'ورود کامل نشد.',

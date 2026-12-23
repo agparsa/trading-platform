@@ -17,7 +17,7 @@ Every screen has an address now. The terminal did not change.
 | `/terminal`             | the trading terminal, full height                                                                                   |
 | `/account`              | balances, margin, the terms an account trades on                                                                    |
 | `/wallet`               | money held for you, and moving it to and from an account                                                            |
-| `/verification`         | prove who you are, once, so withdrawals can be paid to you                                                          |
+| `/verification`         | prove who you are, once; only where the firm asks for it                                                            |
 | `/history`              | trades, closed positions, orders — including refused ones                                                           |
 | `/analytics`            | your results from closed trades: return, averages, profit factor, by side, day and month                            |
 | `/instruments`          | contract specifications: size, tick value, volume limits, margin for your leverage, commission, swap, trading hours |
@@ -44,7 +44,7 @@ Every screen has an address now. The terminal did not change.
 | `/admin/risk`           | accounts at risk, exposure, risk events                                                                             |
 | `/admin/desks`          | master accounts and who may act on which account, by delegation preset                                              |
 | `/admin/payments`       | deposits waiting for a person, and every one before them                                                            |
-| `/admin/kyc`            | verifications waiting for a reviewer                                                                                |
+| `/admin/kyc`            | verifications waiting for a reviewer, where the firm asks for them                                                  |
 | `/admin/withdrawals`    | withdrawal requests to review, approve and mark paid                                                                |
 | `/admin/reconciliation` | runs and findings                                                                                                   |
 | `/admin/reports`        | report jobs, and their downloads until they expire                                                                  |

@@ -2,13 +2,14 @@
 
 import { useRef, useState, type ReactNode } from 'react';
 import { cn } from '@tp/ui';
-import { DomainError } from '@tp/shared-types';
+import { DomainError, Feature } from '@tp/shared-types';
 import { AppShell } from '@/components/shell/app-shell';
 import { NavIcon } from '@/components/shell/nav-icons';
 import { Button, EmptyState, Panel } from '@/components/primitives';
 import { utcTime } from '@/lib/format';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/use-locale';
+import { useSwitchedOn } from '@/lib/use-switched-on';
 import { useKyc, useSubmitKyc, useUploadKycDocument, type KycDocumentRow } from '@/lib/queries';
 
 const KIND_LABELS: Record<string, MessageKey> = {
@@ -62,6 +63,21 @@ function kindLabel(kind: string, t: (key: MessageKey) => string): string {
 }
 
 /**
+ * Asked for only by a firm that verifies identities. Everybody else has no link
+ * to this page, and somebody who kept one is told there is nothing to do.
+ */
+export default function VerificationPage() {
+  const t = useT();
+  const { on, known } = useSwitchedOn(Feature.IDENTITY_VERIFICATION);
+  if (on) return <Verification />;
+  return (
+    <AppShell title={t('nav.verification')}>
+      <EmptyState>{t(known ? 'kyc.notAsked' : 'common.loading')}</EmptyState>
+    </AppShell>
+  );
+}
+
+/**
  * Identity verification, from the person's side.
  *
  * Nothing here decides anything. The page uploads, shows what is still
@@ -76,7 +92,7 @@ function kindLabel(kind: string, t: (key: MessageKey) => string): string {
  * Documents are never shown back. The person has the originals; what they see
  * is that a document of a kind was received, its size, and when.
  */
-export default function VerificationPage() {
+function Verification() {
   const kyc = useKyc();
   const t = useT();
   const submit = useSubmitKyc();

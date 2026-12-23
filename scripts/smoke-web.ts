@@ -22,6 +22,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { Feature } from '@tp/shared-types';
 import { chromium, type Browser, type ConsoleMessage, type Page } from 'playwright';
 import { OFFERED_PROVIDERS, plantTicket } from './provider-ticket';
 
@@ -87,20 +88,29 @@ async function screenshot(page: Page, label: string): Promise<void> {
  * account page but not from the terminal — where a trader spends the session —
  * was, in effect, hidden, and that was the bug this check was written after.
  */
-const TRADER_SECTION_HREFS: readonly string[] = [
-  ...readFileSync('apps/web/src/components/shell/sections.ts', 'utf8').matchAll(/href: '([^']+)'/g),
-].map((match) => match[1] as string);
+const TRADER_SECTIONS = [
+  ...readFileSync('apps/web/src/components/shell/sections.ts', 'utf8').matchAll(
+    /\{\s*href: '([^']+)'[^}]*\}/g,
+  ),
+].map(([entry, href]) => ({ href: href as string, asked: /\bfeature:/.test(entry) }));
 
-async function checkSectionLinks(page: Page, screen: string): Promise<void> {
+/** `verifying` is whether the firm has switched on what it is asked for before being shown. */
+async function checkSectionLinks(page: Page, screen: string, verifying = false): Promise<void> {
   const links = await page.getByRole('navigation', { name: 'Sections' }).getByRole('link').all();
   const hrefs = (await Promise.all(links.map((link) => link.getAttribute('href')))).map(
     (href) => new URL(href ?? '', WEB).pathname,
   );
-  const missing = TRADER_SECTION_HREFS.filter((href) => !hrefs.includes(href));
+  const wrong = TRADER_SECTIONS.filter(
+    ({ href, asked }) => hrefs.includes(href) !== (!asked || verifying),
+  );
   ok(
-    TRADER_SECTION_HREFS.length >= 8 && missing.length === 0,
-    `${screen} links every trader section`,
-    missing.length > 0 ? `missing ${missing.join(', ')}` : `${hrefs.length} links`,
+    TRADER_SECTIONS.length >= 8 &&
+      TRADER_SECTIONS.some((section) => section.asked) &&
+      wrong.length === 0,
+    `${screen} links every section this firm has, and none it does not`,
+    wrong.length > 0
+      ? wrong.map(({ href }) => `${hrefs.includes(href) ? 'shows' : 'missing'} ${href}`).join(', ')
+      : `${hrefs.length} links`,
   );
 }
 
@@ -212,6 +222,11 @@ async function seedPeople(prisma: PrismaClient): Promise<{
   await prisma.user.updateMany({ where: { email: admin }, data: { role: 'ADMIN' } });
   await prisma.user.updateMany({ where: { email: support }, data: { role: 'SUPPORT' } });
   const traderRow = await prisma.user.findFirstOrThrow({ where: { email: trader } });
+
+  // As every firm starts, whatever a run before this one left behind.
+  await prisma.tenantFeature.deleteMany({
+    where: { tenantId: traderRow.tenantId, key: Feature.IDENTITY_VERIFICATION },
+  });
 
   const account = await prisma.account.findFirst({ where: { userId: traderRow.id } });
 
@@ -1553,27 +1568,19 @@ async function main(): Promise<void> {
     );
     /**
      * The withdraw form must say the one thing that surprises people — that
-     * the balance goes down on asking — and must say what is required before
-     * a bank account is typed in.
+     * the balance goes down on asking — and ask for nothing this firm does not.
      */
     ok(
       /leaves your wallet balance the moment you ask/i.test(walletBody) &&
-        /identity has to be verified/i.test(walletBody),
-      'the wallet page states the hold and the identity gate before a request is made',
+        !/identity has to be verified/i.test(walletBody),
+      'the wallet page states the hold, and no identity gate where the firm has none',
       walletBody.slice(0, 400),
     );
-    await visit(page, '/verification', { url: '/verification', text: /Not started/i });
-    /**
-     * The page must say what is still needed, in words, before anything is
-     * uploaded. A verification screen that showed only a status would leave a
-     * person guessing which of five document kinds to start with.
-     */
-    const verificationBody = await page.locator('body').innerText();
-    ok(
-      /Still needed/i.test(verificationBody) && /identity document/i.test(verificationBody),
-      'the verification page names what is missing',
-      verificationBody.slice(0, 300),
-    );
+    // Nothing links here while the firm verifies nobody; an old link says so.
+    await visit(page, '/verification', {
+      url: '/verification',
+      text: /not asked for identity documents/i,
+    });
     await visit(page, '/history', { url: '/history', text: /Trades/i });
     await auditAccessibility(page, 'the history screen');
 
@@ -1595,6 +1602,7 @@ async function main(): Promise<void> {
       'the developer reference lists real routes and the real signature header',
       reference.replace(/\s+/g, ' ').slice(0, 200),
     );
+    await auditAccessibility(page, 'the developer screen');
 
     await visit(page, '/security', { url: '/security', text: /Two-factor/i });
     await auditAccessibility(page, 'the security screen');
@@ -1749,6 +1757,7 @@ async function main(): Promise<void> {
     );
 
     await visit(adminPage, '/admin', { url: '/admin/overview' });
+    await auditAccessibility(adminPage, 'the admin overview');
 
     /**
      * The kill switch, both ways, in a browser.
@@ -1835,10 +1844,8 @@ async function main(): Promise<void> {
       url: `/admin/people/${people.userId}`,
       text: new RegExp(people.trader.email.replace(/[.@+]/g, '.')),
     });
-    await auditAccessibility(page, 'the developer screen');
-    await auditAccessibility(page, 'the verification screen');
-    await auditAccessibility(adminPage, 'the admin overview');
     await visit(adminPage, '/admin/accounts', { url: '/admin/accounts' });
+    await auditAccessibility(adminPage, 'the accounts screen');
     if (people.accountId !== null) {
       await visit(adminPage, `/admin/accounts/${people.accountId}`, {
         url: `/admin/accounts/${people.accountId}`,
@@ -1897,7 +1904,9 @@ async function main(): Promise<void> {
     // otherwise sit in every later run's watchlist.
     if (addedInstrument !== null) await removeInstrument(prisma, addedInstrument);
     await visit(adminPage, '/admin/risk', { url: '/admin/risk' });
+    await auditAccessibility(adminPage, 'the risk console');
     await visit(adminPage, '/admin/reconciliation', { url: '/admin/reconciliation' });
+    await auditAccessibility(adminPage, 'the reconciliation screen');
     /**
      * The venue tab renders and says the honest thing when there is nothing.
      *
@@ -1925,16 +1934,20 @@ async function main(): Promise<void> {
       text: /Awaiting confirmation/i,
     });
     await auditAccessibility(adminPage, 'the payments screen');
-    await auditAccessibility(adminPage, 'the accounts screen');
-    await auditAccessibility(adminPage, 'the reconciliation screen');
-    await auditAccessibility(adminPage, 'the risk console');
-    await visit(adminPage, '/admin/kyc', { url: '/admin/kyc', text: /Awaiting review/i });
+    // Nothing in the menu leads here while the firm verifies nobody; an old link says so.
+    await visit(adminPage, '/admin/kyc', {
+      url: '/admin/kyc',
+      text: /switched off for this firm/i,
+    });
+    ok(
+      (await adminPage.locator('a[href="/admin/kyc"]').count()) === 0,
+      'the admin menu has no verification section while the firm verifies nobody',
+    );
     await visit(adminPage, '/admin/withdrawals', {
       url: '/admin/withdrawals',
       text: /In flight/i,
     });
     await auditAccessibility(adminPage, 'the withdrawals queue');
-    await auditAccessibility(adminPage, 'the verification queue');
     /**
      * The firm's book. What is checked is not that a table renders but that it
      * shows *another* account's order — the whole point of the screen is that
@@ -3359,6 +3372,68 @@ async function main(): Promise<void> {
       ok(
         restored && audited >= 2,
         'clearing the branding restores the default, and both changes are audited',
+      );
+    }
+
+    /**
+     * Identity verification, off as every firm starts, switched on by the
+     * firm's owner from the screen that offers it: the section arrives for
+     * staff and for traders, and the wallet states the gate before anything is
+     * typed. Switched off again, it is gone.
+     */
+    {
+      const reviewDesk = adminPage.locator('a[href="/admin/kyc"]').first();
+      const throwSwitch = async (label: 'Switch on' | 'Switch off') => {
+        await visit(adminPage, '/admin/features', {
+          url: '/admin/features',
+          text: /Identity verification/i,
+        });
+        const row = adminPage.getByRole('row', { name: /identity_verification/ });
+        await row.getByRole('button', { name: label }).click();
+        await row.getByRole('textbox').fill('smoke: a firm that asks for documents');
+        await row.getByRole('button', { name: 'Confirm' }).click();
+        return reviewDesk
+          .waitFor({
+            state: label === 'Switch on' ? 'visible' : 'detached',
+            timeout: 10_000,
+          })
+          .then(() => true)
+          .catch(() => false);
+      };
+      ok(
+        await throwSwitch('Switch on'),
+        'switching identity verification on brings its section into the admin menu',
+      );
+      await visit(adminPage, '/admin/kyc', { url: '/admin/kyc', text: /Awaiting review/i });
+      await auditAccessibility(adminPage, 'the verification queue');
+
+      await visit(page, '/verification', { url: '/verification', text: /Not started/i });
+      await checkSectionLinks(page, 'the verification page', true);
+      await auditAccessibility(page, 'the verification screen');
+      /**
+       * The page must say what is still needed, in words, before anything is
+       * uploaded. A verification screen that showed only a status would leave a
+       * person guessing which of five document kinds to start with.
+       */
+      const verificationBody = await page.locator('body').innerText();
+      ok(
+        /Still needed/i.test(verificationBody) && /identity document/i.test(verificationBody),
+        'the verification page names what is missing',
+        verificationBody.slice(0, 300),
+      );
+      await visit(page, '/wallet', { url: '/wallet' });
+      ok(
+        await page
+          .getByText(/identity has to be verified/i)
+          .first()
+          .waitFor({ timeout: 20_000 })
+          .then(() => true)
+          .catch(() => false),
+        'and the wallet states the identity gate before a request is made',
+      );
+      ok(
+        await throwSwitch('Switch off'),
+        'and switching it off takes the section out of the menu again',
       );
     }
 

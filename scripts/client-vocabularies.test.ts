@@ -71,7 +71,6 @@ const MAPS: Readonly<Record<string, Vocabulary | { none: string }>> = {
   'apps/web/src/components/order-ticket.tsx:ORDER_TYPE_HINT': 'prisma.OrderType',
   'apps/web/src/components/order-ticket.tsx:SIDE_WORD': 'prisma.OrderSide',
   'apps/mobile/src/lib/order-request.ts:ORDER_KIND_LABEL': 'prisma.OrderType',
-  'apps/mobile/src/lib/kyc-upload.ts:LABELS': 'prisma.KycDocumentKind',
   'apps/web/src/components/notification-settings.tsx:NOTIFICATION_CATEGORY_LABEL':
     'prisma.NotificationCategory',
 };

@@ -31,6 +31,7 @@ export const Feature = {
   STOP_LIMIT: 'stop_limit',
   QUICK_TRADING: 'quick_trading',
   MOBILE_TRADING: 'mobile_trading',
+  IDENTITY_VERIFICATION: 'identity_verification',
   NEW_CHART: 'new_chart',
   WHITE_LABEL: 'white_label',
 } as const;
@@ -118,6 +119,16 @@ export const FEATURES: readonly FeatureDefinition[] = [
     authority: 'FIRM',
     enforcement: 'CLIENT',
     default: true,
+    honoured: true,
+  },
+  {
+    key: Feature.IDENTITY_VERIFICATION,
+    name: 'Identity verification',
+    description:
+      'Traders are asked for identity documents, staff review them, and a withdrawal waits for the result. Off, nobody is asked, the section is gone for traders and staff alike, and withdrawals wait only for a person to approve them. Documents already received stay sealed.',
+    authority: 'FIRM',
+    enforcement: 'SERVER',
+    default: false,
     honoured: true,
   },
   {

@@ -1,12 +1,13 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Money } from '@tp/financial-core';
 import { WithdrawalStatus, canTransition } from '@tp/withdrawals-core';
-import { DomainError, TradingErrorCode } from '@tp/shared-types';
+import { DomainError, Feature, TradingErrorCode } from '@tp/shared-types';
 import { SecretDecryptionError } from '@tp/crypto-core';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/audit/audit.service';
 import { SecretBoxService } from '../common/crypto/crypto.module';
 import { NotificationsService } from '../notifications/notifications.service';
+import { FeaturesService } from '../features/features.service';
 import { KycService } from '../kyc/kyc.service';
 import { WithdrawalsService, destinationSealContext } from './withdrawals.service';
 
@@ -29,8 +30,12 @@ export interface AdminWithdrawalRow {
   readonly createdAt: string;
   readonly approvedAt: string | null;
   readonly decidedAt: string | null;
-  /** Whether the person is verified *now*, so a reviewer sees it beside the request. */
-  readonly identityVerified: boolean;
+  /**
+   * Whether the person is verified *now*, so a reviewer sees it beside the
+   * request; `null` where the firm does not verify identities, which is not the
+   * same as somebody having failed to.
+   */
+  readonly identityVerified: boolean | null;
 }
 
 /**
@@ -65,6 +70,7 @@ export class AdminWithdrawalsService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(SecretBoxService) private readonly secrets: SecretBoxService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Inject(FeaturesService) private readonly features: FeaturesService,
   ) {}
 
   async queue(input: { status?: string; limit?: number }): Promise<readonly AdminWithdrawalRow[]> {
@@ -94,12 +100,11 @@ export class AdminWithdrawalsService {
       take: Math.min(Math.max(input.limit ?? 100, 1), 200),
       include: { user: { select: { email: true } } },
     });
-    const verified = new Map<string, boolean>();
+    const verified = new Map<string, boolean | null>();
     for (const row of rows) {
-      if (!verified.has(row.userId))
-        verified.set(row.userId, await this.kyc.isVerified(row.userId));
+      if (!verified.has(row.userId)) verified.set(row.userId, await this.verified(row.userId));
     }
-    return rows.map((row) => toRow(row, verified.get(row.userId) ?? false));
+    return rows.map((row) => toRow(row, verified.get(row.userId) ?? null));
   }
 
   async get(id: string): Promise<AdminWithdrawalRow> {
@@ -110,7 +115,13 @@ export class AdminWithdrawalsService {
     if (row === null) {
       throw new DomainError(TradingErrorCode.RESOURCE_NOT_FOUND, 'No such withdrawal');
     }
-    return toRow(row, await this.kyc.isVerified(row.userId));
+    return toRow(row, await this.verified(row.userId));
+  }
+
+  private async verified(userId: string): Promise<boolean | null> {
+    return (await this.features.isEnabled(Feature.IDENTITY_VERIFICATION))
+      ? this.kyc.isVerified(userId)
+      : null;
   }
 
   /**
@@ -227,7 +238,7 @@ export class AdminWithdrawalsService {
      * approve through.
      */
     if (
-      this.withdrawals.policy().requireVerifiedIdentity &&
+      (await this.withdrawals.policy()).requireVerifiedIdentity &&
       !(await this.kyc.isVerified(row.userId))
     ) {
       throw new DomainError(
@@ -404,7 +415,7 @@ function toRow(
     approvedAt: Date | null;
     decidedAt: Date | null;
   },
-  identityVerified: boolean,
+  identityVerified: boolean | null,
 ): AdminWithdrawalRow {
   return {
     id: row.id,

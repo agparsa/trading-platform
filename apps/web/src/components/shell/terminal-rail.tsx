@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@tp/ui';
 import { useT } from '@/lib/use-locale';
+import { useOffered } from '@/lib/use-switched-on';
 import { Logo } from '../brand';
 import { NavIcon } from './nav-icons';
 import { TRADER_GROUPS } from './sections';
@@ -31,6 +32,7 @@ export function TerminalRail({
 }) {
   const t = useT();
   const pathname = usePathname();
+  const offered = useOffered();
 
   return (
     <aside className="flex w-14 shrink-0 flex-col items-center border-e border-terminal-border bg-terminal-surface py-2">
@@ -46,7 +48,7 @@ export function TerminalRail({
               index === 0 ? null : 'mt-1 border-t border-terminal-border pt-1',
             )}
           >
-            {group.items.map((item) => {
+            {offered(group.items).map((item) => {
               const active = pathname.startsWith(item.href);
               const label = item.key === undefined ? item.label : t(item.key);
               return (

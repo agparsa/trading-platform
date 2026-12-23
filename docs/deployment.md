@@ -558,8 +558,9 @@ registering it; nothing else should have to change. See
 
 ## Identity documents
 
-Manual review only; see [kyc.md](./kyc.md) for why no provider ships. Two
-settings, both optional:
+Nobody is asked for them unless the firm switches `identity_verification` on
+under Admin → Features; see [kyc.md](./kyc.md). Then it is manual review only,
+and that page says why no provider ships. Two settings, both optional:
 
 | Variable                      | Default |
 | ----------------------------- | ------- |

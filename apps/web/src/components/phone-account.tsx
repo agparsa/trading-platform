@@ -3,6 +3,7 @@
 import { NavIcon, type NavIconName } from './shell/nav-icons';
 import Link from 'next/link';
 import { useState } from 'react';
+import { Feature } from '@tp/shared-types';
 import { cn } from '@tp/ui';
 import { accountView } from '@/lib/account-view';
 import { money, percent } from '@/lib/format';
@@ -11,6 +12,7 @@ import { useAccounts, useProfile, type AccountStateResponse } from '@/lib/querie
 import { useRealtime } from '@/lib/realtime-store';
 import { useSession } from '@/lib/session';
 import { useT } from '@/lib/use-locale';
+import { useSwitchedOn } from '@/lib/use-switched-on';
 import { ProfileSettings } from './profile-settings';
 import { SoundSettings } from './sound-settings';
 import { ThemeSettings } from './theme-settings';
@@ -38,6 +40,7 @@ export function PhoneAccount({
 }) {
   const t = useT();
   const { selectAccount } = useSession();
+  const verifies = useSwitchedOn(Feature.IDENTITY_VERIFICATION).on;
   const profile = useProfile();
   const [editing, setEditing] = useState(false);
   const accounts = useAccounts();
@@ -196,7 +199,9 @@ export function PhoneAccount({
 
       <Group>
         <Row href="/security" label="more.security" icon="security" />
-        <Row href="/verification" label="nav.verification" icon="verification" />
+        {verifies ? (
+          <Row href="/verification" label="nav.verification" icon="verification" />
+        ) : null}
         <Row href="/settings" label="more.tradingSettings" icon="settings" />
       </Group>
 

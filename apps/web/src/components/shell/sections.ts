@@ -1,3 +1,4 @@
+import { Feature } from '@tp/shared-types';
 import type { NavItem } from './nav';
 import type { SidebarGroup } from './sidebar';
 
@@ -19,7 +20,13 @@ export const TRADER_SECTIONS: readonly NavItem[] = [
   { href: '/terminal', label: 'Terminal', key: 'nav.terminal' },
   { href: '/account', label: 'Account', key: 'nav.account' },
   { href: '/wallet', label: 'Wallet', key: 'nav.wallet' },
-  { href: '/verification', label: 'Verification', key: 'nav.verification' },
+  {
+    href: '/verification',
+    label: 'Verification',
+    key: 'nav.verification',
+    // Not a screen a trader has unless the firm asks for identity documents.
+    feature: Feature.IDENTITY_VERIFICATION,
+  },
   { href: '/history', label: 'History', key: 'nav.history' },
   { href: '/analytics', label: 'Analytics', key: 'nav.analytics' },
   { href: '/instruments', label: 'Instruments', key: 'nav.instruments' },

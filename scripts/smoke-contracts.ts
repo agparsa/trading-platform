@@ -23,7 +23,7 @@
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { PrismaClient } from '@prisma/client';
-import { Permission } from '@tp/shared-types';
+import { Feature, Permission } from '@tp/shared-types';
 import { base32Decode, codeForStep, stepFor } from '../apps/api/src/auth/totp';
 import { io, type Socket } from 'socket.io-client';
 import {
@@ -528,7 +528,12 @@ async function setUp(prisma: PrismaClient, answers: Answers): Promise<World> {
     }),
   );
 
-  // --- Identity: two documents, a submission, a reviewer's whole path.
+  // --- Identity: two documents, a submission, a reviewer's whole path. Off
+  // unless the firm asks, so the administrator asks.
+  await as.admin('POST', `/admin/features/${Feature.IDENTITY_VERIFICATION}`, {
+    enabled: true,
+    note: 'contracts: the verification screens are read too',
+  });
   for (const kind of ['passport', 'selfie']) {
     answers.record(
       'PUT /kyc/documents/*',

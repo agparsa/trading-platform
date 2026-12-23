@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { cn } from '@tp/ui';
+import type { Feature } from '@tp/shared-types';
 import type { MessageKey } from '@/lib/messages';
+import { useOffered } from '@/lib/use-switched-on';
 import { useT } from '@/lib/use-locale';
 import { NavIcon, type NavIconName } from './nav-icons';
 
@@ -15,6 +17,8 @@ export interface SidebarItem {
   readonly icon: NavIconName;
   /** Light up only on this exact path — for a root every other link starts with. */
   readonly exact?: boolean;
+  /** Shown only where the firm has this on; see `useOffered`. */
+  readonly feature?: Feature;
 }
 
 export interface SidebarGroup {
@@ -48,6 +52,7 @@ export function Sidebar({
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const t = useT();
+  const offered = useOffered();
 
   // A drawer that stays open over the page it just navigated to is in the way.
   useEffect(() => setOpen(false), [pathname]);
@@ -77,7 +82,7 @@ export function Sidebar({
               </p>
             )}
             <ul className="space-y-0.5">
-              {group.items.map((item) => {
+              {offered(group.items).map((item) => {
                 const active =
                   item.exact === true ? pathname === item.href : pathname.startsWith(item.href);
                 return (
