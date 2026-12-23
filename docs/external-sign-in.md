@@ -121,14 +121,29 @@ start with half of a provider's set.
 | Apple    | Apple Developer account: a Services ID, and a key with Sign in with Apple | `APPLE_SERVICES_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` |
 | Facebook | Meta for Developers, an app with Facebook Login                           | `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`                                  |
 
-- **Google** shows a warning page, and lets in only listed test users, until the
-  consent screen is published. The scopes used (`openid email profile`) need no
-  review.
-- **Apple** needs a paid developer membership, accepts only an HTTPS address with
-  a domain, and says a website's use of it must belong to an app that uses Sign in
-  with Apple. The key is downloaded once.
-- **Facebook** needs a privacy policy address and a data-deletion address on the
-  app, and lets in only people with a role on it until it is switched to live.
+Each company's own conditions, read on its pages on 23 December 2026:
+
+- **Google.** The scopes used here (`openid email profile`) are its basic ones, and
+  an app that asks for nothing more lets anybody in, even while its publishing status
+  is "Testing": the list of a hundred test users is for apps that ask for more.
+  Google shows the app's name and logo on its page only after verifying the brand;
+  until then a person sees the domain.
+  ([audience](https://support.google.com/cloud/answer/15549945),
+  [production readiness](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview))
+- **Apple** needs a paid developer membership and an HTTPS address with a domain, and
+  says that a web service "must have an existing app in the App Store" to use it. There
+  is no iPhone app of this platform in the store, so as Apple writes its rule this one
+  waits for that. The key is downloaded once.
+  ([configuring the environment](https://developer.apple.com/documentation/signinwithapple/configuring-your-environment-for-sign-in-with-apple))
+- **Facebook.** `email` and `public_profile` need no App Review. They start at
+  Standard Access, which lets in only people with a role on the app, and are switched
+  to Advanced Access by hand once the app is live. To go live Meta asks for a display
+  name, a contact email, a terms of service address, an icon, a category and a
+  purpose; it also has fields for a privacy policy and for how a person has their data
+  deleted. It says elsewhere that Advanced Access needs a verified business, without
+  saying whether that holds for these two permissions.
+  ([access levels](https://developers.facebook.com/documentation/development/graph-api/overview/access-levels),
+  [basic settings](https://developers.facebook.com/documentation/development/create-an-app/app-dashboard/basic-settings))
   Meta retires a version of its API about two years after the next one: the version
   is `VERSION` in `facebook.adapter.ts`.
 

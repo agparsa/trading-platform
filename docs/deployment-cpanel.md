@@ -136,6 +136,36 @@ location /ws {
 `$connection_upgrade` has to exist. cPanel's nginx does not define it; add the
 usual map in a file under `/etc/nginx/conf.d/`.
 
+### Keeping the connection to the platform open
+
+As written above, nginx opens a new connection, TLS handshake included, for every
+request it passes to the platform. Measured on production on 23 December: `/health`
+took 5.2 ms through the panel's nginx and 1.9 ms at the platform's own edge. A pool
+needs a name to hang on, in a file of its own under `/etc/nginx/conf.d/`:
+
+```nginx
+upstream trading_platform {
+    server 127.0.0.1:8443;
+    keepalive 32;
+    # Shorter than the platform's own 65 s, so this side is the one that hangs up:
+    # a request sent into a connection that is being closed is a 502.
+    keepalive_timeout 30s;
+}
+```
+
+and three lines of `location /api/` change:
+
+```nginx
+    proxy_pass https://trading_platform;
+    proxy_ssl_name $host;
+    proxy_set_header Connection "";
+```
+
+`proxy_ssl_name` because the name offered would otherwise be the pool's. Tried with
+two nginxes side by side, four hundred requests one after another: 400 connections
+became one, and the median request went from 1.5 ms to 0.2 ms. The WebSocket keeps
+its own location: an upgraded connection is not one to pool.
+
 Then clear what is already cached — the poisoned entries outlive the fix by an
 hour otherwise:
 
