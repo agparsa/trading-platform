@@ -3,6 +3,7 @@ import { zonedDayAndMinute } from '../../src/market/session';
 import type { PrismaClient } from '@prisma/client';
 import { Money } from '@tp/financial-core';
 import { LedgerService } from '../../src/accounts/ledger.service';
+import { TradingController } from '../../src/trading/trading.controller';
 import {
   createAccount,
   createTestClient,
@@ -486,6 +487,40 @@ suite('Resting orders (integration)', () => {
       await moveTo('4499.86', '4500.00');
       const position = await prisma.position.findFirstOrThrow({ where: { accountId } });
       expect(position.entryPrice.toString()).toBe('4500');
+    });
+
+    it('moves a price back to where it was earlier, asked for in the same words', async () => {
+      const { userId, accountId } = await openAccount();
+      const { orderId } = await placeBuyLimit(userId, accountId, '4550.00');
+      const controller = new TradingController(
+        stack.access,
+        stack.orders,
+        stack.positions,
+        stack.accountState,
+        stack.idempotency,
+        stack.metrics as never,
+        undefined as never,
+      );
+      // The key every phone before 2.1.0 sends: made from what is asked.
+      const move = (price: string) =>
+        controller.modifyPending(
+          { id: userId } as never,
+          orderId,
+          { price } as never,
+          `modify:${orderId}:${price}`,
+        );
+      const price = async () =>
+        (await prisma.order.findUniqueOrThrow({ where: { id: orderId } })).price?.toString();
+
+      await move('4500.00');
+      await move('4510.00');
+      // Straight after, it is a retry and undoes nothing.
+      await move('4500.00');
+      expect(await price()).toBe('4510');
+
+      await prisma.$executeRaw`UPDATE idempotency_keys SET created_at = created_at - interval '1 minute'`;
+      expect(await move('4500.00')).toMatchObject({ price: '4500' });
+      expect(await price()).toBe('4500');
     });
 
     it('re-validates protective levels against the new price', async () => {

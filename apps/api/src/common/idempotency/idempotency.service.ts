@@ -35,6 +35,29 @@ export type StoredAnswer<T> =
   /** Older than the takeover window with nothing committed: nobody will finish it. */
   | { kind: 'abandoned' };
 
+/**
+ * How long the answer to a change is only ever repeated. The same request within it is
+ * a machine's retry, and must not undo what was asked in between; after it, somebody is
+ * asking.
+ */
+const REPEATED_FOR_SECONDS = 10;
+
+/**
+ * That a position's levels, or a resting order, were changed again after the change
+ * claim `k` records. That change is itself the first event from the claim on, so a
+ * second one is what says so. A trailing stop's own steps leave no such event.
+ */
+export const changedAgain = {
+  position: (id: string): Prisma.Sql => Prisma.sql`(
+    SELECT count(*) FROM position_events e
+     WHERE e.position_id = ${id}::uuid AND e.type = 'MODIFIED' AND e.created_at >= k.created_at
+  ) > 1`,
+  order: (id: string): Prisma.Sql => Prisma.sql`(
+    SELECT count(*) FROM order_events e
+     WHERE e.order_id = ${id}::uuid AND e.type = 'MODIFIED' AND e.created_at >= k.created_at
+  ) > 1`,
+};
+
 @Injectable()
 export class IdempotencyService {
   private readonly logger = new Logger(IdempotencyService.name);
@@ -71,10 +94,20 @@ export class IdempotencyService {
    * the same statement (`recorded`), so the effect and its answer are durable
    * together and there is no moment in between for a crash to land in. A
    * market order, a close and a stop move are written that way.
+   *
+   * `changed` is for an operation that sets something rather than adds to it: see
+   * `outdated`.
    */
-  async run<T>(ticket: IdempotencyTicket, operation: () => Promise<T>): Promise<T> {
+  async run<T>(
+    ticket: IdempotencyTicket,
+    operation: () => Promise<T>,
+    changed?: Prisma.Sql,
+  ): Promise<T> {
     const claim = await this.claimTicket<T>(ticket);
-    if (claim.kind === 'replayed') return claim.result;
+    if (claim.kind === 'replayed') {
+      if (changed === undefined || !(await this.outdated(ticket, changed))) return claim.result;
+      return this.run(ticket, operation);
+    }
     try {
       const result = await operation();
       await claim.complete(result);
@@ -220,6 +253,31 @@ export class IdempotencyService {
       return { kind: 'abandoned' };
     }
     throw inFlight(key);
+  }
+
+  /**
+   * Drops the stored answer to a change that has been changed again since, so the same
+   * request is carried out rather than told "done" about a state that is gone.
+   *
+   * An order sent twice must be one order. A level set twice is the same level, and what
+   * a repeated answer can get wrong is the present: a stop moved to 4500, to 4510 and
+   * back to 4500 under a key made from what is asked — which is how every phone before
+   * 2.1.0 makes them — was answered with the first "done", and stayed at 4510 under a
+   * screen that said 4500.
+   *
+   * `changed` is a condition on the claim, `k` (`changedAgain`). One statement, so of
+   * two who ask at once, one carries it out and the other is told it is done.
+   */
+  async outdated(ticket: IdempotencyTicket, changed: Prisma.Sql): Promise<boolean> {
+    const dropped = await this.prisma.$executeRaw`
+      DELETE FROM idempotency_keys k
+       WHERE k.tenant_id = ${requireTenantId()}::uuid
+         AND k.scope = ${ticket.scope}
+         AND k.key = ${ticket.key}
+         AND k.status = 'COMPLETED'
+         AND k.created_at < now() - ${REPEATED_FOR_SECONDS}::int * interval '1 second'
+         AND ${changed}`;
+    return dropped === 1;
   }
 
   private takeoverCutoff(): Date {

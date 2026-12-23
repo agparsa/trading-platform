@@ -25,6 +25,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { andTenant } from '../common/tenant-sql';
 import {
+  changedAgain,
   IdempotencyService,
   isKeyTaken,
   KeyTaken,
@@ -764,12 +765,17 @@ export class PositionsService {
     let read = await this.reads.forPosition({ userId, positionId, ticket });
     if (ticket !== null && read?.stored != null) {
       const answer = this.idempotency.answerFor<ModifyResult>(ticket, read.stored);
-      if (answer.kind === 'replayed') return replayed(answer.result);
-      // An older attempt died before it wrote anything; see `OrdersService.submit`.
-      return {
-        result: await this.idempotency.run(ticket, () => this.modify(userId, request)),
-        after: NOTHING_LEFT,
-      };
+      if (answer.kind === 'abandoned') {
+        // An older attempt died before it wrote anything; see `OrdersService.submit`.
+        return {
+          result: await this.idempotency.run(ticket, () => this.modify(userId, request)),
+          after: NOTHING_LEFT,
+        };
+      }
+      // Asked again after the levels had become something else: carried out again.
+      if (!(await this.idempotency.outdated(ticket, changedAgain.position(positionId)))) {
+        return replayed(answer.result);
+      }
     }
     this.reachable(read, positionId, userId, Permission.POSITIONS_MODIFY);
     try {

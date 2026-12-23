@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import type { Prisma } from '@prisma/client';
 import { IDEMPOTENCY_HEADER } from '@tp/shared-types';
 import { MetricsService } from '../metrics/metrics.service';
 import { clientSkewMs } from './order-timeline';
@@ -25,7 +26,7 @@ import {
 } from '../common/decorators/current-user.decorator';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator';
 import { AfterAnswer } from '../common/after-answer/after-answer.service';
-import { IdempotencyService } from '../common/idempotency/idempotency.service';
+import { changedAgain, IdempotencyService } from '../common/idempotency/idempotency.service';
 import { AccountAccessService } from '../accounts/account-access.service';
 import { AccountStateService } from './account-state.service';
 import { OrdersService } from './orders.service';
@@ -83,8 +84,9 @@ export class TradingController {
     key: string,
     body: unknown,
     operation: () => Promise<T>,
+    changed?: Prisma.Sql,
   ): Promise<T> {
-    return this.idempotency.run(this.idempotency.ticket(scope, key, body), operation);
+    return this.idempotency.run(this.idempotency.ticket(scope, key, body), operation, changed);
   }
 
   /**
@@ -239,15 +241,21 @@ export class TradingController {
     @Body() body: ModifyPendingDto,
     @IdempotencyKey() key: string,
   ) {
-    return this.once(`pending-modify:${user.id}`, key, { id, ...body }, () =>
-      this.orders.modifyPending(user.id, {
-        orderId: id,
-        ...(body.price === undefined ? {} : { price: body.price }),
-        ...(body.stopPrice === undefined ? {} : { stopPrice: body.stopPrice }),
-        ...(body.volume === undefined ? {} : { volume: body.volume }),
-        ...(body.stopLoss === undefined ? {} : { stopLoss: body.stopLoss }),
-        ...(body.takeProfit === undefined ? {} : { takeProfit: body.takeProfit }),
-      }),
+    return this.once(
+      `pending-modify:${user.id}`,
+      key,
+      { id, ...body },
+      () =>
+        this.orders.modifyPending(user.id, {
+          orderId: id,
+          ...(body.price === undefined ? {} : { price: body.price }),
+          ...(body.stopPrice === undefined ? {} : { stopPrice: body.stopPrice }),
+          ...(body.volume === undefined ? {} : { volume: body.volume }),
+          ...(body.stopLoss === undefined ? {} : { stopLoss: body.stopLoss }),
+          ...(body.takeProfit === undefined ? {} : { takeProfit: body.takeProfit }),
+        }),
+      // Moved back to where it was earlier is asked again, not already done.
+      changedAgain.order(id),
     );
   }
 

@@ -231,6 +231,76 @@ suite('Trading commands as one statement (integration)', () => {
         }),
       ).toBe(1);
     });
+
+    /**
+     * What every phone before 2.1.0 does: the key is made from what is asked, so a stop
+     * moved to 4500, to 4510 and back to 4500 asks the first question twice.
+     */
+    describe('made from what is asked', () => {
+      const position = async () => {
+        const { userId, accountId } = await createAccount(prisma, { balance: '100000' });
+        const { positionId } = await submit(userId, accountId, 'o1');
+        const id = positionId!;
+        return {
+          move: async (stopLoss: string) => {
+            const { result, after } = await stack.positions.submitModify(
+              userId,
+              { positionId: id, stopLoss },
+              ticket(`modify:${userId}`, `levels:${stopLoss}`, { id, stopLoss }),
+            );
+            await after;
+            return result.stopLoss;
+          },
+          stop: async () =>
+            (await prisma.position.findUniqueOrThrow({ where: { id } })).stopLoss?.toString(),
+          moves: () => prisma.positionEvent.count({ where: { positionId: id, type: 'MODIFIED' } }),
+        };
+      };
+      /** As if the answers so far were a minute old: longer than any machine retries. */
+      const aMinuteLater = () =>
+        prisma.$executeRaw`UPDATE idempotency_keys SET created_at = created_at - interval '1 minute'`;
+
+      it('moves a stop back to where it was earlier', async () => {
+        const { move, stop, moves } = await position();
+        await move('4500');
+        await move('4510');
+        await aMinuteLater();
+        expect(await move('4500')).toBe('4500');
+        expect(await stop()).toBe('4500');
+        expect(await moves()).toBe(3);
+        // And its answer is on record again.
+        expect(await move('4500')).toBe('4500');
+        expect(await moves()).toBe(3);
+      });
+
+      it('takes the same request straight after for a retry, which undoes nothing', async () => {
+        const { move, stop, moves } = await position();
+        await move('4500');
+        await move('4510');
+        expect(await move('4500')).toBe('4500');
+        expect(await stop()).toBe('4510');
+        expect(await moves()).toBe(2);
+      });
+
+      it('repeats the answer, however old, while nothing has changed since', async () => {
+        const { move, moves } = await position();
+        await move('4500');
+        await aMinuteLater();
+        expect(await move('4500')).toBe('4500');
+        expect(await moves()).toBe(1);
+      });
+
+      it('asked for several times at once, moves it once', async () => {
+        const { move, stop, moves } = await position();
+        await move('4500');
+        await move('4510');
+        await aMinuteLater();
+        const answers = await Promise.all(Array.from({ length: 6 }, () => move('4500')));
+        expect(new Set(answers)).toEqual(new Set(['4500']));
+        expect(await stop()).toBe('4500');
+        expect(await moves()).toBe(3);
+      });
+    });
   });
 
   describe('the margin check', () => {

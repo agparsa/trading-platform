@@ -198,6 +198,15 @@ a transfer nobody answered for is told the same way: "the position is unchanged"
 said of a refusal, and of nothing else. `scripts/asking-keys.test.ts` fails if a
 client makes up such a key again, or says so without having asked.
 
+Phones from before 2.1.0 go on sending the second kind of key, and nothing makes
+anybody update. So the server has a half of its own, for the two requests that _set_
+something: a change of a position's levels, and a change of a resting order. Asked for
+again in the same words, one is carried out again when its answer is more than ten
+seconds old and something else has been set since (`IdempotencyService.outdated`). An
+order sent twice must be one order; a stop set twice is one stop, and the only thing a
+repeated answer could get wrong was where the stop is now. Within the ten seconds it is
+a machine's retry, which must not undo what was asked in between.
+
 `POST /withdrawals` and `POST /payments` had asked for a key and thrown it away.
 They run under a claim now, like everything else here.
 
