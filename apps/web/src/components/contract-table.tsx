@@ -1,14 +1,25 @@
 'use client';
 
-import { commissionPerLotFor } from '@/lib/ticket';
 import type { AccountSummary } from '@/lib/queries';
 import { Fragment, useState } from 'react';
 import Link from 'next/link';
+import {
+  commissionPerLotFor,
+  marginTerms,
+  plain,
+  tickValuePerLot,
+  weeklyHours,
+} from '@tp/trading-core';
 import { cn } from '@tp/ui';
 import { price, signedChange, toneClass, toneOf } from '@/lib/format';
 import { marketNotice } from '@/lib/market-state';
-import { marginTerms, plain, sessionLines, tickValuePerLot } from '@/lib/contract-spec';
-import { useSymbolDetail, type MarketStatsRow, type QuoteRow, type SymbolRow } from '@/lib/queries';
+import {
+  useSymbolDetail,
+  type MarketStatsRow,
+  type QuoteRow,
+  type SymbolRow,
+  type TradingSession,
+} from '@/lib/queries';
 import { InstrumentIcon } from './instrument-icon';
 import { EmptyState } from './primitives';
 
@@ -236,7 +247,7 @@ function HoursRow({ code }: { code: string }) {
             <span className="text-terminal-muted">
               Trading hours ({detail.data.session.timezone}):
             </span>
-            {sessionLines(detail.data.session).map((line) => (
+            {hoursInWords(detail.data.session).map((line) => (
               <span key={line} className="numeric text-terminal-text">
                 {line}
               </span>
@@ -246,4 +257,12 @@ function HoursRow({ code }: { code: string }) {
       </td>
     </tr>
   );
+}
+
+/** The hours as lines, or the one sentence there is when they are not a list. */
+function hoursInWords(session: TradingSession): readonly string[] {
+  const hours = weeklyHours(session);
+  if (hours === 'none') return ['No trading hours are configured'];
+  if (hours === 'always') return ['Around the clock, every day'];
+  return hours;
 }

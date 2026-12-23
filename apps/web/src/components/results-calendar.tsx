@@ -5,7 +5,7 @@ import { cn } from '@tp/ui';
 import { toDecimal } from '@tp/financial-core';
 import { money, price, signedMoney, toneClass, toneOf } from '@/lib/format';
 import { useSymbols, useTrades } from '@/lib/queries';
-import { dayOf, monthWeeks, resultsByDay, shiftMonth } from '@/lib/trade-results';
+import { dayOf, monthWeeks, resultsByDay, shiftMonth } from '@tp/trading-core';
 import { useT } from '@/lib/use-locale';
 import { SymbolMark } from './instrument-icon';
 import { Panel, SideBadge } from './primitives';

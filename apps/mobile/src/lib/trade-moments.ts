@@ -9,7 +9,14 @@ import { useSyncExternalStore } from 'react';
  * that a price touched a line. A moment is display: it is shown once and
  * forgotten; the record is the position list, the history and the bell.
  */
-export type TradeMomentKind = 'opened' | 'target' | 'stop' | 'trail' | 'liquidated';
+export type TradeMomentKind =
+  | 'opened'
+  | 'target'
+  | 'stop'
+  | 'trail'
+  | 'liquidated'
+  /** A price alert went off: nothing was traded, so it is neither good news nor bad. */
+  | 'level';
 
 export interface TradeMoment {
   /** The news it is about; the same news twice is one moment. */

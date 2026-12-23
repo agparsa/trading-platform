@@ -1,4 +1,3 @@
-import type { MarketStatusDto } from '@tp/shared-types';
 import { marketLabel } from '../../lib/market-state';
 import { listRow, sunken } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -15,20 +14,16 @@ import {
 import { useRouter } from 'expo-router';
 import { useSession } from '../../lib/session';
 import { useRealtimeQuotes } from '../../lib/use-realtime-quotes';
-import {
-  Button,
-  Chip,
-  Empty,
-  ErrorNote,
-  InstrumentBadge,
-  Screen,
-  SkeletonRows,
-} from '../../components/ui';
+import { Chip, Empty, ErrorNote, InstrumentBadge, Screen, SkeletonRows } from '../../components/ui';
+import { ActionTile } from '../../components/action-tile';
 import { BottomSheet } from '../../components/bottom-sheet';
 import { useDockSpace } from '../../components/dock';
 import { SidePair } from '../../components/side-pair';
 import { Stage } from '../../components/stage';
+import { StarButton } from '../../components/star';
 import { instrumentMark, type InstrumentFamily } from '../../lib/instrument-mark';
+import type { Instrument } from '../../lib/instruments';
+import { useFavourites } from '../../lib/use-favourites';
 import { Sparkline, useDayBars, type DayBars } from '../../components/sparkline';
 import { higherOf, lowerOf, pointsBetween, splitPips, spreadPoints } from '../../lib/price';
 import { showPrice } from '../../lib/precisions';
@@ -48,24 +43,15 @@ interface Quote {
   timestamp: number;
 }
 
-/** `/symbols` returns the contract spec plus whether its session is open. */
-interface Instrument {
-  code: string;
-  description: string;
-  quoteCurrency: string;
-  /** Decimals the instrument is quoted to; every price is spelled with them. */
-  pricePrecision?: number;
-  enabled: boolean;
-  sessionOpen: boolean;
-  /** Why the market is shut, and when it is not (§36). Absent on an older API. */
-  market?: MarketStatusDto;
-}
+/** A family of instruments, all of them, or the ones marked with a star. */
+type Shown = InstrumentFamily | 'all' | 'fav';
 
 export default function Market(): React.ReactElement {
   const t = useT();
   const { api } = useSession();
   const [search, setSearch] = useState('');
-  const [family, setFamily] = useState<InstrumentFamily | 'all'>('all');
+  const [family, setFamily] = useState<Shown>('all');
+  const favourites = useFavourites();
   const [view, setView] = useState<'list' | 'table'>('list');
   const router = useRouter();
   const [instruments, setInstruments] = useState<Instrument[] | null>(null);
@@ -122,7 +108,10 @@ export default function Market(): React.ReactElement {
   const rows = (instruments ?? []).filter(
     (instrument) =>
       instrument.enabled &&
-      (family === 'all' || instrumentMark(instrument.code).family === family) &&
+      (family === 'all' ||
+        (family === 'fav'
+          ? favourites.includes(instrument.code)
+          : instrumentMark(instrument.code).family === family)) &&
       (needle === '' ||
         instrument.code.includes(needle) ||
         instrument.description.toUpperCase().includes(needle)),
@@ -188,6 +177,7 @@ export default function Market(): React.ReactElement {
               {FAMILIES.filter(
                 (value) =>
                   value === 'all' ||
+                  value === 'fav' ||
                   (instruments ?? []).some(
                     (row) => row.enabled && instrumentMark(row.code).family === value,
                   ),
@@ -195,6 +185,7 @@ export default function Market(): React.ReactElement {
                 <Chip
                   key={value}
                   label={t(`quotes.family.${value}`)}
+                  {...(value === 'fav' ? { icon: 'star' as const } : {})}
                   active={family === value}
                   onPress={() => setFamily(value)}
                 />
@@ -234,6 +225,12 @@ export default function Market(): React.ReactElement {
           ListEmptyComponent={
             instruments === null ? (
               <SkeletonRows rows={8} label={t('common.loading')} />
+            ) : family === 'fav' && needle === '' ? (
+              <Empty
+                icon="star"
+                message={t('quotes.noFavourites')}
+                hint={t('quotes.noFavouritesHint')}
+              />
             ) : (
               <Empty art="search" message={t('quotes.none')} />
             )
@@ -349,6 +346,12 @@ export default function Market(): React.ReactElement {
           busy={oneTap.busy}
           onClose={() => setOpen(null)}
           closes={open === null ? undefined : dayBars[open]?.closes}
+          rising={
+            open === null ||
+            changePercent(dayBars[open]?.first ?? null, quotes[open]?.bid ?? null)?.startsWith(
+              '-',
+            ) !== true
+          }
           onTrade={(side) => {
             if (open === null) return;
             press(open, side);
@@ -365,6 +368,18 @@ export default function Market(): React.ReactElement {
             const code = open;
             setOpen(null);
             router.push(`/trade/${code}?side=BUY`);
+          }}
+          onAlert={() => {
+            if (open === null) return;
+            const code = open;
+            setOpen(null);
+            router.push(`/(tabs)/alerts?symbol=${code}&at=${Date.now()}`);
+          }}
+          onDetails={() => {
+            if (open === null) return;
+            const code = open;
+            setOpen(null);
+            router.push(`/instrument/${code}`);
           }}
         />
       </Screen>
@@ -484,7 +499,7 @@ function BarButton({
   );
 }
 
-const FAMILIES: ReadonlyArray<InstrumentFamily | 'all'> = ['all', 'fx', 'metal', 'crypto', 'other'];
+const FAMILIES: readonly Shown[] = ['fav', 'all', 'fx', 'metal', 'crypto', 'other'];
 
 /**
  * A price, coloured by its last move — blue up, red down, as MetaTrader
@@ -542,9 +557,10 @@ function TickPrice({
 }
 
 /**
- * The row's sheet, as MetaTrader opens one: the instrument, its live SELL and
- * BUY (sending at once with one-tap, opening the ticket otherwise), the chart,
- * the full ticket, and the facts — spread, the day's range, the session.
+ * The row's sheet, as MetaTrader opens one: the instrument and its star, its live
+ * SELL and BUY (sending at once with one-tap, opening the ticket otherwise), the
+ * facts — spread, the day's range, the session — and the ways on from here: the
+ * chart, the full ticket, a price alert, and the contract's own page.
  */
 function QuoteSheet({
   instrument,
@@ -552,24 +568,31 @@ function QuoteSheet({
   low,
   high,
   closes,
+  rising,
   armed,
   busy,
   onClose,
   onTrade,
   onChart,
   onTicket,
+  onAlert,
+  onDetails,
 }: {
   instrument: Instrument | undefined;
   quote: Quote | undefined;
   low: string | null;
   high: string | null;
   closes: readonly number[] | undefined;
+  /** Up on the day, by the same figure the row shows. */
+  rising: boolean;
   armed: boolean;
   busy: string | null;
   onClose: () => void;
   onTrade: (side: 'BUY' | 'SELL') => void;
   onChart: () => void;
   onTicket: () => void;
+  onAlert: () => void;
+  onDetails: () => void;
 }): React.ReactElement {
   const t = useT();
   const { width } = useWindowDimensions();
@@ -577,20 +600,19 @@ function QuoteSheet({
   const precision = instrument?.pricePrecision;
   const spread =
     quote === undefined ? null : (spreadPoints(quote.spread, precision) ?? quote.spread);
-  const rising =
-    closes === undefined || closes.length < 2 || (closes.at(-1) ?? 0) >= (closes[0] ?? 0);
   return (
     <BottomSheet visible={instrument !== undefined} onClose={onClose}>
       {instrument === undefined ? null : (
         <View style={styles.sheet}>
           <View style={styles.sheetHead}>
             <InstrumentBadge code={code} size={44} />
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.sheetCode}>{code}</Text>
               <Text style={styles.sheetName} numberOfLines={1}>
                 {instrument.description}
               </Text>
             </View>
+            <StarButton code={code} />
             <View style={styles.session}>
               <View
                 style={[
@@ -643,20 +665,10 @@ function QuoteSheet({
           />
           {armed ? <Text style={styles.sheetArmed}>{t('quotes.armedHint')}</Text> : null}
           <View style={styles.sheetActions}>
-            <Button
-              label={t('quotes.chart')}
-              icon="chart"
-              variant="secondary"
-              onPress={onChart}
-              style={{ flex: 1 }}
-            />
-            <Button
-              label={t('quotes.newOrder')}
-              icon="trade"
-              variant="secondary"
-              onPress={onTicket}
-              style={{ flex: 1 }}
-            />
+            <ActionTile icon="chart" label={t('quotes.chart')} onPress={onChart} />
+            <ActionTile icon="trade" label={t('quotes.order')} onPress={onTicket} />
+            <ActionTile icon="bell" label={t('quotes.alert')} onPress={onAlert} />
+            <ActionTile icon="info" label={t('quotes.details')} onPress={onDetails} />
           </View>
         </View>
       )}

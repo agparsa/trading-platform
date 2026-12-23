@@ -3,7 +3,7 @@
 import { cn } from '@tp/ui';
 import { signedMoney, toneClass, toneOf } from '@/lib/format';
 import { useTrades } from '@/lib/queries';
-import { resultsBySymbol } from '@/lib/trade-results';
+import { resultsBySymbol } from '@tp/trading-core';
 import { useT } from '@/lib/use-locale';
 import { SymbolMark } from './instrument-icon';
 import { Panel } from './primitives';

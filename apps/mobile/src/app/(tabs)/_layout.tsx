@@ -29,17 +29,30 @@ const HIDDEN: ReadonlyArray<{ name: string; title: MessageKey }> = [
   { name: 'index', title: 'screen.account' },
   { name: 'positions', title: 'screen.positions' },
   { name: 'orders', title: 'screen.orders' },
+  { name: 'wallet', title: 'screen.wallet' },
+  { name: 'performance', title: 'screen.performance' },
+  { name: 'order-log', title: 'screen.orderLog' },
+  { name: 'alerts', title: 'screen.alerts' },
   { name: 'notifications', title: 'screen.notifications' },
   { name: 'profile', title: 'screen.profile' },
   { name: 'security', title: 'screen.security' },
   { name: 'settings', title: 'screen.settings' },
 ];
 
-/** Each shows its own figure on its stage: the equity, whose it is, how safe it is. */
-const OWN_STAGE = new Set(['index', 'profile', 'security']);
+/** Each shows its own figure on its stage: the equity, the balance, whose it is, how safe it is. */
+const OWN_STAGE = new Set(['index', 'wallet', 'performance', 'alerts', 'profile', 'security']);
 
 /** Lists are the sheet itself; these are boxes on the page. */
-const ON_PAGE = new Set(['more', 'index', 'profile', 'security', 'settings']);
+const ON_PAGE = new Set([
+  'more',
+  'index',
+  'wallet',
+  'performance',
+  'alerts',
+  'profile',
+  'security',
+  'settings',
+]);
 const sheetOf = (name: string | undefined) =>
   name !== undefined && ON_PAGE.has(name) ? 'background' : 'surface';
 

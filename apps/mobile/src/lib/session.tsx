@@ -35,6 +35,7 @@ import {
 } from './notifications';
 import { TradingEventHandler, toTradingEvent } from './trading-events';
 import { ExpoSoundPlayer, silentPlayer, type SoundPlayerPort } from './sound-player';
+import { favourites } from './use-favourites';
 
 /** What presenting a provider's ticket led to; see docs/external-sign-in.md. */
 export type ExternalOutcome =
@@ -351,6 +352,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
     if (held !== null) void farewell.say(held.refreshToken);
     await tokens.clear();
     setEnded(false);
+    await favourites.forget();
     await leave();
   }, [tokens, farewell, leave]);
 

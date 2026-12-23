@@ -1,5 +1,19 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AccountStatus, CloseReason, NotificationCategory, OrderType } from '@prisma/client';
+import {
+  AccountStatus,
+  CloseReason,
+  NotificationCategory,
+  OrderEventType,
+  OrderStatus,
+  OrderType,
+  PaymentStatus,
+  PriceAlertStatus,
+  SecurityEventKind,
+  WalletTransactionType,
+  WithdrawalStatus,
+} from '@prisma/client';
 import { MESSAGES, deviceLocale, refusalText, translate, english } from './messages';
 
 describe('the app’s words', () => {
@@ -20,9 +34,9 @@ describe('the app’s words', () => {
   });
 
   it('fills placeholders and leaves a missing one visible', () => {
-    expect(translate('en', 'quotes.spread', { spread: '0.14' })).toBe('Spread 0.14');
+    expect(translate('en', 'wallet.until', { when: '2 Dec' })).toBe('until 2 Dec');
     expect(translate('fa', 'positions.open', { n: 3 })).toBe('3 باز');
-    expect(translate('en', 'quotes.spread')).toBe('Spread {spread}');
+    expect(translate('en', 'wallet.until')).toBe('until {when}');
   });
 
   it('picks Persian for a Persian phone and English otherwise', () => {
@@ -60,5 +74,35 @@ describe('the app’s words', () => {
     expect(missing('category', NotificationCategory)).toEqual([]);
     expect(missing('orders.kind', OrderType)).toEqual([]);
     expect(missing('account.status', AccountStatus)).toEqual([]);
+    expect(missing('secev', SecurityEventKind)).toEqual([]);
+    expect(missing('olog.status', OrderStatus)).toEqual([]);
+    expect(missing('trail.event', OrderEventType)).toEqual([]);
+    expect(missing('palerts.status', PriceAlertStatus)).toEqual([]);
+    expect(missing('wallet.payment', PaymentStatus)).toEqual([]);
+    expect(missing('wallet.withdrawal', WithdrawalStatus)).toEqual([]);
+    expect(missing('wallet.moves', WalletTransactionType)).toEqual([]);
+  });
+
+  /**
+   * Thirty-four messages were in both dictionaries on 23 December that no screen
+   * had shown for weeks: each redesign left its old words behind. A key is in
+   * use when it is written somewhere, or belongs to a family some screen builds
+   * its keys from (`reason.${reason}`).
+   */
+  it('keeps no message that nothing shows', () => {
+    const src = join(__dirname, '..');
+    const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(
+      (file) => /\.tsx?$/.test(file) && !/messages(\.test)?\.ts$/.test(file),
+    );
+    const own = readFileSync(join(src, 'lib', 'messages.ts'), 'utf8');
+    const text = [
+      ...files.map((file) => readFileSync(join(src, file), 'utf8')),
+      own.slice(own.lastIndexOf('export const MESSAGES')),
+    ].join('\n');
+    const families = [...text.matchAll(/`([\w.]+\.)\$\{/g)].map((match) => match[1] ?? '');
+    const unused = Object.keys(MESSAGES.en).filter(
+      (key) => !text.includes(`'${key}'`) && !families.some((family) => key.startsWith(family)),
+    );
+    expect(unused).toEqual([]);
   });
 });

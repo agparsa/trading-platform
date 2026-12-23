@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { cn } from '@tp/ui';
 import { signedMoney, toneClass, toneOf } from '@/lib/format';
 import type { TradeRow } from '@/lib/queries';
-import { heldText, summarise } from '@/lib/trade-results';
+import { heldText, summarise } from '@tp/trading-core';
 import { useT } from '@/lib/use-locale';
 import { Panel } from './primitives';
 

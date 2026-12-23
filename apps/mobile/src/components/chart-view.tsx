@@ -255,7 +255,8 @@ export function ChartView({
   const moments = useTradeMoments();
   const here = still ? undefined : moments.filter((m) => m.symbol === symbol).at(-1);
   const moment = useMemo<ChartMoment | null>(() => {
-    if (here === undefined) return null;
+    // An alert going off traded nothing, and marks nothing on the chart.
+    if (here === undefined || here.kind === 'level') return null;
     const winning = isWinning(here);
     const colour =
       here.kind === 'opened'

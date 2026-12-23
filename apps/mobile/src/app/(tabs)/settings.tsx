@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import type {
   NotificationCategory,
   NotificationPreferenceDto,
@@ -32,7 +31,6 @@ function label(category: string, t: Translate): string {
 export default function Settings(): React.ReactElement {
   const t = useT();
   const { api, preferences, refreshPreferences, signOut } = useSession();
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const dockSpace = useDockSpace();
 
@@ -165,13 +163,7 @@ export default function Settings(): React.ReactElement {
             ))}
         </Card>
 
-        <Button
-          label={t('common.signOut')}
-          variant="danger"
-          onPress={() => {
-            void signOut().then(() => router.replace('/login'));
-          }}
-        />
+        <Button label={t('common.signOut')} variant="danger" onPress={() => void signOut()} />
       </ScrollView>
     </Screen>
   );

@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { AuthField } from './auth';
 import { BottomSheet } from './bottom-sheet';
-import { PasswordField, Row, SheetBody } from './rows';
+import { PasswordField, Row, SecondFactorField, SheetBody } from './rows';
 import { said } from './sign-in-methods';
 import { Button, Card, Chip } from './ui';
 import { shortDay } from '../lib/format';
@@ -154,7 +153,7 @@ export function TwoFactor({
                 autoFocus
               />
             ) : null}
-            <CodeField value={code} onChange={setCode} autoFocus={!passwordSet} />
+            <SecondFactorField value={code} onChange={setCode} autoFocus={!passwordSet} />
             <Button
               label={t('twoFactor.turnOff')}
               variant="danger"
@@ -187,7 +186,7 @@ export function TwoFactor({
               />
             </View>
             <Text style={styles.then}>{t('twoFactor.codeHint')}</Text>
-            <CodeField value={code} onChange={setCode} />
+            <SecondFactorField value={code} onChange={setCode} recovery={false} />
             <Button
               label={t('twoFactor.setUp')}
               busy={busy}
@@ -214,32 +213,6 @@ export function TwoFactor({
         )}
       </BottomSheet>
     </Card>
-  );
-}
-
-function CodeField({
-  value,
-  onChange,
-  autoFocus = false,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  autoFocus?: boolean;
-}): React.ReactElement {
-  const t = useT();
-  return (
-    <AuthField
-      label={t('twoFactor.code')}
-      icon="shield"
-      value={value}
-      onChange={onChange}
-      inputProps={{
-        autoFocus,
-        autoCorrect: false,
-        autoCapitalize: 'none',
-        autoComplete: 'one-time-code',
-      }}
-    />
   );
 }
 

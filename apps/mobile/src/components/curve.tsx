@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing } from 'react-native';
 import Svg, { Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
+import { curveShape } from '../lib/curve-shape';
 import { theme } from '../lib/theme';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 
@@ -41,12 +42,7 @@ export function Curve({
   }, [draw, signature, still]);
 
   if (points.length < 2 || width <= 0) return null;
-  const top = Math.max(...points, 0);
-  const foot = Math.min(...points, 0);
-  const span = top - foot || 1;
-  const inset = 3;
-  const y = (value: number) => inset + (height - inset * 2) * (1 - (value - foot) / span);
-  const x = (index: number) => (index / (points.length - 1)) * width;
+  const { x, y } = curveShape(points, width, height);
   let length = 0;
   const line = points
     .map((value, index) => {

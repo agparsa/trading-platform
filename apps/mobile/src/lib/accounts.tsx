@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { CommissionSchedule } from '@tp/trading-core';
 import { useSession } from './session';
 import { resolveSelection, type SelectableAccount } from './account-selection';
 import { rememberedAccount } from './remembered-account';
@@ -30,6 +31,8 @@ export interface Account extends SelectableAccount {
   /** The balance when the list was read; the live figure is the account state's. */
   readonly balance: string;
   readonly leverage: number;
+  /** The rates of the fee schedule this account is on, when it is on one. */
+  readonly commission?: CommissionSchedule;
 }
 
 interface AccountsValue {

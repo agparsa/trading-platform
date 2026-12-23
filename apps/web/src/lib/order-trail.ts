@@ -1,3 +1,4 @@
+import { orderFacts, orderWhy, type OrderFact } from '@tp/trading-core';
 import type { OrderEventRow } from './queries';
 import { translate, wordsFor, type MessageKey } from './messages';
 
@@ -34,25 +35,25 @@ export const ORDER_EVENT_LABEL: Record<string, MessageKey> = {
   EXPIRED: 'trail.event.EXPIRED',
 };
 
-const FACTS: ReadonlyArray<readonly [key: string, label: MessageKey]> = [
-  ['volume', 'trail.fact.volume'],
-  ['filledVolume', 'trail.fact.filledVolume'],
-  ['price', 'trail.fact.price'],
-  ['averagePrice', 'trail.fact.averagePrice'],
-  ['restingPrice', 'trail.fact.restingPrice'],
-  ['stopPrice', 'trail.fact.stopPrice'],
-  ['stopLoss', 'trail.fact.stopLoss'],
-  ['takeProfit', 'trail.fact.takeProfit'],
-  ['bid', 'trail.fact.bid'],
-  ['ask', 'trail.fact.ask'],
-  ['timeInForce', 'trail.fact.timeInForce'],
-  ['expiresAt', 'trail.fact.expiresAt'],
-  ['previousPrice', 'trail.fact.previousPrice'],
-  ['previousStopPrice', 'trail.fact.previousStopPrice'],
-  ['previousStopLoss', 'trail.fact.previousStopLoss'],
-  ['previousTakeProfit', 'trail.fact.previousTakeProfit'],
-  ['previousVolume', 'trail.fact.previousVolume'],
-];
+const FACT_LABEL: Readonly<Record<OrderFact, MessageKey>> = {
+  volume: 'trail.fact.volume',
+  filledVolume: 'trail.fact.filledVolume',
+  price: 'trail.fact.price',
+  averagePrice: 'trail.fact.averagePrice',
+  restingPrice: 'trail.fact.restingPrice',
+  stopPrice: 'trail.fact.stopPrice',
+  stopLoss: 'trail.fact.stopLoss',
+  takeProfit: 'trail.fact.takeProfit',
+  bid: 'trail.fact.bid',
+  ask: 'trail.fact.ask',
+  timeInForce: 'trail.fact.timeInForce',
+  expiresAt: 'trail.fact.expiresAt',
+  previousPrice: 'trail.fact.previousPrice',
+  previousStopPrice: 'trail.fact.previousStopPrice',
+  previousStopLoss: 'trail.fact.previousStopLoss',
+  previousTakeProfit: 'trail.fact.previousTakeProfit',
+  previousVolume: 'trail.fact.previousVolume',
+};
 
 export interface TrailLine {
   readonly label: string;
@@ -64,21 +65,14 @@ export interface TrailLine {
 
 export function trailLines(events: readonly OrderEventRow[], t: Translate = ENGLISH): TrailLine[] {
   return events.map((event) => {
-    const payload = event.payload ?? {};
-    const facts = FACTS.flatMap(([key, label]) => {
-      const value = payload[key];
-      return value === undefined || value === null || value === ''
-        ? []
-        : [`${t(label)} ${t('trail.value', { value: String(value) })}`];
-    }).join(' · ');
-    const by =
-      typeof payload['by'] === 'string'
-        ? t('trail.by', { who: payload['by'].toLowerCase() })
-        : null;
-    const reason = typeof payload['reason'] === 'string' ? payload['reason'] : null;
+    const facts = orderFacts(event.payload).map(
+      ({ fact, value }) => `${t(FACT_LABEL[fact])} ${t('trail.value', { value })}`,
+    );
+    const { by, reason } = orderWhy(event.payload);
+    if (by !== null) facts.push(t('trail.by', { who: by }));
     return {
       label: wordsFor(ORDER_EVENT_LABEL, event.type, t),
-      facts: [facts, by].filter((part) => part !== null && part !== '').join(' · '),
+      facts: facts.join(' · '),
       reason,
       at: event.at,
     };

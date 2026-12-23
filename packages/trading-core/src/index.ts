@@ -7,3 +7,6 @@ export * from './price-alerts';
 export * from './levels';
 export * from './performance';
 export * from './equity-curve';
+export * from './trade-results';
+export * from './contract-terms';
+export * from './order-facts';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockTime, dayHeading, groupDigits, shortDay, shortMoment } from './format';
+import { briefMoment, clockTime, dayHeading, groupDigits, shortDay, shortMoment } from './format';
 
 describe('groupDigits', () => {
   it('groups the whole part and keeps the fraction exactly', () => {
@@ -31,6 +31,12 @@ describe('dates', () => {
     expect(shortMoment(new Date(2026, 11, 2, 9, 5, 7).toISOString(), true)).toBe(
       '2 Dec 2026, 09:05:07',
     );
+  });
+
+  it('leaves the year out of a recent list, and puts it back for another year', () => {
+    expect(briefMoment(local, new Date(2026, 11, 23))).toBe('2 Dec, 09:05');
+    expect(briefMoment(local, new Date(2027, 0, 3))).toBe('2 Dec 2026, 09:05');
+    expect(briefMoment('nonsense')).toBe('—');
   });
 
   it('says nothing rather than "Invalid Date"', () => {

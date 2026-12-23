@@ -5,6 +5,7 @@ import { Icon, type IconName } from './icons';
 import { ErrorNote } from './ui';
 import { useT } from '../lib/i18n';
 import { theme, themedStyles } from '../lib/theme';
+import { asciiDigits } from '../lib/typed-number';
 
 /**
  * A line in a box: what it is, how it stands, and what can be done about it.
@@ -182,6 +183,64 @@ export function PasswordField({
   );
 }
 
+/**
+ * The second factor: six digits from an authenticator app, on a pad of digits.
+ *
+ * Or a recovery code, which is longer and has letters in it. The sign-in page
+ * took eight digits and nothing else, so the one time those codes are for — the
+ * authenticator is gone — was the one time the phone could not take one.
+ */
+export function SecondFactorField({
+  value,
+  onChange,
+  autoFocus = false,
+  recovery: offered = true,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  autoFocus?: boolean;
+  /** Not where only the app's own code will do: proving that it was set up. */
+  recovery?: boolean;
+}): React.ReactElement {
+  const t = useT();
+  const [recovery, setRecovery] = useState(false);
+  return (
+    <View>
+      <AuthField
+        // A pad already on screen does not change its keys; a new field does.
+        key={recovery ? 'recovery' : 'app'}
+        label={t(recovery ? 'twoFactor.recoveryCode' : 'twoFactor.code')}
+        icon="shield"
+        value={value}
+        onChange={(text) => onChange(asciiDigits(text))}
+        inputProps={{
+          autoFocus: autoFocus || recovery,
+          autoCorrect: false,
+          autoCapitalize: recovery ? 'characters' : 'none',
+          autoComplete: recovery ? 'off' : 'one-time-code',
+          keyboardType: recovery ? 'default' : 'number-pad',
+          maxLength: recovery ? 24 : 6,
+        }}
+      />
+      {offered ? (
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={() => {
+            onChange('');
+            setRecovery(!recovery);
+          }}
+          style={({ pressed }) => [styles.other, pressed ? { opacity: 0.6 } : null]}
+        >
+          <Text style={styles.otherText}>
+            {t(recovery ? 'twoFactor.useApp' : 'twoFactor.useRecovery')}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = themedStyles(() => ({
   row: {
     flexDirection: 'row',
@@ -213,6 +272,12 @@ const styles = themedStyles(() => ({
     fontSize: theme.type.small,
     lineHeight: 18,
     marginTop: 2,
+  },
+  other: { alignSelf: 'flex-end', marginTop: -4, marginBottom: theme.spacing(1) },
+  otherText: {
+    fontFamily: theme.font.semibold,
+    color: theme.colors.accent,
+    fontSize: theme.type.small,
   },
   sheet: { flexGrow: 0, flexShrink: 1 },
   sheetContent: { paddingHorizontal: theme.spacing(2.5), paddingBottom: theme.spacing(1) },

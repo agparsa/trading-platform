@@ -142,3 +142,18 @@ The app opens the provider's page in the system browser, never in a view of its
 own — Google refuses those, and a person should see the address bar they type a
 password under. It returns to `tradingplatform://auth/external`
 (`APP_RETURN_URL`; the scheme is in `apps/mobile/app.json`).
+
+What came back is only a ticket and says nothing about who it is for: the app
+exchanges it, once, with the `verifier` it made before it left
+(`external-trip.ts`). On Android the return opens the app at `auth/external`; on an
+iPhone the browser hands the address back to the page that opened it. Either way one
+screen finishes the trip, and says what happened when it did not work: cancelled,
+too late, no address shared, or an account here already.
+
+A provider's button is on the sign-in page only when the server has that provider's
+keys (`GET /auth/external/providers`), and Security connects one to an account that
+is already open, or takes it off. The buttons follow each company's own rules for
+its mark and its words.
+
+Tried in the browser preview with stand-in providers. The system browser, the way
+back into the app and the providers themselves need a phone and real keys.

@@ -16,7 +16,8 @@ export interface TradeDay<T extends ClosedTrade> {
   readonly trades: readonly T[];
 }
 
-const localDay = (time: Date): string => {
+/** The phone's calendar day an instant falls on: `2026-12-02`. */
+export const localDay = (time: Date): string => {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())}`;
 };

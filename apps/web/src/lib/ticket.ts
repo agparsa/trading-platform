@@ -7,6 +7,7 @@ import {
 } from '@tp/financial-core';
 import { DomainError } from '@tp/shared-types';
 import {
+  commissionPerLotFor,
   outcomeAt,
   percentOfEquity,
   rewardToRisk as sharedRewardToRisk,
@@ -367,20 +368,6 @@ export function sizeForRisk(
   if (volume === null) return null;
   // As the lot step writes it: 0.08, not 0.080000.
   return toDecimal(volume).toFixed(Math.max(0, toDecimal(spec.volumeStep).decimalPlaces()));
-}
-
-/**
- * The commission per lot this account pays on this instrument: its fee
- * schedule's rate for the instrument, else the schedule's default, else the
- * instrument's own — the order the server resolves it in (`FeesService`).
- */
-export function commissionPerLotFor(
-  spec: Pick<SymbolRow, 'code' | 'commissionPerLot'>,
-  account: Pick<AccountSummary, 'commission'> | undefined,
-): string {
-  const schedule = account?.commission ?? null;
-  if (schedule === null) return spec.commissionPerLot;
-  return schedule.bySymbol[spec.code] ?? schedule.default ?? spec.commissionPerLot;
 }
 
 /**

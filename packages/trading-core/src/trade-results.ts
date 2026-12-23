@@ -1,9 +1,11 @@
 import { toDecimal } from '@tp/financial-core';
+import { dayIn } from './performance';
 
 /**
  * What a list of closed trades adds up to: by day, by instrument, and as a
- * whole. The trades are the server's; the sums are decimals, and every one of
- * them can be checked by adding the rows the trader can see.
+ * whole, for the web's journal and the phone's, which are the same journal. The
+ * trades are the server's; the sums are decimals, and every one of them can be
+ * checked by adding the rows the trader can see.
  */
 export interface ClosedTrade {
   readonly symbol: string;
@@ -48,12 +50,7 @@ function groupBy(
 
 /** `2026-12-22`, the day an instant falls on in a time zone. */
 export function dayOf(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(iso));
+  return dayIn(new Date(iso), timeZone);
 }
 
 /** Each day's result, keyed `YYYY-MM-DD`, in the trading server's own zone. */

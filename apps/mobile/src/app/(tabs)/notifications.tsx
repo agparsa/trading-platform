@@ -5,7 +5,7 @@ import { listRow } from '../../lib/surfaces';
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useSession } from '../../lib/session';
-import { Empty, ErrorNote, Screen, SkeletonRows } from '../../components/ui';
+import { Button, Empty, ErrorNote, Screen, SkeletonRows } from '../../components/ui';
 import { theme, themedStyles, withAlpha } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
 
@@ -66,6 +66,20 @@ export default function NotificationCentre(): React.ReactElement {
     }
   };
 
+  /** Everything at once, as the list says: greyed now, and read again if it was not kept. */
+  const markAllRead = async () => {
+    const now = new Date().toISOString();
+    setNotices(
+      (current) => current?.map((notice) => ({ ...notice, readAt: notice.readAt ?? now })) ?? null,
+    );
+    try {
+      await api.post('/notifications/read-all', {}, { idempotencyKey: `read-all:${now}` });
+    } catch {
+      void load();
+    }
+  };
+  const unread = (notices ?? []).some((notice) => notice.readAt === null);
+
   return (
     <Screen flush>
       {error === null ? null : (
@@ -85,6 +99,19 @@ export default function NotificationCentre(): React.ReactElement {
               void load().finally(() => setRefreshing(false));
             }}
           />
+        }
+        ListHeaderComponent={
+          unread ? (
+            <View style={styles.all}>
+              <Button
+                label={t('notices.readAll')}
+                variant="quiet"
+                size="sm"
+                onPress={() => void markAllRead()}
+                style={{ marginTop: 0 }}
+              />
+            </View>
+          ) : null
         }
         ListEmptyComponent={
           notices === null ? (
@@ -128,6 +155,7 @@ export default function NotificationCentre(): React.ReactElement {
 }
 
 const styles = themedStyles(() => ({
+  all: { alignItems: 'flex-end', paddingHorizontal: theme.spacing(1) },
   row: {
     ...listRow(),
     flexDirection: 'row',

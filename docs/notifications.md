@@ -367,6 +367,12 @@ carry an installation now. The mobile app knows its own — it comes from the OS
 `RefreshToken.installationId` records it, and revoking the device revokes every
 live token naming that installation.
 
+**And a notice goes only to a phone somebody is signed in on.** Until 23 December a
+push went to every active device of the account, whether or not its session was
+still there: a phone that was signed out of, or whose session had run out, went on
+showing the last person's fills on its lock screen. `PushService.signedInOn` keeps
+the installations that hold a live session.
+
 Two properties worth keeping:
 
 - **Rotation copies the installation from the row it replaces**, never from the

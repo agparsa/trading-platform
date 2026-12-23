@@ -37,6 +37,14 @@ export function shortMoment(iso: string, seconds = false): string {
   return `${shortDay(iso)}, ${seconds ? `${time}:${pad(at.getSeconds())}` : time}`;
 }
 
+/** "23 Dec, 14:05", for a list of recent things; with the year once it is another one. */
+export function briefMoment(iso: string, now = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '—';
+  const day = at.getFullYear() === now.getFullYear() ? shortDay(iso).slice(0, -5) : shortDay(iso);
+  return `${day}, ${clockTime(iso)}`;
+}
+
 /** "14:05" or, with `seconds`, "14:05:09": 24-hour, the phone's time zone. */
 export function clockTime(at: string | number, seconds = false): string {
   const when = new Date(at);

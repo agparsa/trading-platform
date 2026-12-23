@@ -9,6 +9,7 @@ import { LiveProvider } from '../lib/live';
 import { OpenBookProvider } from '../lib/open-book';
 import { OneTapProvider } from '../lib/one-tap';
 import { OneTapNotice } from '../components/one-tap';
+import { AlertWatch } from '../components/alert-watch';
 import { MomentOverlay } from '../components/moment-overlay';
 import { LocaleProvider, useT } from '../lib/i18n';
 import { useFonts } from 'expo-font';
@@ -60,6 +61,7 @@ export default function RootLayout(): React.ReactElement {
                               <AppStack />
                               <RememberRoute />
                               <OneTapNotice />
+                              <AlertWatch />
                               <MomentOverlay />
                               <Tour />
                               <LockScreen />
@@ -109,6 +111,7 @@ function AppStack(): React.ReactElement {
             own stage, with the price it would trade at. */}
         <Stack.Screen name="chart/[symbol]" options={{ title: '' }} />
         <Stack.Screen name="trade/[symbol]" options={{ headerShown: false }} />
+        <Stack.Screen name="instrument/[symbol]" options={{ headerShown: false }} />
       </Stack.Protected>
     </Stack>
   );

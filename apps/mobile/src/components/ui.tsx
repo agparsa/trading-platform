@@ -23,6 +23,7 @@ import { groupDigits } from '../lib/format';
 import { splitPips } from '../lib/price';
 import { box, boxTitle, field, fieldLabel, raised, sunken } from '../lib/surfaces';
 import { theme, themedStyles, withAlpha } from '../lib/theme';
+import { typedNumber } from '../lib/typed-number';
 import { useReducedMotion } from '../lib/use-reduced-motion';
 
 const NATIVE = Platform.OS !== 'web';
@@ -408,6 +409,7 @@ export function Input({
   hint,
   hintTone,
   footer,
+  lines = 1,
   style,
 }: {
   label: string;
@@ -419,6 +421,8 @@ export function Input({
   hintTone?: 'loss' | 'profit';
   /** Something under the hint: an estimate, a warning. */
   footer?: React.ReactNode;
+  /** More than one for words that run on: where to pay, a note. */
+  lines?: number;
   style?: StyleProp<ViewStyle>;
 }): React.ReactElement {
   const [focused, setFocused] = useState(false);
@@ -426,9 +430,14 @@ export function Input({
     <View style={[styles.inputWrap, style ?? null]}>
       <Text style={styles.inputLabel}>{label}</Text>
       <TextInput
-        style={[styles.input, focused ? styles.inputFocused : null]}
+        style={[
+          styles.input,
+          lines > 1 ? [styles.inputLines, { height: 26 + lines * 22 }] : null,
+          focused ? styles.inputFocused : null,
+        ]}
+        multiline={lines > 1}
         value={value}
-        onChangeText={onChange}
+        onChangeText={(text) => onChange(keyboard === 'decimal-pad' ? typedNumber(text) : text)}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         keyboardType={keyboard ?? 'default'}
@@ -818,6 +827,14 @@ const styles = themedStyles(() => ({
   inputWrap: { marginBottom: theme.spacing(1.5) },
   inputLabel: fieldLabel(),
   input: field(),
+  /** Words over several lines start at the top and are set as words, not figures. */
+  inputLines: {
+    paddingTop: theme.spacing(1.25),
+    textAlignVertical: 'top',
+    fontFamily: theme.font.medium,
+    fontSize: theme.type.body,
+    lineHeight: 22,
+  },
   inputFocused: {
     borderColor: theme.colors.focus,
     backgroundColor: theme.colors.surface,

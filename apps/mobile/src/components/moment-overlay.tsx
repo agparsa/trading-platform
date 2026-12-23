@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { groupDigits } from '../lib/format';
 import { useT } from '../lib/i18n';
+import { showPrice, usePrecisions } from '../lib/precisions';
 import { lift } from '../lib/surfaces';
 import { formatSigned, theme, themedStyles, withAlpha } from '../lib/theme';
 import {
@@ -24,6 +25,7 @@ const TITLE: Readonly<Record<Exclude<TradeMomentKind, 'opened'>, MessageKey>> = 
   stop: 'moment.stop',
   trail: 'moment.trail',
   liquidated: 'moment.liquidated',
+  level: 'moment.level',
 };
 
 /** Twelve sparks round a circle, at two reaches, for a target. */
@@ -59,13 +61,16 @@ function MomentCard({ moment, top }: { moment: TradeMoment; top: number }): Reac
   const still = useReducedMotion();
   const winning = isWinning(moment);
   const opened = moment.kind === 'opened';
-  const colour = opened
-    ? moment.side === 'SELL'
-      ? theme.colors.negative
-      : theme.colors.positive
-    : winning
-      ? theme.colors.profit
-      : theme.colors.negative;
+  const told = moment.kind === 'level';
+  const colour = told
+    ? theme.colors.accent
+    : opened
+      ? moment.side === 'SELL'
+        ? theme.colors.negative
+        : theme.colors.positive
+      : winning
+        ? theme.colors.profit
+        : theme.colors.negative;
 
   const drop = useRef(new Animated.Value(still ? 1 : 0)).current;
   const shake = useRef(new Animated.Value(0)).current;
@@ -94,7 +99,7 @@ function MomentCard({ moment, top }: { moment: TradeMoment; top: number }): Reac
         }),
       );
     }
-    if (!opened && !winning) {
+    if (!opened && !told && !winning) {
       const step = (to: number) =>
         Animated.timing(shake, { toValue: to, duration: 55, useNativeDriver: NATIVE });
       motions.push(
@@ -120,12 +125,16 @@ function MomentCard({ moment, top }: { moment: TradeMoment; top: number }): Reac
       }).start();
     }, 2_350);
     return () => clearTimeout(leave);
-  }, [burst, drop, moment.kind, opened, ring, shake, still, winning]);
+  }, [burst, drop, moment.kind, opened, ring, shake, still, told, winning]);
 
   const title = opened
     ? t('moment.opened', { side: moment.side ?? '', volume: moment.volume ?? '' })
     : t(TITLE[moment.kind as Exclude<TradeMomentKind, 'opened'>]);
-  const where = t('moment.at', { symbol: moment.symbol, price: moment.price ?? '—' });
+  const precision = usePrecisions()[moment.symbol];
+  const where = t('moment.at', {
+    symbol: moment.symbol,
+    price: moment.price === null ? '—' : showPrice(moment.price, precision),
+  });
 
   return (
     <Animated.View
@@ -237,6 +246,14 @@ function Glyph({ kind, winning }: { kind: TradeMomentKind; winning: boolean }): 
     <Svg width={18} height={18} viewBox="0 0 16 16" fill="none">
       {kind === 'opened' ? (
         <Path d="M8 3v10M3 8h10" stroke={ink} strokeWidth={2.2} strokeLinecap="round" />
+      ) : kind === 'level' ? (
+        <Path
+          d="M4.2 11V7.2a3.8 3.8 0 0 1 7.6 0V11M2.8 11h10.4M7 13.4h2"
+          stroke={ink}
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       ) : winning ? (
         <Path
           d="m3.2 8.4 3 3L12.8 4.6"

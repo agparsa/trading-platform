@@ -46,6 +46,7 @@ export type IconName =
   | 'phone'
   | 'fingerprint'
   | 'star'
+  | 'starFull'
   | 'deposit'
   | 'withdraw'
   | 'transfer'
@@ -56,6 +57,8 @@ export type IconName =
   | 'clock'
   | 'coins';
 
+const STAR = 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z';
+
 /** The ones that are strokes and nothing else: each path as it is drawn. */
 const OUTLINES: Readonly<Partial<Record<IconName, readonly string[]>>> = {
   phone: ['M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'M10.5 18h3'],
@@ -65,7 +68,7 @@ const OUTLINES: Readonly<Partial<Record<IconName, readonly string[]>>> = {
     'M6.2 15.8c.2-.8.3-1.5.3-2.3V11a5.5 5.5 0 0 1 8.7-4.5M17.2 9.2c.2.6.3 1.2.3 1.8v2.5c0 1.5-.1 2.9-.4 4.3',
     'M4 12.5V11a8 8 0 0 1 3.2-6.4M9.6 3.4A8 8 0 0 1 20 11v2.5',
   ],
-  star: ['M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z'],
+  star: [STAR],
   deposit: ['M12 4v10M8 10.5l4 4 4-4', 'M4.5 15v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15'],
   withdraw: ['M12 14.5V4.5M8 8l4-4 4 4', 'M4.5 15v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15'],
   transfer: ['M4 8.5h14M14.5 5l3.5 3.5L14.5 12', 'M20 15.5H6M9.5 12L6 15.5 9.5 19'],
@@ -112,6 +115,8 @@ export function Icon({
             <Path key={d} d={d} {...common} />
           ))}
         </>
+      ) : name === 'starFull' ? (
+        <Path d={STAR} {...common} fill={color} />
       ) : name === 'mail' ? (
         <>
           <Rect x="3" y="5.5" width="18" height="13" rx="2.5" {...common} />

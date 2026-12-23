@@ -52,6 +52,8 @@ const dark = {
   negative: '#FF6675',
   /** Caution: a demo account, a stale price. */
   warning: '#F7A600',
+  /** An instrument somebody marked: a filled star, never words. */
+  star: '#FFC65C',
   /** The signal: what can be pressed, what is selected, what has the focus. */
   accent: '#6394FF',
   /** The sides and the signal at a wash, for tiles and selected states. */
@@ -101,6 +103,7 @@ const light: Palette = {
   profit: '#00755A',
   negative: '#C41E3A',
   warning: '#964200',
+  star: '#E39A00',
   accent: '#2152F0',
   buyTint: 'rgba(0, 117, 90, 0.10)',
   sellTint: 'rgba(196, 30, 58, 0.09)',

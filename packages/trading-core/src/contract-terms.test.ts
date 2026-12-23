@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { marginTerms, percentOf, plain, sessionLines, tickValuePerLot } from './contract-spec';
-import type { SymbolRow } from './queries';
+import type { SymbolSpec } from '@tp/financial-core';
+import {
+  commissionPerLotFor,
+  marginTerms,
+  percentOf,
+  plain,
+  tickValuePerLot,
+  weeklyHours,
+} from './contract-terms';
 
-const GOLD: SymbolRow = {
+const GOLD: SymbolSpec = {
   code: 'XAUUSD',
   description: 'Gold vs US Dollar',
   quoteCurrency: 'USD',
@@ -18,7 +25,6 @@ const GOLD: SymbolRow = {
   swapLongPerLot: '-2.5',
   swapShortPerLot: '1.2',
   enabled: true,
-  sessionOpen: true,
 };
 
 const day = (d: number, open: number, close: number) => ({
@@ -58,7 +64,7 @@ describe('contract figures', () => {
   });
 });
 
-describe('sessionLines', () => {
+describe('weeklyHours', () => {
   it('reads the metals week, stored a day at a time, as one session', () => {
     const windows = [
       day(0, 22 * 60, 1440),
@@ -68,26 +74,32 @@ describe('sessionLines', () => {
       day(4, 0, 1440),
       day(5, 0, 21 * 60),
     ];
-    expect(sessionLines({ symbol: 'XAUUSD', timezone: 'UTC', windows })).toEqual([
-      'Sun 22:00 – Fri 21:00',
-    ]);
+    expect(weeklyHours({ windows })).toEqual(['Sun 22:00 – Fri 21:00']);
   });
 
   it('keeps a daily break as a break', () => {
     const windows = [day(1, 60, 1380), day(2, 60, 1380)];
-    expect(sessionLines({ symbol: 'X', timezone: 'UTC', windows })).toEqual([
-      'Mon 01:00 – Mon 23:00',
-      'Tue 01:00 – Tue 23:00',
-    ]);
+    expect(weeklyHours({ windows })).toEqual(['Mon 01:00 – Mon 23:00', 'Tue 01:00 – Tue 23:00']);
   });
 
   it('says so when the market never closes, and when no hours are set', () => {
     const always = [0, 1, 2, 3, 4, 5, 6].map((d) => day(d, 0, 1440));
-    expect(sessionLines({ symbol: 'BTC', timezone: 'UTC', windows: always })).toEqual([
-      'Around the clock, every day',
-    ]);
-    expect(sessionLines({ symbol: 'X', timezone: 'UTC', windows: [] })).toEqual([
-      'No trading hours are configured',
-    ]);
+    expect(weeklyHours({ windows: always })).toBe('always');
+    expect(weeklyHours({ windows: [] })).toBe('none');
+  });
+});
+
+describe('commissionPerLotFor', () => {
+  const spec = { code: 'XAUUSD', commissionPerLot: '7' };
+  it('is the instrument’s own rate for an account on no schedule', () => {
+    expect(commissionPerLotFor(spec, { commission: null })).toBe('7');
+    expect(commissionPerLotFor(spec, undefined)).toBe('7');
+  });
+  it('is the schedule’s rate for the instrument, then its default, then the instrument’s', () => {
+    expect(
+      commissionPerLotFor(spec, { commission: { default: '3', bySymbol: { XAUUSD: '1.25' } } }),
+    ).toBe('1.25');
+    expect(commissionPerLotFor(spec, { commission: { default: '3', bySymbol: {} } })).toBe('3');
+    expect(commissionPerLotFor(spec, { commission: { default: null, bySymbol: {} } })).toBe('7');
   });
 });

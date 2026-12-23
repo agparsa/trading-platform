@@ -4,6 +4,7 @@ import { Icon } from './icons';
 import { useT } from '../lib/i18n';
 import { stepLots } from '../lib/level-points';
 import { theme, themedStyles } from '../lib/theme';
+import { typedNumber } from '../lib/typed-number';
 
 /**
  * How many lots: typed, or stepped along the instrument's own grid. The same
@@ -51,7 +52,7 @@ export function LotStepper({
         <TextInput
           style={[styles.input, small ? styles.inputSm : null]}
           value={value}
-          onChangeText={onChange}
+          onChangeText={(text) => onChange(typedNumber(text))}
           keyboardType="decimal-pad"
           accessibilityLabel={label}
           selectionColor={theme.colors.accent}

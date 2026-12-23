@@ -1,11 +1,10 @@
-import { sunken } from '../lib/surfaces';
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
   Text,
-  TextInput,
+  type TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -13,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../components/icons';
 import { ActionButton, AuthField, BrandStage, RiseSheet, Shake } from '../components/auth';
 import { ProviderButtons } from '../components/providers';
+import { SecondFactorField } from '../components/rows';
 import { PASSWORD_MIN, passwordStrength } from '../lib/password-strength';
 import { Button, ErrorNote, Segmented } from '../components/ui';
 import { useT } from '../lib/i18n';
@@ -145,17 +145,7 @@ export default function Login(): React.ReactElement {
                 <Text style={styles.heading}>{t('login.twoFactor')}</Text>
                 <Text style={styles.hint}>{t('login.twoFactorHint')}</Text>
                 {error === null ? null : <ErrorNote message={error} />}
-                <TextInput
-                  style={[styles.input, styles.code]}
-                  value={code}
-                  onChangeText={setCode}
-                  accessibilityLabel={t('login.twoFactor')}
-                  placeholder="000000"
-                  placeholderTextColor={theme.colors.textFaint}
-                  keyboardType="number-pad"
-                  maxLength={8}
-                  autoFocus
-                />
+                <SecondFactorField value={code} onChange={setCode} autoFocus />
                 <Button
                   label={t('login.verify')}
                   busy={busy}
@@ -448,21 +438,6 @@ const styles = themedStyles(() => ({
   },
   rule: { marginTop: -theme.spacing(0.75), marginBottom: theme.spacing(1.5) },
   ruleShort: { color: theme.colors.warning },
-  input: {
-    ...sunken(),
-    fontFamily: theme.font.regular,
-    color: theme.colors.text,
-    fontSize: theme.type.body,
-    minHeight: theme.control.lg,
-    paddingHorizontal: theme.spacing(1.5),
-    marginBottom: theme.spacing(1.5),
-  },
-  code: {
-    fontFamily: theme.font.mono,
-    textAlign: 'center',
-    letterSpacing: 8,
-    fontSize: theme.type.heading,
-  },
   notice: {
     backgroundColor: theme.colors.buyTint,
     borderRadius: theme.radius.sm,

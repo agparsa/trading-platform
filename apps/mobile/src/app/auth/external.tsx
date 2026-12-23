@@ -5,6 +5,7 @@ import { TradingErrorCode, isDomainError, type ExternalNeed } from '@tp/shared-t
 import { ActionButton, AuthField, BrandStage, RiseSheet, Shake } from '../../components/auth';
 import { ProviderMark } from '../../components/providers';
 import { RingLoader } from '../../components/ring';
+import { SecondFactorField } from '../../components/rows';
 import { Button, ErrorNote } from '../../components/ui';
 import { PROVIDER_NAMES } from '../../lib/external-sign-in';
 import { returnedWith, takeTrip, type PendingTrip } from '../../lib/external-trip';
@@ -180,12 +181,12 @@ export default function ExternalSignIn(): React.ReactElement {
     );
   }
 
-  const asked: Readonly<Record<'title' | 'hint' | 'label', MessageKey>> =
+  const asked: Readonly<Record<'title' | 'hint', MessageKey>> =
     step.at === 'code'
-      ? { title: 'login.twoFactor', hint: 'login.twoFactorHint', label: 'login.twoFactor' }
+      ? { title: 'login.twoFactor', hint: 'login.twoFactorHint' }
       : step.at === 'needs' && step.needs === 'email'
-        ? { title: 'external.almost', hint: 'external.needEmail', label: 'login.email' }
-        : { title: 'external.almost', hint: 'external.needInvite', label: 'external.inviteCode' };
+        ? { title: 'external.almost', hint: 'external.needEmail' }
+        : { title: 'external.almost', hint: 'external.needInvite' };
 
   return (
     <KeyboardAvoidingView
@@ -219,23 +220,25 @@ export default function ExternalSignIn(): React.ReactElement {
               <Text style={styles.title}>{t(asked.title)}</Text>
               <Text style={styles.hint}>{t(asked.hint, { provider: name })}</Text>
               <Shake signal={error}>{error === null ? null : <ErrorNote message={error} />}</Shake>
-              <AuthField
-                key={step.at === 'code' ? 'code' : step.needs}
-                label={t(asked.label)}
-                icon={step.at === 'code' ? 'lock' : step.needs === 'email' ? 'mail' : 'ticket'}
-                value={typed}
-                onChange={setTyped}
-                inputProps={{
-                  autoCapitalize: 'none',
-                  autoCorrect: false,
-                  autoFocus: true,
-                  autoComplete:
-                    step.at === 'code' ? 'one-time-code' : step.needs === 'email' ? 'email' : 'off',
-                  keyboardType:
-                    step.at === 'needs' && step.needs === 'email' ? 'email-address' : 'default',
-                  onSubmitEditing: submit,
-                }}
-              />
+              {step.at === 'code' ? (
+                <SecondFactorField value={typed} onChange={setTyped} autoFocus />
+              ) : (
+                <AuthField
+                  key={step.needs}
+                  label={t(step.needs === 'email' ? 'login.email' : 'external.inviteCode')}
+                  icon={step.needs === 'email' ? 'mail' : 'ticket'}
+                  value={typed}
+                  onChange={setTyped}
+                  inputProps={{
+                    autoCapitalize: 'none',
+                    autoCorrect: false,
+                    autoFocus: true,
+                    autoComplete: step.needs === 'email' ? 'email' : 'off',
+                    keyboardType: step.needs === 'email' ? 'email-address' : 'default',
+                    onSubmitEditing: submit,
+                  }}
+                />
+              )}
               <ActionButton
                 label={t(step.at === 'code' ? 'login.verify' : 'external.finish')}
                 busy={busy}

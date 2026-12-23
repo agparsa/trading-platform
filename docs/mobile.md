@@ -43,9 +43,8 @@ Persian is offered again it lays the whole tree out right to left with Yoga's
 reader's language with the server's own specifics after it.
 
 **Five tabs (19 November):** Quotes, Chart, Trade (the account's figures over
-positions and orders), History, More (accounts, account details,
-notifications, profile and security, settings, sign out). Eight tabs
-left each one an unreadable label.
+positions and orders), History, and More, which leads to everything else (below,
+2.1.0). Eight tabs left each one an unreadable label.
 
 **Nothing past the sign-in screen has been verified on a device.** Compiling
 and running are different claims. What is verified is that it typechecks under the same strict
@@ -187,6 +186,10 @@ event first would turn the push that does carry that decision into a
 "duplicate". The socket keeps its own `SeenEvents`, for its own duplicates, and
 its frames refresh the screens instead (below).
 
+A phone with no push has no other word, so there the frame does sound, and so
+does a price alert: `AlertWatch` asks the server whether a waiting alert went off
+when a price it can see reaches the level, and says so once (2.1.0, below).
+
 `SeenEvents` is a bounded, insertion-ordered set of the last 500 event ids. It
 is bounded because an unbounded one is a leak in the session of every trader who
 leaves the app open all day, and it counts rather than using a timestamp cutoff
@@ -252,6 +255,29 @@ rotate, so five screens mounting at once without the in-flight guard means four
 of them present a token the server has already invalidated — which reads as
 replay and signs the trader out during the moment they most wanted to be signed
 in. There is a test for exactly that.
+
+Four things were added on 23 December, two of them repairs:
+
+- **Only the server's own answer ends a session.** A refresh that failed for any
+  reason used to clear the tokens, so a phone that lost its signal at the wrong
+  moment was signed out. `saysSessionIsOver` names the answers that mean it; a
+  timeout, a 500 or no network at all keep the session, and the next request
+  tries again.
+- **The live prices outlive the access token.** The socket was opened once, with
+  the token of that moment, which lasts fifteen minutes. After it the server
+  stopped sending the account's own frames and the phone went on showing the
+  last ones: equity and floating profit that no longer moved, with nothing on
+  screen to say so. `RealtimeClient` now asks for the token at every connection,
+  connects afresh when the server says it expired, and does the same when the app
+  comes back after twenty seconds away.
+- **Signing out is told to the server** (`farewell.ts`), then or at the next
+  launch when there was no signal, so the session is not left open there. Every
+  screen that needs a session goes with it (`Stack.Protected`); each used to be
+  left to navigate away for itself, and one did not.
+- **The app can lock itself** (Security, off until asked for): the phone's own
+  fingerprint, face or PIN, on opening and after a minute away
+  (`app-lock.tsx`, `lock-rule.ts`). It hides the app from somebody holding an
+  unlocked phone. It is not a second factor and does not replace one.
 
 ## The sounds
 
@@ -412,6 +438,64 @@ levels were changed from the position's row. The lines are draggable now: see
 1.12.0 below. The price scale stretches to include every level
 (0.7.1), so a stop or target off the visible range is still on screen; the web
 build's frame draws the same lines.
+
+## What the app can do now (2.1.0)
+
+The owner asked for a more complete app. Until 23 December a trader with only a
+phone could trade and look back a little, and had to go to the web for the rest.
+
+**More is a page of ways on.** Six tiles: Wallet, Performance, Price alerts, Order
+history, Account, Notifications. A tile says what there is to say of it now — the
+wallet's balance, how many alerts are waiting, how many notices are new — and
+otherwise what is behind it. Profile, Security and Settings are under them. A tile
+whose figure could not be read still leads somewhere.
+
+**Wallet** (`(tabs)/wallet.tsx`, `wallet-sheets.tsx`). The balance on the stage and
+three things to do with it. A deposit moves nothing: the answer is what to send and
+the reference to send it with, which can be copied and found again until the
+transfer arrives. A withdrawal says that it leaves the wallet the moment it is asked
+for, and its button carries the sum. Money moves only to and from live accounts.
+Amounts are compared as decimals (`wallet-rules.ts`), the limits are the server's
+own terms, and the server decides again. Every one of these requests carries one key
+for one asking (`asking.ts`): pressing again after a lost signal cannot withdraw
+twice.
+
+**Price alerts** (`(tabs)/alerts.tsx`). Which way the price has to go is worked out
+from where it is, not asked: a "rises to" set below the price would go off as it was
+saved. The page says which alert the price is nearest to. When one goes off with the
+app open, `AlertWatch` shows a card and plays the category's sound. It decides
+nothing itself: seeing the level reached is a reason to ask the server, with the
+platform's own rule (`priceAlertTriggered`), and what the server says is what is
+shown. With the app closed a notice still needs push, and push needs the firm's
+Firebase config, which no build has had yet.
+
+**Performance** (`(tabs)/performance.tsx`). The account's equity at the end of each
+trading day over a week, a month or three, with the deepest fall on the way; a thumb
+on the line reads the day under it. Under it the journal: the month as a calendar, a
+day's trades when it is pressed, the result by instrument and by month, and a typical
+trade. The sums are `trade-results.ts`, which moved from the web to
+`@tp/trading-core` so that both journals are one.
+
+**Order history** (`(tabs)/order-log.tsx`). Every order and what became of it, with
+its trail when pressed: each step, its time, its facts as they were written, and the
+reason when there was one.
+
+**An instrument's own page** (`instrument/[symbol].tsx`), from the sheet a quote
+opens: what a lot is, what a step is worth, the margin this account is held to, its
+commission, the overnight charge each way, and when the market is open. The figures
+come from `contract-terms.ts` in `@tp/trading-core`, which is also the web's
+instruments page.
+
+**Favourites.** A star in a quote's sheet, and a list of the marked ones first among
+the families. Kept on the phone (`favourites.ts`) and forgotten at sign-out.
+
+**Figures can be typed in Persian or Arabic digits**, which is what a phone set to
+those languages offers first. Every figure field turns them into plain ones as they
+are typed (`typed-number.ts`); `1,000` is left as it is, because nobody can say
+whether it is a thousand or one.
+
+`messages.test.ts` now fails when a message is in the dictionaries and no screen
+shows it. Thirty-four were, left behind by one redesign after another.
 
 ## The stage and the sheet (2.0.0)
 
@@ -1173,11 +1257,21 @@ Identity verification is not here. It was, from the day the record existed until
 that nobody is asked for them (see [kyc.md](kyc.md)), and the camera permission
 and the photo picker went with it. A firm that switches it on uses the web.
 
-Two-factor _enrolment_ is also absent, for a different reason: it displays a
-shared secret once and never again, and a screen that can show a secret is a
-screen that can be shoulder-surfed. It belongs on the web terminal, where it can
-be printed. The screen shows the status, warns when an enrolment was started and
-never finished, and warns when no recovery codes remain.
+It is who you are: the name, which can be changed here, the email address and
+whether it is confirmed, and the way to ask for help. What protects the account
+is a screen of its own, Security: the password and the connected Google, Apple
+and Facebook accounts ([external-sign-in.md](external-sign-in.md)), two-factor
+sign-in, the app's lock, where the account is signed in, the devices with
+access, and what has happened to it lately.
+
+Two-factor enrolment was kept off the phone until 23 December, because it shows a
+secret once and a phone can be read over a shoulder. The authenticator is on the
+same phone, though, and the web page asked its owner to photograph one screen with
+the other. Here a button hands the key to the authenticator app, the key can be
+copied for one that is elsewhere, and the recovery codes are shown once, to be
+copied somewhere safe. They are also taken at sign-in now: the field there took
+eight digits and nothing else, so the one time a recovery code is for was the one
+time the phone could not take one.
 
 ## History's summary
 
@@ -1189,12 +1283,12 @@ with the reason, and the trade list still shows if the summary cannot be read.
 
 ## What is not built yet
 
-Support, which the platform does not have on any surface. Phase 13 of `IMPLEMENTATION_PLAN.md` is
-otherwise done: account, market, the chart, positions with closing and SL/TP
-editing, the order ticket, resting orders with modification and cancellation,
-trade history, profile with verification status, sessions and devices, the
-notification centre and settings all exist and read real endpoints — and the
-account, positions, orders and history follow the socket.
+- **The lock, the trip to a provider's page and back, opening an authenticator and a
+  real push** have not been tried on a device. The browser preview cannot show them,
+  and the provider's page needs the provider's keys as well.
+- **Opening a live account.** No surface does it: registration opens demo ones
+  ([wallet.md](wallet.md)), so on most accounts the wallet can take a deposit and
+  pay it out, and has no trading account to move it to.
 
 ## Colour tweaks shared with the web (1.10.1)
 
