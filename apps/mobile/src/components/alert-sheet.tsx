@@ -1,10 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { SheetBody } from './rows';
 import { Button, Chip, Input, Segmented } from './ui';
 import { awayFrom, conditionFor, isLevel, levelAt, type AlertCondition } from '../lib/alert-level';
-import { Asking } from '../lib/asking';
 import { useT } from '../lib/i18n';
 import type { Instrument } from '../lib/instruments';
 import { refusalText } from '../lib/messages';
@@ -51,7 +50,6 @@ export function AlertSheet({
   const t = useT();
   const { api } = useSession();
   const { quotes } = useRealtimeQuotes();
-  const asking = useRef(new Asking(() => Crypto.randomUUID())).current;
   const [symbol, setSymbol] = useState(first ?? instruments[0]?.code ?? '');
   const [level, setLevel] = useState('');
   const [note, setNote] = useState('');
@@ -89,11 +87,8 @@ export function AlertSheet({
     setBusy(true);
     setError(null);
     api
-      .post<PriceAlert>('/alerts', body, { idempotencyKey: asking.keyFor(body) })
-      .then((alert) => {
-        asking.done();
-        onSet(alert);
-      })
+      .post<PriceAlert>('/alerts', body, { idempotencyKey: Crypto.randomUUID() })
+      .then(onSet)
       .catch((caught: unknown) => setError(refusalText(caught, 'palerts.setFailed', t)))
       .finally(() => setBusy(false));
   };

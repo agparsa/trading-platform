@@ -11,6 +11,9 @@ import {
   destinationSealContext,
 } from '../../src/withdrawals/withdrawals.service';
 import { AdminWithdrawalsService } from '../../src/withdrawals/admin-withdrawals.service';
+import { WithdrawalsController } from '../../src/withdrawals/withdrawals.controller';
+import { IdempotencyService } from '../../src/common/idempotency/idempotency.service';
+import type { AuthenticatedUser } from '../../src/common/decorators/current-user.decorator';
 import { WalletService } from '../../src/wallet/wallet.service';
 import { FeaturesService } from '../../src/features/features.service';
 import { KycService } from '../../src/kyc/kyc.service';
@@ -219,7 +222,6 @@ suite('withdrawals', () => {
       walletId,
       amount,
       destination,
-      idempotencyKey: `req-${Math.random()}`,
     });
 
   describe('the gate', () => {
@@ -246,7 +248,6 @@ suite('withdrawals', () => {
         walletId,
         amount: '250',
         destination: 'GB29 NWBK 6016 1331 9268 19',
-        idempotencyKey: 'lax',
       });
       expect(view.status).toBe(WithdrawalStatus.REQUESTED);
     });
@@ -261,7 +262,6 @@ suite('withdrawals', () => {
         walletId,
         amount: '100',
         destination: 'GB00 TEST 1234 5678',
-        idempotencyKey: 'no-identity',
       });
       // Not paid, and not approved: a person still has to do that.
       expect(view.status).toBe(WithdrawalStatus.REQUESTED);
@@ -285,7 +285,6 @@ suite('withdrawals', () => {
         walletId,
         amount: '100',
         destination: 'GB00 TEST 1234 5678',
-        idempotencyKey: 'then-asked',
       });
       await verifyIdentities(true);
       await expect(
@@ -360,7 +359,7 @@ suite('withdrawals', () => {
       const view = await request('250');
       expect(await balance()).toBe('750.00');
 
-      const cancelled = await withdrawals.cancel({ userId, id: view.id, idempotencyKey: 'c1' });
+      const cancelled = await withdrawals.cancel({ userId, id: view.id });
       expect(cancelled.status).toBe(WithdrawalStatus.CANCELLED);
       expect(await balance()).toBe('1000.00');
       expect(await walletsPlusHolds()).toBe(before);
@@ -373,9 +372,9 @@ suite('withdrawals', () => {
       expect(toDecimal(release.amount.toString()).toFixed(2)).toBe('250.00');
 
       // A second cancellation is refused and credits nothing.
-      await expect(
-        withdrawals.cancel({ userId, id: view.id, idempotencyKey: 'c2' }),
-      ).rejects.toMatchObject({ code: TradingErrorCode.INVALID_STATE_TRANSITION });
+      await expect(withdrawals.cancel({ userId, id: view.id })).rejects.toMatchObject({
+        code: TradingErrorCode.INVALID_STATE_TRANSITION,
+      });
       expect(await balance()).toBe('1000.00');
     });
 
@@ -446,9 +445,9 @@ suite('withdrawals', () => {
       await expect(
         admin.settle({ id: view.id, outcome: 'FAILED', reason: 'Oops.', actorId: financeId }),
       ).rejects.toMatchObject({ code: TradingErrorCode.INVALID_STATE_TRANSITION });
-      await expect(
-        withdrawals.cancel({ userId, id: view.id, idempotencyKey: 'late' }),
-      ).rejects.toMatchObject({ code: TradingErrorCode.INVALID_STATE_TRANSITION });
+      await expect(withdrawals.cancel({ userId, id: view.id })).rejects.toMatchObject({
+        code: TradingErrorCode.INVALID_STATE_TRANSITION,
+      });
       expect(await balance()).toBe('750.00');
       expect(raised.map((one) => one.kind)).toEqual(['withdrawal.paid']);
     });
@@ -471,6 +470,91 @@ suite('withdrawals', () => {
           actorId: userId,
         }),
       ).rejects.toMatchObject({ code: TradingErrorCode.INSUFFICIENT_MARGIN });
+    });
+  });
+
+  /**
+   * What a lost answer does. The route asked for an `Idempotency-Key` and threw it
+   * away until 23 December, so somebody who pressed again after a timeout was
+   * debited twice, by a request the platform had promised to recognise.
+   */
+  describe('a request sent again with its key', () => {
+    beforeEach(verify);
+
+    const sender = () => {
+      const controller = new WithdrawalsController(
+        withdrawals,
+        new IdempotencyService(
+          prisma as unknown as PrismaService,
+          configure({
+            IDEMPOTENCY_KEY_TTL_SECONDS: 86_400,
+            IDEMPOTENCY_TAKEOVER_AFTER_MS: 60_000,
+          }) as never,
+        ),
+      );
+      const user = { id: userId } as AuthenticatedUser;
+      return {
+        ask: (key: string, amount = '250') =>
+          controller.request(
+            user,
+            { walletId, amount, destination: 'GB29 NWBK 6016 1331 9268 19 — J Smith' },
+            key,
+          ),
+        takeBack: (id: string, key: string) => controller.cancel(user, id, key),
+      };
+    };
+
+    it('is the request it already was: one hold, and the same answer', async () => {
+      const { ask } = sender();
+      const first = await ask('pressed-twice');
+      expect(await ask('pressed-twice')).toEqual(first);
+      expect(await balance()).toBe('750.00');
+      expect(await prisma.withdrawalRequest.count()).toBe(1);
+    });
+
+    it('is one request when both arrive at once', async () => {
+      const { ask } = sender();
+      const answers = await Promise.allSettled([ask('at-once'), ask('at-once'), ask('at-once')]);
+      expect(answers.some((answer) => answer.status === 'fulfilled')).toBe(true);
+      expect(await balance()).toBe('750.00');
+      expect(await prisma.withdrawalRequest.count()).toBe(1);
+    });
+
+    it('is a second withdrawal under a second key, and never another sum under the first', async () => {
+      const { ask } = sender();
+      await ask('monday');
+      await ask('tuesday');
+      expect(await balance()).toBe('500.00');
+      await expect(ask('monday', '300')).rejects.toMatchObject({
+        code: TradingErrorCode.IDEMPOTENCY_KEY_CONFLICT,
+      });
+      expect(await balance()).toBe('500.00');
+    });
+
+    it('goes through once what refused it is gone', async () => {
+      const { ask } = sender();
+      await expect(ask('short', '1500')).rejects.toMatchObject({
+        code: TradingErrorCode.VALIDATION_FAILED,
+      });
+      await wallets.adjust({
+        walletId,
+        type: 'DEPOSIT',
+        amount: '1000',
+        reason: 'test funding',
+        idempotencyKey: 'enough-now',
+        actorId: financeId,
+      });
+      await expect(ask('short', '1500')).resolves.toMatchObject({ amount: '1500.00' });
+      expect(await balance()).toBe('500.00');
+    });
+
+    it('is taken back once, and the second asking is told the same', async () => {
+      const { ask, takeBack } = sender();
+      const { id } = await ask('regretted');
+      const first = await takeBack(id, 'back');
+      expect(first.status).toBe(WithdrawalStatus.CANCELLED);
+      expect(await takeBack(id, 'back')).toEqual(first);
+      expect(await balance()).toBe('1000.00');
     });
   });
 
@@ -497,7 +581,7 @@ suite('withdrawals', () => {
       await expect(request('1500')).rejects.toMatchObject({
         message: expect.stringMatching(/1000\.00 USD of the 8000\.00 USD daily limit remains/),
       });
-      await withdrawals.cancel({ userId, id: first.id, idempotencyKey: 'c' });
+      await withdrawals.cancel({ userId, id: first.id });
       // 4000 came back to the wallet and stopped counting.
       const view = await request('1500');
       expect(view.status).toBe(WithdrawalStatus.REQUESTED);
@@ -510,7 +594,6 @@ suite('withdrawals', () => {
         walletId,
         amount: '100',
         destination: 'GB29 NWBK 6016 1331 9268 19',
-        idempotencyKey: 'a',
       });
       await expect(
         strict.service.request({
@@ -518,7 +601,6 @@ suite('withdrawals', () => {
           walletId,
           amount: '100',
           destination: 'GB29 NWBK 6016 1331 9268 19',
-          idempotencyKey: 'b',
         }),
       ).rejects.toMatchObject({ message: expect.stringMatching(/next request can be made at/) });
     });
@@ -603,9 +685,9 @@ suite('withdrawals', () => {
       expect(approved.approvedById).toBe(financeId);
 
       // Approved is not paid: the person cannot cancel, and nothing has moved.
-      await expect(
-        withdrawals.cancel({ userId, id: view.id, idempotencyKey: 'x' }),
-      ).rejects.toMatchObject({ code: TradingErrorCode.INVALID_STATE_TRANSITION });
+      await expect(withdrawals.cancel({ userId, id: view.id })).rejects.toMatchObject({
+        code: TradingErrorCode.INVALID_STATE_TRANSITION,
+      });
       expect(await balance()).toBe('750.00');
 
       // Cannot be paid without first being started, with a reference.
@@ -743,9 +825,9 @@ suite('withdrawals', () => {
         featuresNow(),
       );
 
-      await expect(
-        contested.cancel({ userId, id: view.id, idempotencyKey: 'contested' }),
-      ).rejects.toMatchObject({ code: TradingErrorCode.CONCURRENT_MODIFICATION });
+      await expect(contested.cancel({ userId, id: view.id })).rejects.toMatchObject({
+        code: TradingErrorCode.CONCURRENT_MODIFICATION,
+      });
 
       // The credit went with the refused write: the hold still stands.
       expect(await balance()).toBe('750.00');
@@ -761,7 +843,6 @@ suite('withdrawals', () => {
         walletId,
         amount: '250',
         destination: 'GB29 NWBK 6016 1331 9268 19',
-        idempotencyKey: 'small',
       });
       expect(small.status).toBe(WithdrawalStatus.APPROVED);
       const big = await lenient.service.request({
@@ -769,7 +850,6 @@ suite('withdrawals', () => {
         walletId,
         amount: '300',
         destination: 'GB29 NWBK 6016 1331 9268 19',
-        idempotencyKey: 'big',
       });
       expect(big.status).toBe(WithdrawalStatus.REQUESTED);
       const row = await prisma.withdrawalRequest.findFirstOrThrow({ where: { id: small.id } });

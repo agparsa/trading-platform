@@ -3,7 +3,7 @@ import { NotificationCategory, type OrderSide } from '@tp/shared-types';
 import { useAccounts } from './accounts';
 import { useFeatures, useMobileTrading } from './features';
 import { useT } from './i18n';
-import { refusalText } from './messages';
+import { outcomeText, trading } from './askings';
 import { useOpenBook, type OpenPosition } from './open-book';
 import { secureStore } from './secure-store';
 import { useSession } from './session';
@@ -129,18 +129,17 @@ export function OneTapProvider({ children }: { children: React.ReactNode }): Rea
         at: Date.now(),
       });
       try {
-        const ack = await api.post<OrderAck>(
-          '/orders',
-          {
-            accountId: selected.id,
-            symbol,
-            side,
-            volume: lots.trim(),
-            stopLoss: null,
-            takeProfit: null,
-          },
-          // One key per press: a retry of this request is the same order.
-          { idempotencyKey: `one-tap:${selected.id}:${symbol}:${side}:${Date.now()}` },
+        const order = {
+          accountId: selected.id,
+          symbol,
+          side,
+          volume: lots.trim(),
+          stopLoss: null,
+          takeProfit: null,
+        };
+        // Every tap is an order, but for the one after an answer that never came.
+        const ack = await trading.ask(['open', order], (key) =>
+          api.post<OrderAck>('/orders', order, { idempotencyKey: key }),
         );
         opened(selected.id, ack.position);
         if (typeof ack.positionId === 'string') {
@@ -162,7 +161,7 @@ export function OneTapProvider({ children }: { children: React.ReactNode }): Rea
       } catch (caught) {
         setNotice({
           tone: 'error',
-          text: refusalText(caught, 'ticket.placeFailed', t),
+          text: outcomeText(caught, 'ticket.placeFailed', t),
           at: Date.now(),
         });
       } finally {

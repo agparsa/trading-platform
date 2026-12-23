@@ -173,6 +173,34 @@ wins. `abandon()` deletes a claim only while it is `IN_PROGRESS`; one the
 transaction marked is kept, because whatever failed afterwards did not
 un-happen the fill.
 
+### The client's half: one key for one asking
+
+All of the above answers a key it has seen. It cannot help a client that sends the
+wrong one, and until 23 December both clients did, in two ways.
+
+- **A key made at each press.** The answer to an order can be lost on the way back:
+  the trader sees nothing happen and presses again, and under a new key that is a
+  second position. The web went further and said the order "was not placed", which
+  nobody could know.
+- **A key made from what is asked**, on the phone, for stops, targets and changes to
+  a resting order. A stop moved to 4500, to 4510 and back to 4500 asks the first
+  question again within the day, and was told "done" by the first answer. The screen
+  showed 4500 and the stop stayed at 4510. Reproduced against the running API, with
+  the phone's own keys, before it was fixed.
+
+`Asking` (`@tp/api-client`) is the one place keys for trades and money come from
+now. Every asking gets a key of its own. One whose answer never came keeps it, for
+two minutes for an order and ten for money, so the same request sent again is the
+same asking and gets the first answer. Two presses in a row are still two orders:
+the first one's answer is on its way, not lost. An order nobody answered for is
+shown as unanswered, never as refused, with what to do about it. A close, a level or
+a transfer nobody answered for is told the same way: "the position is unchanged" is
+said of a refusal, and of nothing else. `scripts/asking-keys.test.ts` fails if a
+client makes up such a key again, or says so without having asked.
+
+`POST /withdrawals` and `POST /payments` had asked for a key and thrown it away.
+They run under a claim now, like everything else here.
+
 ## Resting orders — LIMIT and STOP
 
 (Stop-limit orders are both, one after the other: see below.)

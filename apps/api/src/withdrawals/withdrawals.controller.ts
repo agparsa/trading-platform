@@ -4,6 +4,7 @@ import { Permission } from '@tp/shared-types';
 import { CurrentUser, type AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator';
+import { IdempotencyService } from '../common/idempotency/idempotency.service';
 import {
   WithdrawalsService,
   type WithdrawalTerms,
@@ -21,7 +22,10 @@ import { RequestWithdrawalDto } from './dto/withdrawals.dto';
 @ApiTags('withdrawals')
 @Controller('withdrawals')
 export class WithdrawalsController {
-  constructor(private readonly withdrawals: WithdrawalsService) {}
+  constructor(
+    private readonly withdrawals: WithdrawalsService,
+    private readonly idempotency: IdempotencyService,
+  ) {}
 
   @Get('terms')
   @RequirePermissions(Permission.WITHDRAWALS_READ)
@@ -53,6 +57,13 @@ export class WithdrawalsController {
     return this.withdrawals.get(user.id, id);
   }
 
+  /**
+   * Under the request's key, so that asking twice takes the money once.
+   *
+   * The key was asked for and thrown away until 23 December. A person whose answer
+   * was lost on the way back pressed again, with nothing on screen to say the first
+   * request had gone through, and the wallet was debited a second time.
+   */
   @Post()
   @RequirePermissions(Permission.WITHDRAWALS_REQUEST)
   @ApiOperation({ summary: 'Ask for money out. The wallet is debited now.' })
@@ -61,13 +72,16 @@ export class WithdrawalsController {
     @Body() body: RequestWithdrawalDto,
     @IdempotencyKey() idempotencyKey: string,
   ): Promise<WithdrawalView> {
-    return this.withdrawals.request({
-      userId: user.id,
-      walletId: body.walletId,
-      amount: body.amount,
-      destination: body.destination,
-      idempotencyKey,
-    });
+    return this.idempotency.run(
+      this.idempotency.ticket(`withdrawal:${user.id}`, idempotencyKey, body),
+      () =>
+        this.withdrawals.request({
+          userId: user.id,
+          walletId: body.walletId,
+          amount: body.amount,
+          destination: body.destination,
+        }),
+    );
   }
 
   @Post(':id/cancel')
@@ -78,6 +92,9 @@ export class WithdrawalsController {
     @Param('id', ParseUUIDPipe) id: string,
     @IdempotencyKey() idempotencyKey: string,
   ): Promise<WithdrawalView> {
-    return this.withdrawals.cancel({ userId: user.id, id, idempotencyKey });
+    return this.idempotency.run(
+      this.idempotency.ticket(`withdrawal-cancel:${user.id}`, idempotencyKey, { id }),
+      () => this.withdrawals.cancel({ userId: user.id, id }),
+    );
   }
 }

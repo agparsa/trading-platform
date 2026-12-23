@@ -23,7 +23,8 @@ import { restingPriceLine } from '../../lib/pending-order-line';
 import { NUMERIC_DIRECTION } from '../../lib/direction';
 import { theme, themedStyles } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
-import { refusalText, type MessageKey } from '../../lib/messages';
+import { outcomeText, trading } from '../../lib/askings';
+import type { MessageKey } from '../../lib/messages';
 
 interface PendingOrder {
   orderId: string;
@@ -91,13 +92,13 @@ export default function Orders(): React.ReactElement {
     setBusy(true);
     setError(null);
     try {
-      await api.delete(`/orders/${order.orderId}`, {
-        idempotencyKey: `cancel:${order.orderId}`,
-      });
+      await trading.ask(['cancel', order.orderId], (key) =>
+        api.delete(`/orders/${order.orderId}`, { idempotencyKey: key }),
+      );
       setCancelling(null);
       await load();
     } catch (caught) {
-      setError(refusalText(caught, 'orders.cancelFailed', t));
+      setError(outcomeText(caught, 'orders.cancelFailed', t));
     } finally {
       setBusy(false);
     }
@@ -126,13 +127,13 @@ export default function Orders(): React.ReactElement {
     setBusy(true);
     setError(null);
     try {
-      await api.patch(`/orders/${order.orderId}`, patch, {
-        idempotencyKey: `modify:${order.orderId}:${JSON.stringify(patch)}`,
-      });
+      await trading.ask(['modify', order.orderId, patch], (key) =>
+        api.patch(`/orders/${order.orderId}`, patch, { idempotencyKey: key }),
+      );
       setEditing(null);
       await load();
     } catch (caught) {
-      setError(refusalText(caught, 'orders.changeFailed', t));
+      setError(outcomeText(caught, 'orders.changeFailed', t));
     } finally {
       setBusy(false);
     }

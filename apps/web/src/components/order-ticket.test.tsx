@@ -203,7 +203,7 @@ describe('the order ticket, rendered', () => {
    * given. A refusal with one reason shows one line — and a failure that never
    * reached the platform says the thing a trader needs first.
    */
-  it('shows one line when there is one reason, and says nothing was placed when the request failed', async () => {
+  it('shows one line when there is one reason, and does not call a lost answer a refusal', async () => {
     mutateAsync.mockRejectedValue(
       new DomainError('SYMBOL_NOT_TRADEABLE' as never, 'XAUUSD is not currently tradeable'),
     );
@@ -244,8 +244,52 @@ describe('the order ticket, rendered', () => {
     );
     const dropped = await waitFor(() => screen.getByRole('alert'));
     expect([...dropped.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
-      'The order could not be submitted. It was not placed.',
+      expect.stringMatching(/may have gone through.*will not send it twice/s),
     ]);
+  });
+
+  /**
+   * The answer to a market order can be lost on the way back. The trader sees
+   * nothing happen and presses again, and a key minted at each press made that a
+   * second position.
+   */
+  it('sends an order pressed again after a lost answer as the same order', async () => {
+    const press = () =>
+      fireEvent.click(
+        screen.getAllByRole('button').find((n) => /BUY XAUUSD/.test(n.textContent ?? ''))!,
+      );
+    quote();
+    render(
+      <OrderTicket
+        symbol={SYMBOL}
+        account={ACCOUNT}
+        accountId="acc-lost"
+        preferences={PREFERENCES}
+        shortcut={null}
+        onShortcutHandled={() => undefined}
+      />,
+    );
+    const sent = () =>
+      mutateAsync.mock.calls
+        .map((call) => call[0] as { accountId: string; commandId: string })
+        .filter((order) => order.accountId === 'acc-lost')
+        .map((order) => order.commandId);
+
+    mutateAsync.mockRejectedValueOnce(
+      new DomainError('SERVICE_UNAVAILABLE' as never, 'The request timed out'),
+    );
+    press();
+    await waitFor(() => screen.getByRole('alert'));
+    mutateAsync.mockResolvedValue({ orderId: 'o-1', positionId: 'p-1', price: '4585.10' });
+    press();
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]).toBe(sent()[0]);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+
+    // Answered: pressing now is another order, as it always was.
+    press();
+    await waitFor(() => expect(sent()).toHaveLength(3));
+    expect(sent()[2]).not.toBe(sent()[0]);
   });
 
   /**

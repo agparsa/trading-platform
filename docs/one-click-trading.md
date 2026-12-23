@@ -121,7 +121,8 @@ the server, and nothing is skipped but the question.
 
 While an order is on the wire both buttons are disabled and the switch reads
 "Sending…". A synchronous guard covers the gap before that render, so a double
-tap is one order; each request carries its own idempotency key. "Opened …" is
+tap is one order; each request carries its own idempotency key, except one sent
+again after an answer that never came, which is the same order. "Opened …" is
 announced from the server's answer (and its `position.created` frame, under
 the same toast id); a refusal is announced with the server's reason.
 

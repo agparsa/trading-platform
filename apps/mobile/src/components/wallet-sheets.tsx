@@ -1,16 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import * as Crypto from 'expo-crypto';
 import { SheetBody } from './rows';
 import { Button, Chip, Input, Segmented } from './ui';
 import type { Account } from '../lib/accounts';
-import { Asking } from '../lib/asking';
+import { money, outcomeText } from '../lib/askings';
 import { briefMoment } from '../lib/format';
 import { useT } from '../lib/i18n';
 import { useLiveBook } from '../lib/live';
 import { applyAccount } from '../lib/live-book';
-import { MESSAGES, refusalText, type MessageKey, type Translate } from '../lib/messages';
+import { MESSAGES, type MessageKey, type Translate } from '../lib/messages';
 import { useSession } from '../lib/session';
 import { sunken } from '../lib/surfaces';
 import { theme, themedStyles } from '../lib/theme';
@@ -63,28 +62,32 @@ export interface WithdrawalTerms {
 }
 
 /**
- * Asking the server to move money: one key for one asking, one asking at a time,
- * and nothing on screen changes until the server has said so.
+ * Asking the server to move money: one asking at a time, under a key that outlives
+ * the sheet (`money`), and nothing on screen changes until the server has said so.
  */
 function useAsk(fallback: MessageKey): {
   busy: boolean;
   error: string | null;
-  ask: (request: unknown, send: (key: string) => Promise<void>) => void;
+  ask: <T>(
+    request: unknown,
+    send: (key: string) => Promise<T>,
+    done: (answer: T) => unknown,
+  ) => void;
 } {
   const t = useT();
-  const asking = useRef(new Asking(() => Crypto.randomUUID())).current;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return {
     busy,
     error,
-    ask: (request, send) => {
+    ask: (request, send, done) => {
       if (busy) return;
       setBusy(true);
       setError(null);
-      send(asking.keyFor(request))
-        .then(() => asking.done())
-        .catch((caught: unknown) => setError(refusalText(caught, fallback, t)))
+      money
+        .ask(request, send)
+        .then(done)
+        .catch((caught: unknown) => setError(outcomeText(caught, fallback, t)))
         .finally(() => setBusy(false));
     },
   };
@@ -167,8 +170,10 @@ export function DepositSheet({
         busy={busy}
         disabled={blocked}
         onPress={() =>
-          ask(body, async (key) =>
-            onStarted(await api.post<Payment>('/payments', body, { idempotencyKey: key })),
+          ask(
+            ['deposit', body],
+            (key) => api.post<Payment>('/payments', body, { idempotencyKey: key }),
+            onStarted,
           )
         }
       />
@@ -291,10 +296,11 @@ export function WithdrawSheet({
         busy={busy}
         disabled={blocked || where.length < 8 || where.length > 500}
         onPress={() =>
-          ask(body, async (key) => {
-            await api.post<Withdrawal>('/withdrawals', body, { idempotencyKey: key });
-            await onAsked();
-          })
+          ask(
+            ['withdraw', body],
+            (key) => api.post<Withdrawal>('/withdrawals', body, { idempotencyKey: key }),
+            onAsked,
+          )
         }
       />
     </SheetBody>
@@ -325,14 +331,16 @@ export function CancelSheet({
         variant="danger"
         busy={busy}
         onPress={() =>
-          ask(withdrawal.id, async (key) => {
-            await api.post<Withdrawal>(
-              `/withdrawals/${withdrawal.id}/cancel`,
-              {},
-              { idempotencyKey: key },
-            );
-            await onCancelled();
-          })
+          ask(
+            ['cancel', withdrawal.id],
+            (key) =>
+              api.post<Withdrawal>(
+                `/withdrawals/${withdrawal.id}/cancel`,
+                {},
+                { idempotencyKey: key },
+              ),
+            onCancelled,
+          )
         }
       />
       <Button label={t('wallet.cancelNo')} variant="secondary" onPress={onClose} />
@@ -459,12 +467,14 @@ export function MoveSheet({
         busy={busy}
         disabled={blocked}
         onPress={() =>
-          ask(body, async (key) => {
-            await api.post<{ wallet: Wallet; accountBalance: string }>('/wallet/transfer', body, {
-              idempotencyKey: key,
-            });
-            await onMoved(moneyText(body.amount, account.currency));
-          })
+          ask(
+            ['move', body],
+            (key) =>
+              api.post<{ wallet: Wallet; accountBalance: string }>('/wallet/transfer', body, {
+                idempotencyKey: key,
+              }),
+            () => onMoved(moneyText(body.amount, account.currency)),
+          )
         }
       />
     </SheetBody>

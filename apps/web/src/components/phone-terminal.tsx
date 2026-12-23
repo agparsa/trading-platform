@@ -3,6 +3,7 @@
 import { PnlValue } from './pnl-value';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@tp/ui';
+import { mayHaveHappened } from '@tp/api-client';
 import { accountView } from '@/lib/account-view';
 import { price as formatPrice } from '@/lib/format';
 import {
@@ -21,7 +22,7 @@ import { useRealtime } from '@/lib/realtime-store';
 import { inlineStartVolume, stepVolume, volumeProblem } from '@/lib/ticket';
 import type { TradingPreferences } from '@/lib/trading-preferences';
 import { useT } from '@/lib/use-locale';
-import { useExplain } from '@/lib/error-words';
+import { useOutcome } from '@/lib/error-words';
 import { useStale } from '@/lib/use-stale';
 import { ChartPanel } from './chart-panel';
 import { ConnectionBadge } from './connection-badge';
@@ -296,7 +297,7 @@ function QuickTrade({
   const quote = useRealtime((state) => state.quotes[symbol.code]);
   const [volume, setVolume] = useState(() => inlineStartVolume(symbol, defaultVolume));
   const open = useOpenPosition(accountId);
-  const explain = useExplain();
+  const outcome = useOutcome();
   const problem = volumeProblem(symbol, volume);
   const stale = useStale(quote?.timestamp, quote !== undefined && symbol.sessionOpen);
   const ready = problem === null && symbol.sessionOpen && quote !== undefined && !open.isPending;
@@ -327,12 +328,13 @@ function QuickTrade({
       })
       .then((ack) => announce(ack, t))
       .catch((error: unknown) => {
-        playTradeSound('order_rejected', `tap-refused:${Date.now()}`);
+        const lost = mayHaveHappened(error);
+        if (!lost) playTradeSound('order_rejected', `tap-refused:${Date.now()}`);
         useToasts.getState().push({
-          tone: 'danger',
+          tone: lost ? 'warning' : 'danger',
           sticky: true,
-          title: t('toast.rejected', { symbol: symbol.code }),
-          body: explain(error, t('toast.rejected', { symbol: symbol.code })),
+          title: t(lost ? 'toast.unanswered' : 'toast.rejected', { symbol: symbol.code }),
+          body: outcome(error, t('toast.rejected', { symbol: symbol.code })),
         });
       })
       .finally(() => {

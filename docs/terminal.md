@@ -84,10 +84,12 @@ lifetime is now the refresh token's rather than the tab's. See
 
 ## Mutations
 
-Every mutation carries a fresh `Idempotency-Key`, minted once per attempt.
-`ApiClient` refuses to send one without it, so a retried order cannot open a
-second position. Mutations never retry automatically: a failed order is a
-decision for the trader, not something to repeat behind their back.
+Every mutation carries an `Idempotency-Key`, minted once per attempt. `ApiClient`
+refuses to send one without it, so a retried order cannot open a second position.
+Mutations never retry automatically: a failed order is a decision for the trader,
+not something to repeat behind their back. When it failed because no answer came,
+the trader who sends it again sends the same attempt
+([order-lifecycle.md](./order-lifecycle.md#the-clients-half-one-key-for-one-asking)).
 
 ## Testing
 

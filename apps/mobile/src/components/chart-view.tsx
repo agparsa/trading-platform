@@ -26,7 +26,7 @@ import { formatSigned, theme, themedStyles, withAlpha } from '../lib/theme';
 import { ChartFrame } from './chart-frame';
 import { Button, ErrorNote } from './ui';
 import { dragPatch, type DraggedLevel } from '../lib/chart-drag';
-import { refusalText } from '../lib/messages';
+import { outcomeText, trading } from '../lib/askings';
 
 interface Instrument {
   code: string;
@@ -102,16 +102,13 @@ export function ChartView({
     setSaving(true);
     setLevelError(null);
     try {
-      // The same request the Trade tab sends, and the same key: a retry of
-      // this press is the same close.
-      const closed = await api.post<CloseAnswer>(
-        `/positions/${id}/close`,
-        {},
-        { idempotencyKey: `close:${id}` },
+      // The same request the Trade tab sends, and the same asking.
+      const closed = await trading.ask(['close', id], (key) =>
+        api.post<CloseAnswer>(`/positions/${id}/close`, {}, { idempotencyKey: key }),
       );
       if (account !== null) book.closed(account.id, [closed]);
     } catch (caught) {
-      setLevelError(refusalText(caught, 'positions.closeFailed', t));
+      setLevelError(outcomeText(caught, 'positions.closeFailed', t));
     } finally {
       setSaving(false);
       setClosingId(null);
@@ -130,15 +127,15 @@ export function ChartView({
     setLevelError(null);
     try {
       const patch = dragPatch(level);
-      const moved = await api.patch<LevelsAnswer>(`/positions/${level.positionId}`, patch, {
-        idempotencyKey: `levels:${level.positionId}:${JSON.stringify(patch)}`,
-      });
+      const moved = await trading.ask(['levels', level.positionId, patch], (key) =>
+        api.patch<LevelsAnswer>(`/positions/${level.positionId}`, patch, { idempotencyKey: key }),
+      );
       // The line is drawn where the server says it is now, before the dragged
       // one is taken away: it does not jump back in between.
       if (account !== null) book.moved(account.id, moved);
     } catch (caught) {
       // The confirmed line is where it always was; the reason is the server's.
-      setLevelError(refusalText(caught, 'positions.levelsFailed', t));
+      setLevelError(outcomeText(caught, 'positions.levelsFailed', t));
     } finally {
       setSaving(false);
       setDropped(null);

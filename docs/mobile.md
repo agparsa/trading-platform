@@ -456,9 +456,7 @@ the reference to send it with, which can be copied and found again until the
 transfer arrives. A withdrawal says that it leaves the wallet the moment it is asked
 for, and its button carries the sum. Money moves only to and from live accounts.
 Amounts are compared as decimals (`wallet-rules.ts`), the limits are the server's
-own terms, and the server decides again. Every one of these requests carries one key
-for one asking (`asking.ts`): pressing again after a lost signal cannot withdraw
-twice.
+own terms, and the server decides again.
 
 **Price alerts** (`(tabs)/alerts.tsx`). Which way the price has to go is worked out
 from where it is, not asked: a "rises to" set below the price would go off as it was
@@ -493,6 +491,16 @@ the families. Kept on the phone (`favourites.ts`) and forgotten at sign-out.
 those languages offers first. Every figure field turns them into plain ones as they
 are typed (`typed-number.ts`); `1,000` is left as it is, because nobody can say
 whether it is a thousand or one.
+
+**A stop moved back is moved back.** The phone made the key of a change of levels from
+the levels themselves, so moving a stop to where it had been earlier that day was
+answered with the first move's "done": the app showed the old level, and the stop
+stayed at the new one. Every version before this one does it. Orders and closes had
+the opposite fault, a new key at every press, which made pressing again after a lost
+answer a second order. Both take their keys from `Asking` now
+([order-lifecycle.md](order-lifecycle.md#the-clients-half-one-key-for-one-asking)),
+and when no answer comes the app says that it may have gone through and that pressing
+again is safe.
 
 `messages.test.ts` now fails when a message is in the dictionaries and no screen
 shows it. Thirty-four were, left behind by one redesign after another.

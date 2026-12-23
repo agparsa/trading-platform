@@ -895,6 +895,10 @@ const en = {
   'more.aboutSettings': 'Notices, sounds and appearance',
   'notices.readAll': 'Mark all as read',
 
+  // --- an answer that never came
+  'common.lost':
+    'No answer came back, and it may have gone through. Pressing again will not do it twice.',
+
   // --- the server's refusals, by code
   'err.EXTERNAL_SIGN_IN_FAILED': 'The sign-in could not be completed.',
   'err.EXTERNAL_ACCOUNT_EXISTS': 'You already have an account with this email address.',
@@ -1788,6 +1792,9 @@ const fa: Messages = {
   'more.aboutSecurity': 'ورود، دومرحله‌ای و دستگاه‌ها',
   'more.aboutSettings': 'اعلان‌ها، صداها و ظاهر',
   'notices.readAll': 'همه خوانده شد',
+
+  // --- an answer that never came
+  'common.lost': 'پاسخی نرسید و شاید انجام شده باشد. دوباره زدن، آن را دو بار انجام نمی‌دهد.',
 
   'err.EXTERNAL_SIGN_IN_FAILED': 'ورود کامل نشد.',
   'err.EXTERNAL_ACCOUNT_EXISTS': 'با این ایمیل از قبل حسابی داری.',

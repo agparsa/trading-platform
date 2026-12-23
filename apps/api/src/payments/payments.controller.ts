@@ -4,6 +4,7 @@ import { Permission } from '@tp/shared-types';
 import { CurrentUser, type AuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import { IdempotencyKey } from '../common/decorators/idempotency-key.decorator';
+import { IdempotencyService } from '../common/idempotency/idempotency.service';
 import { PaymentsService, type IntentView } from './payments.service';
 import { PaymentProviders } from './payment-providers';
 import { StartPaymentDto } from './dto/payments.dto';
@@ -14,6 +15,7 @@ export class PaymentsController {
   constructor(
     private readonly payments: PaymentsService,
     private readonly providers: PaymentProviders,
+    private readonly idempotency: IdempotencyService,
   ) {}
 
   /**
@@ -54,6 +56,9 @@ export class PaymentsController {
    * or, for a bank transfer, when somebody here has matched it to this payment's
    * reference. A screen that showed a balance rising the moment a form was
    * submitted would be showing money that does not exist.
+   *
+   * Under the request's key: a retry gets the deposit the first request started,
+   * and not a second one with a second reference to send the same money with.
    */
   @Post()
   @RequirePermissions(Permission.PAYMENTS_CREATE)
@@ -61,14 +66,18 @@ export class PaymentsController {
   async start(
     @CurrentUser() user: AuthenticatedUser,
     @Body() body: StartPaymentDto,
-    @IdempotencyKey() _idempotencyKey: string,
+    @IdempotencyKey() idempotencyKey: string,
   ): Promise<IntentView> {
-    return this.payments.start({
-      userId: user.id,
-      email: user.email,
-      provider: body.provider,
-      amount: body.amount,
-      currency: body.currency,
-    });
+    return this.idempotency.run(
+      this.idempotency.ticket(`payment:${user.id}`, idempotencyKey, body),
+      () =>
+        this.payments.start({
+          userId: user.id,
+          email: user.email,
+          provider: body.provider,
+          amount: body.amount,
+          currency: body.currency,
+        }),
+    );
   }
 }

@@ -6,7 +6,8 @@ import { cn } from '@tp/ui';
 import { Permission } from '@tp/shared-types';
 import { signedMoney } from '@/lib/format';
 import { resolveQuickOrder, type QuickOrder, type QuickOrderProblem } from '@/lib/quick-order';
-import { CommandState, rejectionLines, settlementFromResponse } from '@/lib/order-commands';
+import { trading } from '@/lib/askings';
+import { CommandState, failedSubmission, settlementFromResponse } from '@/lib/order-commands';
 import {
   useAccountState,
   useOpenPosition,
@@ -186,7 +187,9 @@ export function QuickTradeBox({
     }
 
     inFlight.current = true;
-    const commandId = crypto.randomUUID();
+    const request = { accountId, symbol: symbol.code, side, volume: lots, ...levels };
+    // The same attempt again when the last one was never answered; a new one otherwise.
+    const commandId = trading.begin(['open', request]);
     useRealtime.getState().startCommand({
       commandId,
       symbol: symbol.code,
@@ -200,14 +203,7 @@ export function QuickTradeBox({
       lines: [t('qt.sent', { side: t(`ticket.side.${side}`), volume: lots, symbol: symbol.code })],
     });
     open
-      .mutateAsync({
-        commandId,
-        accountId,
-        symbol: symbol.code,
-        side,
-        volume: lots,
-        ...levels,
-      })
+      .mutateAsync({ commandId, ...request })
       .then((response) => {
         useRealtime
           .getState()
@@ -215,14 +211,20 @@ export function QuickTradeBox({
         setNote(null);
       })
       .catch((error: unknown) => {
-        const lines = rejectionLines(error);
+        trading.failed(['open', request], commandId, error);
+        const { state, lines } = failedSubmission(error, t('order.lost'));
         useRealtime.getState().settleCommand(commandId, {
-          state: CommandState.REJECTED,
+          state,
           reason: lines[0] ?? t('ticket.rejected'),
           at: Date.now(),
         });
-        playTradeSound('order_rejected', `quick-refused:${commandId}`);
-        setNote({ tone: 'danger', lines: lines.length === 0 ? [t('ticket.rejected')] : lines });
+        // The sound says "refused", which an order nobody answered may not have been.
+        const refused = state === CommandState.REJECTED;
+        if (refused) playTradeSound('order_rejected', `quick-refused:${commandId}`);
+        setNote({
+          tone: refused ? 'danger' : 'warning',
+          lines: lines.length === 0 ? [t('ticket.rejected')] : [...lines],
+        });
       })
       .finally(() => {
         inFlight.current = false;

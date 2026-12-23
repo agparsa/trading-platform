@@ -41,6 +41,12 @@ lock inside `WalletService.post`: the second waits, re-reads, and is refused by
 the ledger's own "a wallet may not go negative" rule whatever `refusalsFor`
 concluded from the balance it read a moment earlier.
 
+One request sent twice is one withdrawal. The route had always demanded an
+`Idempotency-Key`, and until 23 December it threw it away: a person whose answer was
+lost and who pressed again was debited a second time. Asking and taking back both
+run under the key now, and `withdrawals.test.ts` sends each of them twice, and three
+times at once.
+
 ## States
 
 ```

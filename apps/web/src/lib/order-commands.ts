@@ -13,7 +13,7 @@
  * value that stops a retry opening a second position. Calling it a command id
  * is naming what it already was.
  *
- * ## The states, and why there are four
+ * ## The states, and why there are five
  *
  * - `SUBMITTING` — the request is in flight. Nothing is known.
  * - `ACCEPTED`  — the server took it. For a resting order this is the *end* of
@@ -22,6 +22,9 @@
  * - `EXECUTED`  — a position exists. Either the market-order response said so,
  *   or an `order.filled` frame later named this order.
  * - `REJECTED`  — the server refused, and the reason is kept.
+ * - `UNANSWERED` — nothing came back. It may have been placed and it may not; the
+ *   tables say which. Sent again, it goes under the same id, and the server answers
+ *   what it did the first time rather than placing another.
  *
  * The distinction that earns its keep is ACCEPTED vs EXECUTED. Everything else
  * follows from it.
@@ -33,6 +36,7 @@
  * the two ever disagree, the tables are right.
  */
 
+import { mayHaveHappened } from '@tp/api-client';
 import { DomainError } from '@tp/shared-types';
 
 export const CommandState = {
@@ -40,6 +44,7 @@ export const CommandState = {
   ACCEPTED: 'ACCEPTED',
   EXECUTED: 'EXECUTED',
   REJECTED: 'REJECTED',
+  UNANSWERED: 'UNANSWERED',
 } as const;
 export type CommandState = (typeof CommandState)[keyof typeof CommandState];
 
@@ -214,6 +219,7 @@ export const COMMAND_STATE_LABEL: Record<CommandState, string> = {
   [CommandState.ACCEPTED]: 'accepted',
   [CommandState.EXECUTED]: 'filled',
   [CommandState.REJECTED]: 'refused',
+  [CommandState.UNANSWERED]: 'no answer',
 };
 
 /**
@@ -233,13 +239,15 @@ export const COMMAND_STATE_LABEL: Record<CommandState, string> = {
  * the margin.
  *
  * Returns every line to show, first line first. A rejection that carries no
- * detail still yields its message, and a failure that is not a `DomainError` at
- * all — a dropped connection, a proxy error — yields the one sentence that
- * matters most, which is that nothing was placed.
+ * detail still yields its message.
+ *
+ * Only for a refusal. An order nobody answered for is not refused, and this used to
+ * say of a dropped connection that the order "was not placed", which is the one
+ * thing nobody could know (`failedSubmission`).
  */
 export function rejectionLines(error: unknown): string[] {
   if (!(error instanceof DomainError)) {
-    return ['The order could not be submitted. It was not placed.'];
+    return ['The order could not be submitted.'];
   }
   const detail = (error.details as { violations?: unknown } | undefined)?.violations;
   const listed = Array.isArray(detail)
@@ -250,4 +258,18 @@ export function rejectionLines(error: unknown): string[] {
   // somewhere other than risk) still keeps it at the front.
   if (listed.length === 0) return [error.message];
   return listed.includes(error.message) ? listed : [error.message, ...listed];
+}
+
+/**
+ * What a submission that came back as an error means: refused, with every reason the
+ * server gave, or unanswered, which is not a refusal and must not be shown as one.
+ * `lost` is what to say of the second, in the reader's words.
+ */
+export function failedSubmission(
+  error: unknown,
+  lost: string,
+): { readonly state: CommandState; readonly lines: readonly string[] } {
+  return mayHaveHappened(error)
+    ? { state: CommandState.UNANSWERED, lines: [lost] }
+    : { state: CommandState.REJECTED, lines: rejectionLines(error) };
 }

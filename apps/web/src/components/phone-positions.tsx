@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react';
 import { cn } from '@tp/ui';
-import { DomainError } from '@tp/shared-types';
 import {
   money,
   price as formatPrice,
@@ -23,6 +22,7 @@ import {
 } from '@/lib/queries';
 import { useRealtime } from '@/lib/realtime-store';
 import type { TradingPreferences } from '@/lib/trading-preferences';
+import { useOutcome } from '@/lib/error-words';
 import { useT } from '@/lib/use-locale';
 import { BOOK_SORTS, pickBook, sortBook, type BookSort } from '@/lib/book-view';
 import { HistoryPanel } from './history-panel';
@@ -63,6 +63,7 @@ export function PhonePositions({
   preferences: TradingPreferences;
 }) {
   const t = useT();
+  const outcome = useOutcome();
   const [section, setSection] = useState<Section>('open');
   const [ask, setAsk] = useState<Ask | null>(null);
   const [sort, setSort] = useState<BookSort>('newest');
@@ -216,7 +217,9 @@ export function PhonePositions({
                             );
                           }
                         })
-                        .catch(() => setNotice(t('pos.closeAllFailed')));
+                        .catch((caught: unknown) =>
+                          setNotice(outcome(caught, t('pos.closeAllFailed'))),
+                        );
                     }}
                   >
                     {t('pos.close')}
@@ -295,6 +298,7 @@ function PositionCard({
   confirm: boolean;
 }) {
   const t = useT();
+  const outcome = useOutcome();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -308,8 +312,7 @@ function PositionCard({
   const current = live?.currentPrice ?? fallback?.currentPrice ?? position.currentPrice;
   const busy = close.isPending || modify.isPending;
 
-  const failed = (caught: unknown) =>
-    setError(caught instanceof DomainError ? caught.message : t('pos.requestFailed'));
+  const failed = (caught: unknown) => setError(outcome(caught, t('pos.requestFailed')));
 
   const closeNow = () => {
     setAsking(false);

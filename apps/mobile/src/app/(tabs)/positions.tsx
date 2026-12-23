@@ -48,7 +48,8 @@ import {
 import { PnlText } from '../../components/pnl-text';
 import { formatSigned, theme, themedStyles } from '../../lib/theme';
 import { useT } from '../../lib/i18n';
-import { refusalText, type Translate } from '../../lib/messages';
+import { outcomeText, trading } from '../../lib/askings';
+import type { Translate } from '../../lib/messages';
 
 export default function Positions(): React.ReactElement {
   const t = useT();
@@ -137,15 +138,13 @@ export default function Positions(): React.ReactElement {
     setBusy(true);
     setError(null);
     try {
-      const answer = await api.post<CloseAnswer>(
-        `/positions/${position.id}/close`,
-        {},
-        { idempotencyKey: `close:${position.id}` },
+      const answer = await trading.ask(['close', position.id], (key) =>
+        api.post<CloseAnswer>(`/positions/${position.id}/close`, {}, { idempotencyKey: key }),
       );
       setClosing(null);
       if (account !== null) book.closed(account.id, [answer]);
     } catch (caught) {
-      setError(refusalText(caught, 'positions.closeFailed', t));
+      setError(outcomeText(caught, 'positions.closeFailed', t));
     } finally {
       setBusy(false);
     }
@@ -156,15 +155,17 @@ export default function Positions(): React.ReactElement {
     setBusy(true);
     setError(null);
     try {
-      const answer = await api.post<CloseAnswer>(
-        `/positions/${position.id}/close`,
-        { volume },
-        { idempotencyKey: `close-part:${position.id}:${volume}:${Date.now()}` },
+      const answer = await trading.ask(['close', position.id, volume], (key) =>
+        api.post<CloseAnswer>(
+          `/positions/${position.id}/close`,
+          { volume },
+          { idempotencyKey: key },
+        ),
       );
       setPartial(null);
       if (account !== null) book.closed(account.id, [answer]);
     } catch (caught) {
-      setError(refusalText(caught, 'positions.closeFailed', t));
+      setError(outcomeText(caught, 'positions.closeFailed', t));
     } finally {
       setBusy(false);
     }
@@ -192,7 +193,7 @@ export default function Positions(): React.ReactElement {
       setTicked([]);
       book.closed(account.id, outcome.closed);
     } catch (caught) {
-      setError(refusalText(caught, 'positions.closeAllFailed', t));
+      setError(outcomeText(caught, 'positions.closeAllFailed', t));
     } finally {
       setBusy(false);
     }
@@ -219,13 +220,15 @@ export default function Positions(): React.ReactElement {
     setBusy(true);
     setError(null);
     try {
-      const answer = await api.patch<LevelsAnswer>(`/positions/${position.id}`, patch, {
-        idempotencyKey: `levels:${position.id}:${JSON.stringify(patch)}`,
-      });
+      // Not a key made from the levels: a stop moved away and back to where it was
+      // was answered with the first move's "done", and stayed where it had been moved.
+      const answer = await trading.ask(['levels', position.id, patch], (key) =>
+        api.patch<LevelsAnswer>(`/positions/${position.id}`, patch, { idempotencyKey: key }),
+      );
       setEditing(null);
       if (account !== null) book.moved(account.id, answer);
     } catch (caught) {
-      setError(refusalText(caught, 'positions.levelsFailed', t));
+      setError(outcomeText(caught, 'positions.levelsFailed', t));
     } finally {
       setBusy(false);
     }

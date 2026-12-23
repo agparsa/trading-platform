@@ -37,6 +37,7 @@ import { LotStepper } from '../../components/stepper';
 import { formatSigned, theme, themedStyles } from '../../lib/theme';
 import { groupDigits } from '../../lib/format';
 import { useT } from '../../lib/i18n';
+import { outcomeText, trading } from '../../lib/askings';
 import { refusalText } from '../../lib/messages';
 
 interface OrderPreview {
@@ -330,23 +331,23 @@ export default function OrderTicket(): React.ReactElement {
     setError(null);
     try {
       if (resting !== null) {
-        await api.post('/orders/pending', resting, {
-          idempotencyKey: `pending:${account?.id}:${symbol}:${side}:${resting.type}:${Date.now()}`,
-        });
+        await trading.ask(['pending', resting], (key) =>
+          api.post('/orders/pending', resting, { idempotencyKey: key }),
+        );
         router.replace('/(tabs)/trade');
         return;
       }
-      const filled = await api.post<{ position?: OpenPosition }>('/orders', request, {
-        // One key per attempt, so a retry after a timeout cannot open a second
-        // position — the server recognises the repeat and returns the first
-        // result.
-        idempotencyKey: `order:${account?.id}:${symbol}:${side}:${volume}:${Date.now()}`,
-      });
+      // Pressed again after an answer that never came, this is the same order: the
+      // server recognises its key and returns what it did the first time. The key
+      // used to be made from the time of the press, under a comment that said this.
+      const filled = await trading.ask(['open', request], (key) =>
+        api.post<{ position?: OpenPosition }>('/orders', request, { idempotencyKey: key }),
+      );
       // The position is in the server's answer: on the Trade tab as it opens.
       opened(request.accountId, filled.position);
       router.replace('/(tabs)/trade');
     } catch (caught) {
-      setError(refusalText(caught, 'ticket.placeFailed', t));
+      setError(outcomeText(caught, 'ticket.placeFailed', t));
       setConfirming(false);
     } finally {
       setBusy(false);

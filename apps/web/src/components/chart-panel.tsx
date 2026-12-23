@@ -32,6 +32,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { cn } from '@tp/ui';
+import { mayHaveHappened } from '@tp/api-client';
 import { toDecimal } from '@tp/financial-core';
 import type { MessageKey } from '@/lib/messages';
 import { markFor } from '@/lib/instrument-marks';
@@ -101,7 +102,7 @@ import { barKey, useRealtime } from '@/lib/realtime-store';
 import { EmptyState } from './primitives';
 import { useT } from '@/lib/use-locale';
 import { stepPrice } from '@/lib/price-step';
-import { useExplain } from '@/lib/error-words';
+import { useOutcome } from '@/lib/error-words';
 import { useStale } from '@/lib/use-stale';
 import { useToasts } from '@/lib/toasts';
 import { playTradeSound } from '@/lib/trade-sounds';
@@ -1084,7 +1085,7 @@ function Candles({
    * themselves changing. See lib/chart-commands.ts.
    */
   const commands = useTradingCommands(accountId);
-  const explain = useExplain();
+  const outcome = useOutcome();
   const quote = useRealtime((state) => state.quotes[spec.code]);
   /**
    * A level released and sent, until the server answers. Drawn where it was
@@ -1431,11 +1432,11 @@ function Candles({
       sent
         .catch((error: unknown) => {
           playTradeSound('order_rejected', `level-refused:${key}:${Date.now()}`);
-          setRefusal(explain(error, t('chart.refused')));
+          setRefusal(outcome(error, t('chart.refused')));
         })
         .finally(() => setPending(null));
     },
-    [commands, t, explain],
+    [commands, t, outcome],
   );
 
   const hasTarget = useCallback(
@@ -2602,7 +2603,7 @@ function PositionChips({
  */
 function useCloser(accountId: string | null, t: ReturnType<typeof useT>) {
   const close = useClosePosition(accountId);
-  const explain = useExplain();
+  const outcome = useOutcome();
   const [closing, setClosing] = useState<ReadonlySet<string>>(new Set());
   const inFlight = useRef(new Set<string>());
   const run = (position: PositionRow, volume: string | null) => {
@@ -2613,13 +2614,15 @@ function useCloser(accountId: string | null, t: ReturnType<typeof useT>) {
     close
       .mutateAsync({ positionId: position.id, volume })
       .catch((error: unknown) => {
-        playTradeSound('order_rejected', `close-failed:${position.id}:${Date.now()}`);
+        // Refused, or never answered: the second may have closed it all the same.
+        const lost = mayHaveHappened(error);
+        if (!lost) playTradeSound('order_rejected', `close-failed:${position.id}:${Date.now()}`);
         useToasts.getState().push({
           id: `close-failed:${position.id}`,
-          tone: 'danger',
+          tone: lost ? 'warning' : 'danger',
           sticky: true,
-          title: t('pos.closeFailed'),
-          body: explain(error, t('pos.closeFailed')),
+          title: lost ? t('toast.unanswered', { symbol: position.symbol }) : t('pos.closeFailed'),
+          body: outcome(error, t('pos.closeFailed')),
         });
       })
       .finally(() => {
@@ -2675,7 +2678,7 @@ function LevelEditor({
 }) {
   const t = useT();
   const modify = useModifyPosition(accountId);
-  const explain = useExplain();
+  const outcome = useOutcome();
   const closer = useCloser(accountId, t);
   const pnl = useRealtime((state) => state.pnl[position.id]?.floatingPnl ?? null);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -2724,7 +2727,7 @@ function LevelEditor({
       .then(onDone)
       .catch((error: unknown) => {
         playTradeSound('order_rejected', `edit-refused:${position.id}:${Date.now()}`);
-        setServerError(explain(error, t('chart.refused')));
+        setServerError(outcome(error, t('chart.refused')));
       });
   };
 

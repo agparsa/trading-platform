@@ -157,6 +157,8 @@ export const en = {
   'empty.orders': 'No orders yet.',
   'common.retry': 'This could not be loaded. It will retry.',
   'common.loading': 'Loading…',
+  'common.lost':
+    'No answer came back, and it may have gone through. Pressing again will not do it twice.',
   'empty.noAccount': 'No account selected.',
   'finance.error': 'The balance history could not be loaded. It will retry.',
   'finance.loading': 'Loading the balance history…',
@@ -533,6 +535,9 @@ export const en = {
   'ticket.command.ACCEPTED': 'accepted',
   'ticket.command.EXECUTED': 'filled',
   'ticket.command.REJECTED': 'refused',
+  'ticket.command.UNANSWERED': 'no answer',
+  'order.lost':
+    'No answer came back, and the order may have gone through. Check your positions: pressing again will not send it twice.',
   'ticket.commandTitle': 'Command {id}',
   'chart.caption':
     'Server candles, built from the bid. Drag a stop, a target or a resting order to move it — the server decides. Indicators and drawing tools arrive with the licensed charting library.',
@@ -819,6 +824,7 @@ export const en = {
   'toast.levelsUpdated': 'Stop loss / take profit updated: {symbol}',
   'toast.levels': 'SL {sl} · TP {tp}',
   'toast.rejected': 'Order rejected: {symbol}',
+  'toast.unanswered': 'No answer: {symbol}',
   'toast.connLost': 'Connection lost — reconnecting…',
   'toast.connLostBody': 'Prices and positions are paused until the connection returns.',
   'toast.connBack': 'Connection restored',
@@ -912,7 +918,7 @@ export const en = {
   'err.SYMBOL_NOT_TRADEABLE': 'This instrument cannot be traded right now.',
   'err.RATE_LIMITED': 'Too many requests; wait a moment and try again.',
   'err.CONCURRENT_MODIFICATION': 'The account was busy; nothing changed. Try again.',
-  'err.SERVICE_UNAVAILABLE': 'The service is unavailable; nothing changed.',
+  'err.SERVICE_UNAVAILABLE': 'The service did not answer.',
   'err.FEATURE_DISABLED': 'This feature is switched off.',
   'chart.simulated': 'Simulated',
   'chart.simulatedTitle':
@@ -1342,6 +1348,7 @@ export const fa: Messages = {
   'empty.orders': 'هنوز سفارشی ثبت نشده است.',
   'common.retry': 'بارگذاری نشد. دوباره تلاش می‌شود.',
   'common.loading': 'در حال بارگذاری…',
+  'common.lost': 'پاسخی نرسید و شاید انجام شده باشد. دوباره زدن، آن را دو بار انجام نمی‌دهد.',
   'empty.noAccount': 'حسابی انتخاب نشده است.',
   'finance.error': 'تاریخچهٔ موجودی بارگذاری نشد. دوباره تلاش می‌شود.',
   'finance.loading': 'در حال بارگذاری تاریخچهٔ موجودی…',
@@ -1720,6 +1727,9 @@ export const fa: Messages = {
   'ticket.command.ACCEPTED': 'پذیرفته شد',
   'ticket.command.EXECUTED': 'پر شد',
   'ticket.command.REJECTED': 'رد شد',
+  'ticket.command.UNANSWERED': 'بی‌پاسخ',
+  'order.lost':
+    'پاسخی نرسید و سفارش شاید انجام شده باشد. پوزیشن‌ها را ببینید: دوباره زدن، آن را دو بار نمی‌فرستد.',
   'ticket.commandTitle': 'فرمان {id}',
   'chart.caption':
     'کندل‌های سرور، ساخته‌شده از قیمت بید. حد ضرر، حد سود یا سفارش در انتظار را بکشید تا جابه‌جا شود — تصمیم با سرور است. اندیکاتورها و ابزار ترسیم با کتابخانهٔ نمودار دارای مجوز اضافه می‌شوند.',
@@ -2005,6 +2015,7 @@ export const fa: Messages = {
   'toast.levelsUpdated': 'حد ضرر / حد سود به‌روز شد: {symbol}',
   'toast.levels': 'SL {sl} · TP {tp}',
   'toast.rejected': 'سفارش رد شد: {symbol}',
+  'toast.unanswered': 'بی‌پاسخ: {symbol}',
   'toast.connLost': 'اتصال قطع شد — در حال اتصال دوباره…',
   'toast.connLostBody': 'قیمت‌ها و پوزیشن‌ها تا برقراری اتصال متوقف‌اند.',
   'toast.connBack': 'اتصال برقرار شد',
@@ -2098,7 +2109,7 @@ export const fa: Messages = {
   'err.SYMBOL_NOT_TRADEABLE': 'این نماد در حال حاضر قابل معامله نیست.',
   'err.RATE_LIMITED': 'درخواست‌ها زیاد است؛ کمی صبر کنید و دوباره امتحان کنید.',
   'err.CONCURRENT_MODIFICATION': 'حساب مشغول بود؛ تغییری انجام نشد. دوباره امتحان کنید.',
-  'err.SERVICE_UNAVAILABLE': 'سرویس در دسترس نیست؛ تغییری انجام نشد.',
+  'err.SERVICE_UNAVAILABLE': 'سرویس پاسخ نداد.',
   'err.FEATURE_DISABLED': 'این قابلیت خاموش است.',
   'chart.simulated': 'شبیه‌سازی',
   'chart.simulatedTitle': 'بخشی یا همهٔ این کندل‌ها را شبیه‌ساز پلتفرم ساخته است، نه بازار.',

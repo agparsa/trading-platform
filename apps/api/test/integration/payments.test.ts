@@ -6,6 +6,9 @@ import { DomainError, TradingErrorCode } from '@tp/shared-types';
 import { toDecimal } from '@tp/financial-core';
 import { PaymentsService } from '../../src/payments/payments.service';
 import { PaymentProviders } from '../../src/payments/payment-providers';
+import { PaymentsController } from '../../src/payments/payments.controller';
+import { IdempotencyService } from '../../src/common/idempotency/idempotency.service';
+import type { AuthenticatedUser } from '../../src/common/decorators/current-user.decorator';
 import { AdminPaymentsService } from '../../src/payments/admin-payments.service';
 import { WalletService } from '../../src/wallet/wallet.service';
 import { AuditService } from '../../src/common/audit/audit.service';
@@ -120,6 +123,28 @@ suite('payments', () => {
       const row = await prisma.paymentIntent.findFirst({ where: { id: intent.id } });
       expect(row).not.toBeNull();
       expect(intent.instructions).toContain(intent.id);
+    });
+
+    it('is one deposit with one reference, however often its request is sent', async () => {
+      const controller = new PaymentsController(
+        payments,
+        providers,
+        new IdempotencyService(
+          prisma as unknown as PrismaService,
+          config({
+            IDEMPOTENCY_KEY_TTL_SECONDS: 86_400,
+            IDEMPOTENCY_TAKEOVER_AFTER_MS: 60_000,
+          }) as never,
+        ),
+      );
+      const user = { id: userId, email } as AuthenticatedUser;
+      const body = { provider: 'manual-bank-transfer', amount: '500', currency: 'USD' };
+      const first = await controller.start(user, body, 'pressed-twice');
+      expect(await controller.start(user, body, 'pressed-twice')).toEqual(first);
+      expect(await prisma.paymentIntent.count()).toBe(1);
+
+      const second = await controller.start(user, body, 'another');
+      expect(second.id).not.toBe(first.id);
     });
 
     it('shows the configured bank details, never a hard-coded account', async () => {

@@ -18,9 +18,10 @@ import {
   volumeChips,
 } from '@/lib/ticket';
 import { validateRestingPrice, validateStopLimitPrices } from '@/lib/ticket';
+import { trading } from '@/lib/askings';
 import {
   CommandState,
-  rejectionLines,
+  failedSubmission,
   settlementFromResponse,
   type OrderCommand,
 } from '@/lib/order-commands';
@@ -32,6 +33,7 @@ import {
   usePlacePending,
   type AccountSummary,
   type OpenPositionInput,
+  type PlacePendingInput,
   type SymbolRow,
 } from '@/lib/queries';
 import { useDebounced } from '@/lib/use-debounced';
@@ -329,7 +331,20 @@ export function OrderTicket({
        * to. Recording the submission *before* it leaves means a trader whose
        * network drops mid-request still has the id to quote.
        */
-      const commandId = crypto.randomUUID();
+      const order = { accountId, symbol: symbol.code, side: requestedSide, volume, ...levels };
+      const resting: Omit<PlacePendingInput, 'commandId'> | null =
+        orderType === 'MARKET'
+          ? null
+          : {
+              ...order,
+              type: orderType,
+              price: restingPrice.trim(),
+              ...(orderType === 'STOP_LIMIT' ? { stopPrice: stopTrigger.trim() } : {}),
+              timeInForce,
+            };
+      // The id of the attempt whose answer was lost, when this is that order again.
+      const asked = resting === null ? ['open', order] : ['pending', resting];
+      const commandId = trading.begin(asked);
       const store = useRealtime.getState();
       store.startCommand({
         commandId,
@@ -342,27 +357,9 @@ export function OrderTicket({
 
       try {
         const response =
-          orderType === 'MARKET'
-            ? await open.mutateAsync({
-                commandId,
-                accountId,
-                symbol: symbol.code,
-                side: requestedSide,
-                volume,
-                ...levels,
-              })
-            : await place.mutateAsync({
-                commandId,
-                accountId,
-                symbol: symbol.code,
-                side: requestedSide,
-                type: orderType,
-                volume,
-                price: restingPrice.trim(),
-                ...(orderType === 'STOP_LIMIT' ? { stopPrice: stopTrigger.trim() } : {}),
-                timeInForce,
-                ...levels,
-              });
+          resting === null
+            ? await open.mutateAsync({ commandId, ...order })
+            : await place.mutateAsync({ commandId, ...resting });
 
         useRealtime
           .getState()
@@ -374,16 +371,17 @@ export function OrderTicket({
         setTakeProfit('');
         setTrailing('');
       } catch (error) {
-        // Every violation, not the first: see `rejectionLines`.
-        const lines = rejectionLines(error);
+        trading.failed(asked, commandId, error);
+        // Every violation, not the first, or that nobody answered: `failedSubmission`.
+        const { state, lines } = failedSubmission(error, t('order.lost'));
         useRealtime.getState().settleCommand(commandId, {
-          state: CommandState.REJECTED,
+          state,
           // The command log is one row per attempt, so it keeps the primary
           // reason; the ticket below shows all of them.
           reason: lines[0] ?? t('ticket.rejected'),
           at: Date.now(),
         });
-        setSubmitError(lines);
+        setSubmitError([...lines]);
       }
     },
     [
@@ -1017,6 +1015,7 @@ const COMMAND_STATE_WORDS: Readonly<Record<CommandState, MessageKey>> = {
   [CommandState.ACCEPTED]: 'ticket.command.ACCEPTED',
   [CommandState.EXECUTED]: 'ticket.command.EXECUTED',
   [CommandState.REJECTED]: 'ticket.command.REJECTED',
+  [CommandState.UNANSWERED]: 'ticket.command.UNANSWERED',
 };
 
 function EstimateRow({
@@ -1088,6 +1087,7 @@ const COMMAND_STATE_TONE: Record<CommandState, string> = {
   [CommandState.ACCEPTED]: 'text-terminal-warning',
   [CommandState.EXECUTED]: 'text-terminal-long',
   [CommandState.REJECTED]: 'text-terminal-short',
+  [CommandState.UNANSWERED]: 'text-terminal-warning',
 };
 
 function SideButton({

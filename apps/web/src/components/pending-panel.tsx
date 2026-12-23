@@ -3,7 +3,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import { cn } from '@tp/ui';
 import { entrySideOf } from '@tp/financial-core';
-import { DomainError } from '@tp/shared-types';
 import { price as formatPrice, utcTime, volume as formatVolume } from '@/lib/format';
 import { distanceInPoints, triggerSide } from '@/lib/points';
 import { shortRefs } from '@/lib/refs';
@@ -16,6 +15,7 @@ import {
 import { useRealtime } from '@/lib/realtime-store';
 import { Button, EmptyState, SideBadge, inputClass } from './primitives';
 import { SymbolMark } from './instrument-icon';
+import { useOutcome } from '@/lib/error-words';
 import { useT } from '@/lib/use-locale';
 
 /**
@@ -36,6 +36,7 @@ export function PendingPanel({
   accountId: string | null;
 }) {
   const t = useT();
+  const outcome = useOutcome();
   const cancel = useCancelPending(accountId);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
@@ -53,7 +54,7 @@ export function PendingPanel({
     try {
       await cancel.mutateAsync({ orderId });
     } catch (caught) {
-      setError(caught instanceof DomainError ? caught.message : t('pend.cancelFailed'));
+      setError(outcome(caught, t('pend.cancelFailed')));
     } finally {
       setWorking(null);
     }
@@ -254,6 +255,7 @@ function PendingEditor({
   const [takeProfit, setTakeProfit] = useState(order.takeProfit ?? '');
   const [error, setError] = useState<string | null>(null);
   const t = useT();
+  const outcome = useOutcome();
 
   const modify = useModifyPending(accountId);
 
@@ -289,7 +291,7 @@ function PendingEditor({
       await modify.mutateAsync(body);
       onDone();
     } catch (caught) {
-      setError(caught instanceof DomainError ? caught.message : t('pend.modifyFailed'));
+      setError(outcome(caught, t('pend.modifyFailed')));
     }
   };
 

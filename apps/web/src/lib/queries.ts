@@ -17,6 +17,7 @@ import type {
   SignInMethodsResponse,
 } from '@tp/shared-types';
 import { barWindow, RESOLUTION_MINUTES, tradeCardWindow, type Resolution } from '@tp/chart-core';
+import { money, trading } from './askings';
 import { withClosed, withLevels, type CloseAnswer, type LevelsAnswer } from './confirmed-answers';
 import { useSession } from './session';
 
@@ -449,7 +450,8 @@ export interface OpenPositionInput extends CommandInput {
  * Every mutation carries an idempotency key.
  *
  * The key is minted once per attempt, not per retry: a network failure that the
- * client retries must not be able to open a second position. `ApiClient` refuses
+ * client retries must not be able to open a second position, and neither must a
+ * trader who presses again because nothing came back (`Asking`). `ApiClient` refuses
  * to send a mutation without one.
  *
  * A caller may supply the key instead, as `commandId`. That is not a second way
@@ -467,6 +469,8 @@ export interface CommandInput {
 
 function mutate<TInput extends CommandInput, TResult>(
   api: ApiClient,
+  /** What is asked, so that the same words about two things are two askings. */
+  kind: string,
   /**
    * `input` is typed without `commandId`, because it has none: it was typed
    * as the whole `TInput` through a cast, so every body sent through here
@@ -478,7 +482,10 @@ function mutate<TInput extends CommandInput, TResult>(
 ) {
   return (input: TInput) => {
     const { commandId, ...body } = input;
-    return run(api, body, commandId ?? crypto.randomUUID());
+    // Named by the caller, the attempt is the caller's to remember as well.
+    return commandId === undefined
+      ? trading.ask([kind, body], (key) => run(api, body, key))
+      : run(api, body, commandId);
   };
 }
 
@@ -500,7 +507,7 @@ export function useOpenPosition(accountId: string | null) {
   const { api } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: mutate<OpenPositionInput, OrderAck>(api, (client_, input, key) =>
+    mutationFn: mutate<OpenPositionInput, OrderAck>(api, 'open', (client_, input, key) =>
       client_.post<OrderAck>('/orders', input, { idempotencyKey: key }),
     ),
     onSuccess: (ack) => {
@@ -529,6 +536,7 @@ export function useClosePosition(accountId: string | null) {
   return useMutation({
     mutationFn: mutate<CommandInput & { positionId: string; volume: string | null }, CloseAnswer>(
       api,
+      'close',
       (client_, input, key) =>
         client_.post<CloseAnswer>(
           `/positions/${input.positionId}/close`,
@@ -578,7 +586,7 @@ export function useCloseAllPositions(accountId: string | null) {
     mutationFn: mutate<
       CommandInput & { accountId: string; positionIds?: readonly string[] },
       CloseAllOutcome
-    >(api, (client_, input, key) =>
+    >(api, 'close-all', (client_, input, key) =>
       client_.post<CloseAllOutcome>(
         '/positions/close-all',
         // Named, the same command closes only those — the trader's selection —
@@ -606,7 +614,7 @@ export function useModifyPosition(accountId: string | null) {
   const { api } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: mutate<ModifyInput, LevelsAnswer>(api, (client_, input, key) => {
+    mutationFn: mutate<ModifyInput, LevelsAnswer>(api, 'levels', (client_, input, key) => {
       const { positionId, ...body } = input;
       return client_.patch<LevelsAnswer>(`/positions/${positionId}`, body, { idempotencyKey: key });
     }),
@@ -630,8 +638,11 @@ export function useReversePosition(accountId: string | null) {
   const { api } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: mutate<CommandInput & { positionId: string }, unknown>(api, (client_, input, key) =>
-      client_.post(`/positions/${input.positionId}/reverse`, {}, { idempotencyKey: key }),
+    mutationFn: mutate<CommandInput & { positionId: string }, unknown>(
+      api,
+      'reverse',
+      (client_, input, key) =>
+        client_.post(`/positions/${input.positionId}/reverse`, {}, { idempotencyKey: key }),
     ),
     onSuccess: () => {
       if (accountId !== null) invalidateTradingState(client, accountId);
@@ -766,7 +777,7 @@ export function usePlacePending(accountId: string | null) {
   const { api } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: mutate<PlacePendingInput, PendingOrderRow>(api, (client_, input, key) =>
+    mutationFn: mutate<PlacePendingInput, PendingOrderRow>(api, 'pending', (client_, input, key) =>
       client_.post<PendingOrderRow>('/orders/pending', input, { idempotencyKey: key }),
     ),
     onSuccess: () => {
@@ -779,8 +790,10 @@ export function useCancelPending(accountId: string | null) {
   const { api } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: mutate<CommandInput & { orderId: string }, unknown>(api, (client_, input, key) =>
-      client_.delete(`/orders/${input.orderId}`, { idempotencyKey: key }),
+    mutationFn: mutate<CommandInput & { orderId: string }, unknown>(
+      api,
+      'cancel',
+      (client_, input, key) => client_.delete(`/orders/${input.orderId}`, { idempotencyKey: key }),
     ),
     onSuccess: () => {
       if (accountId !== null) invalidateTradingState(client, accountId);
@@ -802,7 +815,7 @@ export function useModifyPending(accountId: string | null) {
   const { api } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: mutate<ModifyPendingInput, unknown>(api, (client_, input, key) => {
+    mutationFn: mutate<ModifyPendingInput, unknown>(api, 'modify', (client_, input, key) => {
       const { orderId, ...body } = input;
       return client_.patch(`/orders/${orderId}`, body, { idempotencyKey: key });
     }),
@@ -922,9 +935,11 @@ export function useWalletTransfer() {
       direction: 'to-account' | 'to-wallet';
       amount: string;
     }) =>
-      api.post<{ wallet: WalletRow; accountBalance: string }>('/wallet/transfer', input, {
-        idempotencyKey: crypto.randomUUID(),
-      }),
+      money.ask(['move', input], (key) =>
+        api.post<{ wallet: WalletRow; accountBalance: string }>('/wallet/transfer', input, {
+          idempotencyKey: key,
+        }),
+      ),
     onSuccess: (_result, input) => {
       void client.invalidateQueries({ queryKey: queryKeys.wallets });
       void client.invalidateQueries({ queryKey: ['wallet-transactions'] });
@@ -1054,7 +1069,9 @@ export function useStartPayment() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: { provider: string; amount: string; currency: string }) =>
-      api.post<PaymentRow>('/payments', input, { idempotencyKey: crypto.randomUUID() }),
+      money.ask(['deposit', input], (key) =>
+        api.post<PaymentRow>('/payments', input, { idempotencyKey: key }),
+      ),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: queryKeys.payments });
     },
@@ -1181,7 +1198,9 @@ export function useRequestWithdrawal() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (input: { walletId: string; amount: string; destination: string }) =>
-      api.post<WithdrawalRow>('/withdrawals', input, { idempotencyKey: crypto.randomUUID() }),
+      money.ask(['withdraw', input], (key) =>
+        api.post<WithdrawalRow>('/withdrawals', input, { idempotencyKey: key }),
+      ),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: queryKeys.withdrawals });
       void client.invalidateQueries({ queryKey: ['withdrawal-terms'] });
@@ -1196,10 +1215,8 @@ export function useCancelWithdrawal() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id }: { id: string }) =>
-      api.post<WithdrawalRow>(
-        `/withdrawals/${id}/cancel`,
-        {},
-        { idempotencyKey: crypto.randomUUID() },
+      money.ask(['cancel', id], (key) =>
+        api.post<WithdrawalRow>(`/withdrawals/${id}/cancel`, {}, { idempotencyKey: key }),
       ),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: queryKeys.withdrawals });

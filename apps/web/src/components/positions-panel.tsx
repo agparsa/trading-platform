@@ -3,7 +3,6 @@
 import { PnlValue } from './pnl-value';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@tp/ui';
-import { DomainError } from '@tp/shared-types';
 import {
   money,
   price as formatPrice,
@@ -35,6 +34,7 @@ import { Dropdown, MenuItem } from './menu';
 import { LevelField, levelEntryFromPrice, type LevelEntry } from './level-field';
 import { priceFromEntry, type LevelContext } from '@/lib/level-entry';
 import { Button, EmptyState, SideBadge, inputClass } from './primitives';
+import { useOutcome } from '@/lib/error-words';
 import { useT } from '@/lib/use-locale';
 
 /**
@@ -64,6 +64,7 @@ export function PositionsPanel({
   onShortcutHandled: () => void;
 }) {
   const t = useT();
+  const outcome = useOutcome();
   const [editing, setEditing] = useState<string | null>(null);
   const livePnl = useRealtime((state) => state.pnl);
   const closeOne = useClosePosition(accountId);
@@ -152,9 +153,9 @@ export function PositionsPanel({
       setPrompt({ kind: 'ONE', position: closeTarget });
       return;
     }
-    void closeOne.mutateAsync({ positionId: closeTarget.id, volume: null }).catch(() => {
-      setNotice(t('pos.closeFailed'));
-    });
+    void closeOne
+      .mutateAsync({ positionId: closeTarget.id, volume: null })
+      .catch((caught: unknown) => setNotice(outcome(caught, t('pos.closeFailed'))));
   }, [
     shortcut,
     closeTarget,
@@ -163,6 +164,7 @@ export function PositionsPanel({
     closeOne,
     onShortcutHandled,
     prompt,
+    outcome,
     t,
   ]);
 
@@ -183,9 +185,9 @@ export function PositionsPanel({
       setPrompt({ kind: 'ONE', position });
       return;
     }
-    void closeOne.mutateAsync({ positionId: position.id, volume: null }).catch(() => {
-      setNotice(t('pos.closeFailed'));
-    });
+    void closeOne
+      .mutateAsync({ positionId: position.id, volume: null })
+      .catch((caught: unknown) => setNotice(outcome(caught, t('pos.closeFailed'))));
   };
 
   const runPrompt = async () => {
@@ -193,9 +195,9 @@ export function PositionsPanel({
     setPrompt(null);
 
     if (prompt.kind === 'ONE') {
-      await closeOne.mutateAsync({ positionId: prompt.position.id, volume: null }).catch(() => {
-        setNotice(t('pos.closeFailed'));
-      });
+      await closeOne
+        .mutateAsync({ positionId: prompt.position.id, volume: null })
+        .catch((caught: unknown) => setNotice(outcome(caught, t('pos.closeFailed'))));
       return;
     }
 
@@ -228,8 +230,8 @@ export function PositionsPanel({
               }),
         );
       }
-    } catch {
-      setNotice(t('pos.closeAllFailed'));
+    } catch (caught) {
+      setNotice(outcome(caught, t('pos.closeAllFailed')));
     }
   };
 
@@ -824,6 +826,7 @@ export function PositionEditor({
   const [trailing, setTrailing] = useState(position.trailingStopDistance ?? '');
   const [error, setError] = useState<string | null>(null);
   const t = useT();
+  const outcome = useOutcome();
 
   /**
    * The levels in the trader's unit, resolved to the prices the API takes.
@@ -864,7 +867,7 @@ export function PositionEditor({
       await action();
       if (done) onDone();
     } catch (caught) {
-      setError(caught instanceof DomainError ? caught.message : t('pos.requestFailed'));
+      setError(outcome(caught, t('pos.requestFailed')));
     }
   };
 

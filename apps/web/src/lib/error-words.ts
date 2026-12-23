@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback } from 'react';
+import { mayHaveHappened } from '@tp/api-client';
 import { DomainError } from '@tp/shared-types';
 import { END_ISOLATE, LTR_ISOLATE, type MessageKey } from './messages';
 import { useLocale, useT } from './use-locale';
@@ -64,5 +65,22 @@ export function useExplain(): (error: unknown, fallback: string) => string {
       return error instanceof Error ? error.message : fallback;
     },
     [locale, t],
+  );
+}
+
+/**
+ * What to say when an order, a close, a level or a transfer did not come back done.
+ *
+ * The server's reason when it gave one. When nothing came back at all it may have
+ * been done, so "the position is unchanged" is not ours to say: only that it may
+ * have happened, and that pressing again is safe (`lib/askings.ts`).
+ */
+export function useOutcome(): (error: unknown, fallback: string) => string {
+  const explain = useExplain();
+  const t = useT();
+  return useCallback(
+    (error: unknown, fallback: string) =>
+      mayHaveHappened(error) ? t('common.lost') : explain(error, fallback),
+    [explain, t],
   );
 }

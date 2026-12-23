@@ -43,7 +43,16 @@ describe('every client shows every violation', () => {
   it('the web ticket asks for all of them and renders all of them', () => {
     const ticket = code(read('apps/web/src/components/order-ticket.tsx'));
 
-    expect(ticket, 'the ticket does not use rejectionLines').toMatch(/rejectionLines\(/);
+    // By way of `failedSubmission`, which first tells a refusal from an answer that
+    // never came, and gives a refusal its whole list.
+    expect(ticket, 'the ticket does not use failedSubmission').toMatch(/failedSubmission\(/);
+    const failed = /export function failedSubmission\([\s\S]*?\n\}/.exec(
+      code(read('apps/web/src/lib/order-commands.ts')),
+    )?.[0];
+    expect(failed, 'failedSubmission is not where the ticket gets it').toBeDefined();
+    expect(failed, 'failedSubmission does not use rejectionLines').toMatch(
+      /lines:\s*rejectionLines\(error\)/,
+    );
     // The whole list. `submitError[0]` renders one line and looks correct.
     expect(ticket, 'the ticket renders one line of the rejection').not.toMatch(
       /submitError\s*\[\s*0\s*\]/,

@@ -200,7 +200,6 @@ export class WithdrawalsService {
     readonly walletId: string;
     readonly amount: string;
     readonly destination: string;
-    readonly idempotencyKey: string;
   }): Promise<WithdrawalView> {
     const wallet = await this.prisma.wallet.findFirst({ where: { id: input.walletId } });
     if (wallet === null || wallet.userId !== input.userId) {
@@ -324,11 +323,7 @@ export class WithdrawalsService {
    * Only while nobody has decided. After approval it is the firm's to finish or
    * refuse; a person who changes their mind then asks an operator.
    */
-  async cancel(input: {
-    readonly userId: string;
-    readonly id: string;
-    readonly idempotencyKey: string;
-  }): Promise<WithdrawalView> {
+  async cancel(input: { readonly userId: string; readonly id: string }): Promise<WithdrawalView> {
     const row = await this.prisma.withdrawalRequest.findFirst({ where: { id: input.id } });
     if (row === null || row.userId !== input.userId) {
       throw new DomainError(TradingErrorCode.RESOURCE_NOT_FOUND, 'No such withdrawal');

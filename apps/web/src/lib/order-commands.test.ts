@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DomainError } from '@tp/shared-types';
+import { DomainError, TradingErrorCode } from '@tp/shared-types';
 import {
   beginCommand,
   COMMAND_LOG_LIMIT,
   CommandState,
+  failedSubmission,
   noteOrderClosed,
   noteOrderFilled,
   rejectionLines,
@@ -241,13 +242,9 @@ describe('rejectionLines', () => {
     ]);
   });
 
-  it('says nothing was placed when the failure was not the platform answering', () => {
-    // A dropped connection or a proxy error. The one thing a trader needs to
-    // know is that no order exists.
+  it('has a sentence for a failure with no message of its own', () => {
     for (const error of [new Error('fetch failed'), undefined, 'nope']) {
-      expect(rejectionLines(error)).toEqual([
-        'The order could not be submitted. It was not placed.',
-      ]);
+      expect(rejectionLines(error)).toEqual(['The order could not be submitted.']);
     }
   });
 
@@ -258,5 +255,38 @@ describe('rejectionLines', () => {
       }),
     );
     expect(lines).toEqual(['Insufficient free margin']);
+  });
+});
+
+/**
+ * This terminal said of a dropped connection that the order "was not placed", and a
+ * test here required it to. Nobody can know that: the order may have been filled and
+ * the answer lost on the way back, and a trader told otherwise sends it again.
+ */
+describe('failedSubmission', () => {
+  const lost = 'it may have gone through';
+
+  it('does not call an order refused when nobody answered for it', () => {
+    for (const error of [
+      new Error('fetch failed'),
+      undefined,
+      new DomainError(TradingErrorCode.SERVICE_UNAVAILABLE, 'The request timed out'),
+      new DomainError(TradingErrorCode.IDEMPOTENCY_KEY_CONFLICT, 'Still in flight'),
+    ]) {
+      expect(failedSubmission(error, lost)).toEqual({
+        state: CommandState.UNANSWERED,
+        lines: [lost],
+      });
+    }
+  });
+
+  it('gives every reason of a refusal', () => {
+    const refused = new DomainError(TradingErrorCode.INSUFFICIENT_MARGIN, 'Not enough margin', {
+      violations: ['Not enough margin', 'Too many positions'],
+    });
+    expect(failedSubmission(refused, lost)).toEqual({
+      state: CommandState.REJECTED,
+      lines: ['Not enough margin', 'Too many positions'],
+    });
   });
 });

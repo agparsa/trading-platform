@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { DomainError } from '@tp/shared-types';
 import { AppShell } from '@/components/shell/app-shell';
 import {
   Button,
@@ -31,6 +30,7 @@ import {
   type WithdrawalRow,
 } from '@/lib/queries';
 import type { MessageKey } from '@/lib/messages';
+import { useOutcome } from '@/lib/error-words';
 import { useT } from '@/lib/use-locale';
 
 /**
@@ -250,6 +250,7 @@ function TransferForm({
   const [direction, setDirection] = useState<'to-account' | 'to-wallet'>('to-account');
   const [amount, setAmount] = useState('');
   const t = useT();
+  const outcome = useOutcome();
 
   useEffect(() => {
     if (accountId === '' && accounts.length > 0) setAccountId(accounts[0]?.id ?? '');
@@ -309,7 +310,7 @@ function TransferForm({
 
       {error === null || error === undefined ? null : (
         <p className="text-caption text-terminal-short">
-          {error instanceof DomainError ? error.message : t('wallet.transferFailed')}
+          {outcome(error, t('wallet.transferFailed'))}
         </p>
       )}
 
@@ -371,6 +372,7 @@ function DepositForm({
   const [provider, setProvider] = useState('');
   const [amount, setAmount] = useState('');
   const t = useT();
+  const outcome = useOutcome();
 
   useEffect(() => {
     if (provider === '' && providers.length > 0) setProvider(providers[0] ?? '');
@@ -425,7 +427,7 @@ function DepositForm({
 
       {error === null || error === undefined ? null : (
         <p className="text-caption text-terminal-short">
-          {error instanceof DomainError ? error.message : t('wallet.depositFailed')}
+          {outcome(error, t('wallet.depositFailed'))}
         </p>
       )}
 
@@ -552,6 +554,7 @@ function WithdrawSection({
   const [amount, setAmount] = useState('');
   const [destination, setDestination] = useState('');
   const t = useT();
+  const outcome = useOutcome();
 
   const blocked = useMemo(() => {
     if (wallet.status === 'FROZEN') return t('wallet.blocked.frozen');
@@ -621,7 +624,7 @@ function WithdrawSection({
 
         {error === null || error === undefined ? null : (
           <p className="text-caption text-terminal-short">
-            {error instanceof DomainError ? error.message : t('wallet.requestFailed')}
+            {outcome(error, t('wallet.requestFailed'))}
           </p>
         )}
 
